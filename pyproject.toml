@@ -1,0 +1,115 @@
+[project]
+name = "connect-answer-ai"
+version = "0.1.0"
+description = "Connect Answer AI workspace"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["backend"]
+
+[dependency-groups]
+dev = [
+    "boto3-stubs[s3]>=1.35",
+    "httpx>=0.28",
+    "import-linter>=2.1",
+    "pyright>=1.1.390",
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "testcontainers[postgres]>=4.9",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["backend/src", "backend/tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["connect"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["backend/src", "backend/tests", "scripts"]
+venvPath = "."
+venv = ".venv"
+extraPaths = ["backend/src"]
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false
+reportUnknownArgumentType = false
+reportUnknownParameterType = false
+reportUnknownLambdaType = false
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "backend/src/connect/modules"]
+pythonpath = ["backend/src", "backend/tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
+]
+markers = [
+    "integration: requires PostgreSQL",
+    "migration: Alembic upgrade and downgrade",
+    "isolation: row-level security",
+]
+
+[tool.importlinter]
+root_packages = ["connect"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Tenant domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.tenants.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.tenants.application",
+    "connect.modules.tenants.infrastructure",
+    "connect.modules.tenants.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Tenant application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.tenants.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.tenants.infrastructure",
+    "connect.modules.tenants.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Tenant infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.tenants.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.tenants.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Modules depend on integration ports, not vendors"
+type = "forbidden"
+source_modules = ["connect.modules"]
+forbidden_modules = [
+    "connect.integrations.telephony",
+    "connect.integrations.email",
+    "connect.integrations.storage",
+    "connect.integrations.payments",
+    "connect.integrations.external_services",
+]

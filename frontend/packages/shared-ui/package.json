@@ -1,0 +1,32 @@
+{
+  "name": "@connect/shared-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "build:tokens": "node scripts/build-tokens.mjs",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "@storybook/react-vite": "^9.1.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.2.0",
+    "eslint": "^9.39.0",
+    "react": "^19.2.0",
+    "storybook": "^9.1.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

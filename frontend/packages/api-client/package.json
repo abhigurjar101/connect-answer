@@ -1,0 +1,24 @@
+{
+  "name": "@connect/api-client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../../../contracts/openapi.json -o src/generated/schema.ts",
+    "lint": "eslint src --ignore-pattern src/generated",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@connect/shared-types": "workspace:*",
+    "@connect/utilities": "workspace:*"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "eslint": "^9.39.0",
+    "openapi-typescript": "^7.10.0",
+    "typescript": "^5.9.0"
+  }
+}

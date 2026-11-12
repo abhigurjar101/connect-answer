@@ -1,0 +1,19 @@
+{
+  "name": "connect-answer-ai",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @connect/web dev",
+    "build": "pnpm --filter @connect/shared-ui build:tokens && pnpm --filter @connect/web build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "generate:api": "pnpm --filter @connect/api-client generate"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}

@@ -1,0 +1,87 @@
+"""Tenant HTTP routes."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+
+from connect.modules.tenants.api.dependencies import TenantHandlers, get_handlers
+from connect.modules.tenants.api.schemas import (
+    AddMembershipRequest,
+    CreateTenantRequest,
+    MembershipResponse,
+    TenantListResponse,
+    TenantResponse,
+)
+from connect.modules.tenants.application.commands import AddMembershipCommand, CreateTenantCommand
+from connect.platform.auth.dependencies import get_principal
+from connect.platform.auth.principal import Principal
+from connect.platform.common.errors import ValidationError
+from connect.platform.security.policies import require_staff, require_tenant_access
+
+router = APIRouter(prefix="/tenants", tags=["tenants"])
+
+
+def _limit(limit: int) -> int:
+    if limit < 1 or limit > 100:
+        raise ValidationError("limit must be from 1 to 100")
+    return limit
+
+
+@router.get("")
+def list_tenants(
+    principal: Annotated[Principal, Depends(get_principal)],
+    handlers: Annotated[TenantHandlers, Depends(get_handlers)],
+    limit: Annotated[int, Query()] = 50,
+    cursor: Annotated[UUID | None, Query()] = None,
+) -> TenantListResponse:
+    page = handlers.list_tenants.execute(
+        tenant_ids=None if principal.kind == "staff" else principal.tenant_ids,
+        limit=_limit(limit),
+        cursor=cursor,
+    )
+    return TenantListResponse(
+        items=[TenantResponse.from_tenant(tenant) for tenant in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.post("", status_code=201)
+def create_tenant(
+    body: CreateTenantRequest,
+    principal: Annotated[Principal, Depends(get_principal)],
+    handlers: Annotated[TenantHandlers, Depends(get_handlers)],
+) -> TenantResponse:
+    require_staff(principal)
+    tenant = handlers.create_tenant.execute(
+        CreateTenantCommand(
+            name=body.name,
+            slug=body.slug,
+            healthcare_enabled=body.healthcare_enabled,
+        )
+    )
+    return TenantResponse.from_tenant(tenant)
+
+
+@router.get("/{tenant_id}")
+def get_tenant(
+    tenant_id: UUID,
+    principal: Annotated[Principal, Depends(get_principal)],
+    handlers: Annotated[TenantHandlers, Depends(get_handlers)],
+) -> TenantResponse:
+    require_tenant_access(principal, tenant_id)
+    return TenantResponse.from_tenant(handlers.get_tenant.execute(tenant_id))
+
+
+@router.post("/{tenant_id}/memberships", status_code=201)
+def add_membership(
+    tenant_id: UUID,
+    body: AddMembershipRequest,
+    principal: Annotated[Principal, Depends(get_principal)],
+    handlers: Annotated[TenantHandlers, Depends(get_handlers)],
+) -> MembershipResponse:
+    require_staff(principal)
+    membership = handlers.add_membership.execute(
+        AddMembershipCommand(tenant_id=tenant_id, user_id=body.user_id, role=body.role)
+    )
+    return MembershipResponse.from_membership(membership)

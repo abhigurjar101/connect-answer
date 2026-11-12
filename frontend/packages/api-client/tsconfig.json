@@ -1,0 +1,4 @@
+{
+  "extends": "@connect/config/tsconfig.base.json",
+  "include": ["src"]
+}

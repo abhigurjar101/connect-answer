@@ -1,0 +1,23 @@
+stages:
+  - stage: frontend
+    displayName: Frontend
+    jobs:
+      - job: test
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - template: templates/setup-pnpm.yml
+          - script: pnpm install --frozen-lockfile
+            displayName: Install
+          - script: pnpm --filter @connect/shared-ui build:tokens && git diff --exit-code -- frontend/packages/shared-ui/src/tokens.css
+            displayName: Token drift
+          - script: pnpm lint
+            displayName: ESLint
+          - script: pnpm typecheck
+            displayName: Typecheck
+          - script: pnpm test
+            displayName: Vitest
+          - script: pnpm --filter @connect/web build
+            displayName: Build
+          - script: pnpm exec playwright install --with-deps chromium && pnpm --filter @connect/tests test:e2e
+            displayName: Playwright

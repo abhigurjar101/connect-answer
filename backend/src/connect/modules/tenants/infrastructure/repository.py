@@ -1,0 +1,125 @@
+"""SQL repositories for tenants and memberships."""
+
+from uuid import UUID
+
+from sqlalchemy import select, tuple_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from connect.modules.tenants.domain.membership import Membership, MembershipRole
+from connect.modules.tenants.domain.tenant import Tenant, TenantId
+from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
+from connect.platform.common.errors import ConflictError
+
+
+def _role(value: str) -> MembershipRole:
+    if value == "owner":
+        return "owner"
+    if value == "admin":
+        return "admin"
+    return "member"
+
+
+def to_tenant(row: TenantRow) -> Tenant:
+    return Tenant(
+        id=TenantId(row.id),
+        name=row.name,
+        slug=row.slug,
+        healthcare_enabled=row.healthcare_enabled,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def to_membership(row: MembershipRow) -> Membership:
+    return Membership(
+        id=row.id,
+        tenant_id=TenantId(row.tenant_id),
+        user_id=row.user_id,
+        role=_role(row.role),
+        created_at=row.created_at,
+    )
+
+
+class SqlTenantRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, tenant: Tenant) -> None:
+        self._session.add(
+            TenantRow(
+                id=tenant.id.value,
+                name=tenant.name,
+                slug=tenant.slug,
+                healthcare_enabled=tenant.healthcare_enabled,
+                created_at=tenant.created_at,
+                updated_at=tenant.updated_at,
+            )
+        )
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            raise ConflictError("slug already exists") from exc
+
+    def get(self, tenant_id: TenantId) -> Tenant | None:
+        row = self._session.get(TenantRow, tenant_id.value)
+        if row is None:
+            return None
+        return to_tenant(row)
+
+    def get_by_slug(self, slug: str) -> Tenant | None:
+        row = self._session.scalar(select(TenantRow).where(TenantRow.slug == slug))
+        if row is None:
+            return None
+        return to_tenant(row)
+
+    def list_window(
+        self,
+        *,
+        tenant_ids: frozenset[UUID] | None,
+        limit: int,
+        cursor: UUID | None,
+    ) -> list[Tenant]:
+        statement = select(TenantRow).order_by(TenantRow.created_at, TenantRow.id)
+        if tenant_ids is not None:
+            statement = statement.where(TenantRow.id.in_(tenant_ids))
+        if cursor is not None:
+            current = self._session.get(TenantRow, cursor)
+            if current is not None:
+                statement = statement.where(
+                    tuple_(TenantRow.created_at, TenantRow.id)
+                    > tuple_(current.created_at, current.id)
+                )
+        rows = self._session.scalars(statement.limit(limit + 1)).all()
+        return [to_tenant(row) for row in rows]
+
+
+class SqlMembershipRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, membership: Membership) -> None:
+        self._session.add(
+            MembershipRow(
+                id=membership.id,
+                tenant_id=membership.tenant_id.value,
+                user_id=membership.user_id,
+                role=membership.role,
+                created_at=membership.created_at,
+            )
+        )
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            raise ConflictError("membership already exists") from exc
+
+    def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None:
+        row = self._session.scalar(
+            select(MembershipRow).where(
+                MembershipRow.tenant_id == tenant_id.value,
+                MembershipRow.user_id == user_id,
+            )
+        )
+        if row is None:
+            return None
+        return to_membership(row)

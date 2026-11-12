@@ -1,0 +1,9 @@
+title = "Connect Answer"
+
+[allowlist]
+description = "Local development defaults and synthetic identifiers"
+paths = [
+  '''\.env\.example$''',
+  '''database/seed_data/.*''',
+  '''database/connect/scripts/init_local_roles\.sql$''',
+]

@@ -1,0 +1,35 @@
+trigger:
+  branches:
+    include:
+      - main
+
+stages:
+  - stage: build
+    jobs:
+      - job: image
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - template: templates/docker-build.yml
+  - stage: stage_deploy
+    dependsOn: build
+    jobs:
+      - job: deploy
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: echo "Deploy the image to the Render stage environment."
+            displayName: Stage
+  - stage: prod_deploy
+    dependsOn: stage_deploy
+    jobs:
+      - deployment: production
+        environment: production
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: echo "Deploy the image to the Render production environment after approval."
+                  displayName: Production

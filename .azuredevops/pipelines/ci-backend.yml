@@ -1,0 +1,34 @@
+stages:
+  - stage: backend
+    displayName: Backend
+    jobs:
+      - job: test
+        pool:
+          vmImage: ubuntu-latest
+        services:
+          postgres:
+            image: postgres:16-alpine
+            ports:
+              - 5432:5432
+            env:
+              POSTGRES_USER: connect
+              POSTGRES_PASSWORD: connect
+              POSTGRES_DB: connect
+        variables:
+          CONNECT_TEST_DATABASE_URL: postgresql+psycopg://connect:connect@localhost:5432/connect
+        steps:
+          - template: templates/setup-uv.yml
+          - script: uv run ruff check backend scripts
+            displayName: Ruff
+          - script: uv run ruff format --check backend scripts
+            displayName: Ruff format
+          - script: uv run pyright
+            displayName: Pyright
+          - script: uv run pytest
+            displayName: Pytest
+          - script: uv run python scripts/build/export_openapi.py
+            displayName: Export OpenAPI
+          - script: git diff --exit-code -- contracts/openapi.json
+            displayName: OpenAPI drift
+          - script: bash scripts/compliance/check-migrations-immutable.sh
+            displayName: Migration immutability

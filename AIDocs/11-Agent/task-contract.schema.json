@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://connect-answer.ai/schemas/task-contract.json",
+  "title": "Developer agent task",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "outcome", "checks"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "outcome": { "type": "string", "minLength": 1 },
+    "module": { "type": "string" },
+    "adr": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    }
+  }
+}

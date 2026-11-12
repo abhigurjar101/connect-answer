@@ -1,0 +1,10 @@
+steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.13"
+  - script: curl -LsSf https://astral.sh/uv/install.sh | sh
+    displayName: Install uv
+  - script: echo "##vso[task.prependpath]$HOME/.local/bin"
+    displayName: Add uv to PATH
+  - script: uv sync --all-packages --group dev
+    displayName: Sync Python dependencies

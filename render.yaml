@@ -1,0 +1,62 @@
+databases:
+  - name: connect-postgres
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: connect-api
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.api
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: CONNECT_ENV
+        value: prod
+      - key: CONNECT_DATABASE_URL
+        fromDatabase:
+          name: connect-postgres
+          property: connectionString
+      - key: CONNECT_DATABASE_MIGRATION_URL
+        fromDatabase:
+          name: connect-postgres
+          property: connectionString
+      - key: CONNECT_AUTH_DEV_BYPASS
+        value: "false"
+
+  - type: worker
+    name: connect-worker
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.api
+    dockerContext: .
+    dockerCommand: connect-worker
+    envVars:
+      - key: CONNECT_ENV
+        value: prod
+      - key: CONNECT_DATABASE_URL
+        fromDatabase:
+          name: connect-postgres
+          property: connectionString
+
+  - type: worker
+    name: connect-scheduler
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.api
+    dockerContext: .
+    dockerCommand: connect-scheduler
+    envVars:
+      - key: CONNECT_ENV
+        value: prod
+      - key: CONNECT_DATABASE_URL
+        fromDatabase:
+          name: connect-postgres
+          property: connectionString
+
+  - type: web
+    name: connect-web
+    runtime: static
+    buildCommand: corepack enable && corepack prepare pnpm@10.20.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @connect/shared-ui build:tokens && pnpm --filter @connect/web build
+    staticPublishPath: frontend/apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

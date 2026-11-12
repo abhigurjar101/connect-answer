@@ -1,0 +1,14 @@
+stages:
+  - stage: security
+    displayName: Security
+    jobs:
+      - job: scan
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: bash scripts/compliance/check-no-phi.sh
+            displayName: PHI pattern scan
+          - script: uv run --with pip-audit pip-audit
+            displayName: Python dependency scan
+          - script: pnpm audit --audit-level high
+            displayName: JavaScript dependency scan
