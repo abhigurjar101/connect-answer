@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     vapi_api_key: str = ""
+    anthropic_api_key: str = ""
+    concierge_model: str = "claude-opus-5-5"
+    concierge_leads_to: str = ""
     outbox_retention_days: int = Field(default=7, ge=1)
 
     @model_validator(mode="after")

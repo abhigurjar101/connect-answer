@@ -22,7 +22,6 @@ a {
 }
 
 .topbar,
-.home,
 .content {
   width: min(960px, calc(100% - 2 * var(--space-5)));
   margin: 0 auto;
@@ -63,10 +62,6 @@ a {
   font-size: 0.8rem;
 }
 
-.home {
-  padding: var(--space-7) 0;
-}
-
 h1 {
   font-family: var(--font-serif);
   font-size: clamp(2.4rem, 5vw, 4.2rem);
@@ -91,16 +86,11 @@ h1 {
   line-height: 1.5;
 }
 
-.home-actions,
 .create-tenant {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: end;
-}
-
-.home-actions a {
-  text-decoration: none;
 }
 
 .panel {

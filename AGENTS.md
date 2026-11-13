@@ -8,7 +8,7 @@ Connect Answer is a modular monolith. Render runs three processes: the API, the 
 
 The web client is one Vite app. Clients use `/app`. Staff use `/admin`.
 
-Only the `tenants` module exists. Add another module when its first use case is being built, using the layout in `backend/src/connect/modules/README.md`.
+The `tenants` and `concierge` modules exist. Add another module when its first use case is being built, using the layout in `backend/src/connect/modules/README.md`.
 
 ## Boundaries
 
