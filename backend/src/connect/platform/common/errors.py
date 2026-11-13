@@ -45,3 +45,8 @@ class ServiceUnavailableError(ConnectError):
 class IntegrationNotConfigured(ConnectError):
     code = "integration_not_configured"
     status_code = 503
+
+
+class RateLimitedError(ConnectError):
+    code = "rate_limited"
+    status_code = 429

@@ -103,6 +103,44 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Concierge domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.concierge.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.concierge.application",
+    "connect.modules.concierge.infrastructure",
+    "connect.modules.concierge.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Concierge application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.concierge.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.concierge.infrastructure",
+    "connect.modules.concierge.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Concierge infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.concierge.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.concierge.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
 name = "Modules depend on integration ports, not vendors"
 type = "forbidden"
 source_modules = ["connect.modules"]
@@ -112,4 +150,6 @@ forbidden_modules = [
     "connect.integrations.storage",
     "connect.integrations.payments",
     "connect.integrations.external_services",
+    "connect.integrations.llm",
+    "anthropic",
 ]

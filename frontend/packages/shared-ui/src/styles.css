@@ -7,8 +7,48 @@
   background: var(--color-accent);
   color: var(--color-accent-ink);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   font: 600 0.95rem/1 var(--font-sans);
   padding: 0.7rem 1rem;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.button-lg {
+  border-radius: var(--radius-pill);
+  font-size: 1rem;
+  padding: 1rem 1.5rem;
+}
+
+.button-bright {
+  background: var(--color-accent-bright);
+  color: var(--color-ink);
+}
+
+.button-night {
+  background: var(--color-night);
+  color: var(--color-night-ink);
+}
+
+.button-ghost {
+  background: transparent;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:hover:not(:disabled) {
+    transform: none;
+  }
 }
 
 .button:disabled {

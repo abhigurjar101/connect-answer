@@ -1,14 +1,28 @@
 :root {
-  --color-paper: #f3efe6;
-  --color-ink: #1b2421;
-  --color-muted: #5c675f;
-  --color-line: #d7d0c4;
-  --color-card: #fffdf8;
-  --color-accent: #0f6e62;
-  --color-accent-ink: #f4fffc;
+  --color-paper: #fbfbf9;
+  --color-paper-deep: #eedfd1;
+  --color-ink: #3d2f2b;
+  --color-muted: #75625b;
+  --color-line: #e0d2c5;
+  --color-card: #ffffff;
+  --color-accent: #9b4e45;
+  --color-accent-ink: #fffaf5;
+  --color-accent-bright: #f0a488;
+  --color-accent-soft: #f6e1d6;
+  --color-night: #4b4140;
+  --color-night-raised: #5a4f4d;
+  --color-night-line: #6e615e;
+  --color-night-ink: #fbfbf9;
+  --color-night-muted: #dccfc7;
+  --color-cocoa: #5f4037;
+  --color-ochre: #8a4a12;
+  --color-plum: #5a3344;
+  --color-positive: #1f6b4a;
+  --color-positive-soft: #dcefe4;
   --color-danger: #8d2f2f;
   --font-sans: "Public Sans", sans-serif;
   --font-serif: "Newsreader", serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -16,6 +30,9 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 112px;
   --radius-control: 8px;
   --radius-card: 14px;
+  --radius-pill: 999px;
 }

@@ -4,7 +4,8 @@ Each module is split into `domain`, `application`, `infrastructure`, `api`, and 
 Domain code does not import frameworks. Application code does not import FastAPI or SQLAlchemy.
 Modules depend on `connect.integrations.ports`, not on vendor packages.
 
-Only `tenants` is implemented. Create the others when their first use case is ready:
+`tenants` is implemented. `concierge` is the public website chat and stores nothing.
+Create the others when their first use case is ready:
 
 - `brain` — company profile, knowledge, and facts for one tenant
 - `employees` — hired AI employees, the duty catalog, and duty state
