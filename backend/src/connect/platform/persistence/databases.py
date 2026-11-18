@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import UUID
@@ -36,11 +36,21 @@ def _engine(url: str) -> Engine:
     return create_engine(url, pool_pre_ping=True, connect_args={"options": "-c timezone=utc"})
 
 
+_vault_factory: Callable[[Settings], SecretStore] | None = None
+
+
+def register_vault_store(factory: Callable[[Settings], SecretStore]) -> None:
+    """Hosts register the Key Vault adapter (integrations), which the platform cannot import."""
+    global _vault_factory
+    _vault_factory = factory
+
+
 def build_secret_store(settings: Settings) -> SecretStore:
     if settings.secret_store == "local":
         return LocalSecretStore(settings.local_secret_store_path)
-    # Key Vault is wired by the host (integrations), which the platform does not import.
-    raise RuntimeError("the Key Vault secret store is built by the host")
+    if _vault_factory is None:
+        raise RuntimeError("no Key Vault secret store is registered; import connect.hosts")
+    return _vault_factory(settings)
 
 
 @dataclass

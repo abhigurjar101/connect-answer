@@ -2,21 +2,21 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "marketing-web-preview",
+      "name": "marketing-web",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "@connect/marketing-web", "preview"],
+      "runtimeArgs": ["pnpm", "--filter", "@connect/marketing-web", "exec", "vite", "preview", "--port", "4173", "--strictPort"],
       "port": 4173
     },
     {
-      "name": "main-web-preview",
+      "name": "main-web",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "@connect/main-web", "preview"],
+      "runtimeArgs": ["pnpm", "--filter", "@connect/main-web", "exec", "vite", "preview", "--port", "4174", "--strictPort"],
       "port": 4174
     },
     {
-      "name": "admin-web-preview",
+      "name": "admin-web",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "@connect/admin-web", "preview"],
+      "runtimeArgs": ["pnpm", "--filter", "@connect/admin-web", "exec", "vite", "preview", "--port", "4175", "--strictPort"],
       "port": 4175
     }
   ]

@@ -73,6 +73,7 @@ class Backend:
             sign_out=SignOut(sessions=self.sessions, events=self.events),
             directory=self.directory,
             commit=commit,
+            users=self.users,
         )
 
     def authenticate(self, token: str) -> Principal | None:

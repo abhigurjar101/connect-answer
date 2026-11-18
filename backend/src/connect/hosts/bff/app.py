@@ -162,7 +162,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=resolved.cors_origin_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["content-type", CSRF_HEADER, "idempotency-key", "if-match"],
+        # Only our own origins may call, so the headers they send are allowed as asked.
+        allow_headers=["*"],
     )
     box = build_secret_box(resolved.secret_key)
     if resolved.hydra_public_url and resolved.bff_client_secret and box is not None:
@@ -299,6 +300,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tokens=tokens,
             absolute=bff.absolute,
         )
+        if return_to.startswith("/") and bff.settings.bff_app_url:
+            return_to = bff.settings.bff_app_url.rstrip("/") + return_to
         response = RedirectResponse(return_to, status_code=303)
         response.set_cookie(
             cookie_name(bff.settings),
@@ -385,7 +388,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_csrf(request)
         found = current(request, bff)
         headers = {"authorization": f"Bearer {found.tokens.access_token}"}
-        for name in ("content-type", "idempotency-key", "if-match", "accept"):
+        for name in (
+            "content-type",
+            "idempotency-key",
+            "if-match",
+            "accept",
+            "x-client-version",
+            "x-client-platform",
+            "x-request-id",
+        ):
             if name in request.headers:
                 headers[name] = request.headers[name]
         body = _read_body(request)
@@ -420,5 +431,12 @@ def main() -> None:
     import uvicorn
 
     settings = load_settings()
-    port = int(urlsplit(settings.bff_public_url).port or 8010)
-    uvicorn.run("connect.hosts.bff.app:create_app", factory=True, host="127.0.0.1", port=port)
+    port = settings.http_port or int(urlsplit(settings.bff_public_url).port or 8010)
+    uvicorn.run(
+        "connect.hosts.bff.app:create_app",
+        factory=True,
+        host="0.0.0.0",
+        port=port,
+        workers=settings.http_workers,
+        timeout_keep_alive=5,
+    )

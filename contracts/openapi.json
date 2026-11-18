@@ -153,7 +153,7 @@
           "auth"
         ],
         "summary": "Me",
-        "description": "The signed-in person and their tenants. 401 when there is no live session.",
+        "description": "The signed-in person and their tenants: from the session cookie, or from a platform\naccess token sent by the BFF, which is bound to one tenant. 401 when neither.",
         "operationId": "me_api_v1_auth_me_get",
         "responses": {
           "200": {

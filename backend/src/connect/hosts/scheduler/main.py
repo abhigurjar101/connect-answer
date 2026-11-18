@@ -205,6 +205,10 @@ def build_scheduler(settings: Settings) -> JobScheduler:
 
 
 def main() -> None:
+    from connect.hosts.continuous_worker.main import shared_databases_ready
+    from connect.platform.observability.health_server import start_health_server
+
     settings = load_settings()
     configure_logging(settings)
+    start_health_server(settings.health_port, lambda: shared_databases_ready(settings))
     build_scheduler(settings).run_forever()

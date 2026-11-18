@@ -86,6 +86,14 @@ class Settings(BaseSettings):
     bff_api_url: str = "http://127.0.0.1:8000"
     # Where the login screen lives (main-web), and the return addresses the BFF accepts.
     login_page_url: str = "http://localhost:4173/login"
+    # Where relative return paths after sign-in go. Empty: the BFF's own origin, which is
+    # right in production (the app and /bff share an origin). Locally: main-web's address.
+    bff_app_url: str = ""
+    # Process settings the container images set (deploy/). Locally the API listens on 8000
+    # and the BFF on the port in `bff_public_url`.
+    http_port: int | None = None
+    http_workers: int = Field(default=1, ge=1, le=16)
+    health_port: int = 8081
     bff_session_idle_minutes: int = Field(default=20, ge=1, le=120)
     bff_session_absolute_hours: int = Field(default=24, ge=1)
     auth_dev_bypass: bool = False

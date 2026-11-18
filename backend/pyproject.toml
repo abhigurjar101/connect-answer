@@ -6,8 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.14",
     "anthropic>=1.1,<2",
-    "apscheduler>=3.10,<4",
     "azure-identity>=1.19",
+    "azure-keyvault-secrets>=4.9",
     "azure-storage-blob[aio]>=12.24",
     "boto3>=1.35",
     "fastapi>=0.115",
@@ -36,6 +36,9 @@ connect-worker = "connect.hosts.worker.main:main"
 connect-scheduler = "connect.hosts.scheduler.main:main"
 connect-migrate = "connect.hosts.migrate.main:main"
 connect-bff = "connect.hosts.bff.app:main"
+connect-continuous-worker = "connect.hosts.continuous_worker.main:main"
+connect-workflow-worker = "connect.hosts.workflow_worker.main:main"
+connect-intelligence = "connect.hosts.intelligence.app:main"
 
 [build-system]
 requires = ["hatchling"]
