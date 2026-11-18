@@ -1,0 +1,41 @@
+{
+  "name": "@connect/config",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Shared ESLint, Prettier, TypeScript, Vite and Vitest bases for every ui/ app and package.",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.web.json": "./tsconfig.web.json",
+    "./eslint.config.js": "./eslint.config.js",
+    "./prettier.config.js": "./prettier.config.js",
+    "./vite.base.js": {
+      "types": "./vite.base.d.ts",
+      "default": "./vite.base.js"
+    },
+    "./vitest.base.js": {
+      "types": "./vitest.base.d.ts",
+      "default": "./vitest.base.js"
+    }
+  },
+  "dependencies": {
+    "@babel/core": "^7.29.0",
+    "@eslint/js": "catalog:",
+    "@rolldown/plugin-babel": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "typescript-eslint": "catalog:"
+  },
+  "peerDependencies": {
+    "eslint": "*",
+    "vite": "*"
+  },
+  "devDependencies": {
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

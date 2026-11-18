@@ -1,0 +1,6 @@
+/* The app shell and kit for main-web and admin-web, in the order the single app loaded
+   them: workspace pieces (.ws-*), the Azure DevOps frame (.az-*), then the staff kit
+   (.ad-*, .dt). Colours come from @connect/design-tokens (--az-*, --color-*). */
+@import "./workspace.css";
+@import "./azure.css";
+@import "./admin.css";

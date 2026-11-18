@@ -6,7 +6,7 @@ Read this file first. Developer-agent policy lives in `AIDocs/11-Agent` and `.ai
 
 Connect Answer is a modular monolith. Render runs three processes: the API, the outbox worker, and the scheduler. There is no workflow engine.
 
-The web client is one Vite app. Clients use `/app`. Staff use `/admin`.
+The frontend is the pnpm workspace in `ui/` (blueprint ADR-008): `ui/apps/marketing-web` (public site and website chat), `ui/apps/main-web` (client sign-in and the `/app` workspace, signed in through the BFF), `ui/apps/admin-web` (staff portal at `/admin`) and `ui/apps/mobile` (Expo). Shared code lives in `ui/packages/*`; no app imports another app. Check it with `tools/verify-ui.ps1`.
 
 The `tenants` and `concierge` modules exist. Add another module when its first use case is being built, using the layout in `backend/src/connect/modules/README.md`.
 

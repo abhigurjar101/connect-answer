@@ -1,1 +1,1 @@
-Components live in `frontend/packages/shared-ui`. Tokens in `../tokens/tokens.json` generate `tokens.css`.
+Components live in `ui/packages/ui-web` (source-owned, with the shared Azure DevOps `AppShell`). Tokens are W3C DTCG in `ui/packages/design-tokens`, built from `../tokens/tokens.json` plus the shell tokens into CSS custom properties, a Tailwind 4 `@theme` and React Native values (`pnpm --filter @connect/design-tokens build`).

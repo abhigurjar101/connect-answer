@@ -1,0 +1,54 @@
+{
+  "$description": "Azure DevOps-style app shell tokens (product owner's direction, adoption plan D3). Brand tokens come from AIDocs/05-UI-UX/tokens/tokens.json; these sit beside them. Emitted as --az-* custom properties.",
+  "az": {
+    "font": {
+      "$type": "fontFamily",
+      "$value": ["Segoe UI", "system-ui", "-apple-system", "Helvetica Neue", "Arial", "sans-serif"]
+    },
+    "surface": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#ffffff" }, "$description": "Header, cards, inputs" },
+    "canvas": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9725, 0.9725, 0.9725], "hex": "#f8f8f8" }, "$description": "Page background" },
+    "side": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9333, 0.9333, 0.9333], "hex": "#eeeeee" }, "$description": "Side list" },
+    "side-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8863, 0.8863, 0.8863], "hex": "#e2e2e2" } },
+    "side-open": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.902, 0.902, 0.902], "hex": "#e6e6e6" } },
+    "side-current": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8392, 0.8392, 0.8392], "hex": "#d6d6d6" } },
+    "text": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.1176, 0.1176, 0.1176], "hex": "#1e1e1e" } },
+    "subtle": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.3725, 0.3725, 0.3725], "hex": "#5f5f5f" } },
+    "rule": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8902, 0.8902, 0.8902], "hex": "#e3e3e3" } },
+    "rule-strong": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8627, 0.8627, 0.8627], "hex": "#dcdcdc" } },
+    "crumb-separator": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.6902, 0.6902, 0.6902], "hex": "#b0b0b0" } },
+    "input": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.5412, 0.5333, 0.5255], "hex": "#8a8886" }, "$description": "Input borders" },
+    "mark": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.651, 0.651, 0.651], "hex": "#a6a6a6" }, "$description": "Empty checklist mark" },
+    "quiet": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9294, 0.9294, 0.9294], "hex": "#ededed" }, "$description": "Secondary buttons" },
+    "quiet-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8824, 0.8824, 0.8824], "hex": "#e1e1e1" }, "$description": "Secondary button hover, progress tracks" },
+    "row-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9647, 0.9647, 0.9647], "hex": "#f6f6f6" } },
+    "raised-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9843, 0.9843, 0.9843], "hex": "#fbfbfb" } },
+    "accent-wash": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9804, 0.9725, 0.9922], "hex": "#faf8fd" }, "$description": "The next checklist step" },
+    "disabled-fill": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9529, 0.9529, 0.9529], "hex": "#f3f3f3" } },
+    "disabled-text": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.6275, 0.6275, 0.6275], "hex": "#a0a0a0" } },
+    "success": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0627, 0.4863, 0.0627], "hex": "#107c10" } },
+    "success-soft": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8745, 0.9647, 0.8667], "hex": "#dff6dd" } },
+    "success-text": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0431, 0.3529, 0.0314], "hex": "#0b5a08" } },
+    "danger": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.6431, 0.149, 0.1725], "hex": "#a4262c" } },
+    "danger-soft": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9922, 0.9059, 0.9137], "hex": "#fde7e9" } },
+    "tile-blue": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0431, 0.4235, 0.7412], "hex": "#0b6cbd" }, "$description": "Area icon tiles" },
+    "tile-green": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0549, 0.4784, 0.051], "hex": "#0e7a0d" } },
+    "tile-orange": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.7686, 0.2431, 0.1098], "hex": "#c43e1c" } },
+    "tile-teal": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0118, 0.4784, 0.4941], "hex": "#037a7e" } },
+    "tile-violet": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.4196, 0.3098, 0.6275], "hex": "#6b4fa0" } },
+    "tile-quiet": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.7843, 0.7843, 0.7843], "hex": "#c8c8c8" } },
+    "shadow": {
+      "$type": "shadow",
+      "$value": [
+        { "color": "rgb(0 0 0 / 0.11)", "offsetX": { "value": 0, "unit": "px" }, "offsetY": { "value": 1.6, "unit": "px" }, "blur": { "value": 3.6, "unit": "px" }, "spread": { "value": 0, "unit": "px" } },
+        { "color": "rgb(0 0 0 / 0.09)", "offsetX": { "value": 0, "unit": "px" }, "offsetY": { "value": 0.3, "unit": "px" }, "blur": { "value": 0.9, "unit": "px" }, "spread": { "value": 0, "unit": "px" } }
+      ]
+    },
+    "radius": { "$type": "dimension", "$value": { "value": 4, "unit": "px" }, "$description": "Near-square corners" },
+    "control": { "$type": "dimension", "$value": { "value": 36, "unit": "px" }, "$description": "Control height; 44px on coarse pointers" }
+  },
+  "motion": {
+    "fast": { "$type": "duration", "$value": { "value": 120, "unit": "ms" } },
+    "base": { "$type": "duration", "$value": { "value": 200, "unit": "ms" } },
+    "slow": { "$type": "duration", "$value": { "value": 320, "unit": "ms" } }
+  }
+}

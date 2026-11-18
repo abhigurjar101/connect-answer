@@ -1,0 +1,22 @@
+{
+  "name": "@connect/ui-tests",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Playwright smoke tests, one config per web app. Each starts the app's built preview.",
+  "scripts": {
+    "test:e2e": "pnpm run test:e2e:marketing && pnpm run test:e2e:main && pnpm run test:e2e:admin",
+    "test:e2e:marketing": "playwright test -c e2e/marketing-web/playwright.config.ts",
+    "test:e2e:main": "playwright test -c e2e/main-web/playwright.config.ts",
+    "test:e2e:admin": "playwright test -c e2e/admin-web/playwright.config.ts",
+    "lint": "eslint e2e",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

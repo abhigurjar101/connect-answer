@@ -1,0 +1,11 @@
+/* admin-web styles: the app shell and staff kit, then the shared tokens, controls and
+   base rules last (the order the single app loaded them). Tailwind adds layered
+   utilities only (no preflight). */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@connect/design-tokens/tailwind.css";
+
+@import "@connect/ui-web/shell.css";
+@import "@connect/ui-web/styles.css";
+
+@source "../../../../packages/ui-web/src";

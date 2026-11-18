@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Connect Answer",
+    "slug": "connect-answer",
+    "scheme": "connectanswer",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.connectanswer.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.connectanswer.app"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "apiBaseUrl": "http://localhost:8000"
+    }
+  }
+}

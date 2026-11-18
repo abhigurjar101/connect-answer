@@ -1,0 +1,6 @@
+{
+  "extends": "@connect/config/tsconfig.web.json",
+  "include": [
+    "src"
+  ]
+}
