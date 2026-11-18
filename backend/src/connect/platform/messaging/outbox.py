@@ -23,7 +23,7 @@ class SqlOutbox:
     def append(
         self,
         *,
-        tenant_id: UUID,
+        tenant_id: UUID | None,
         event_type: str,
         payload: Mapping[str, object],
         occurred_at: datetime,

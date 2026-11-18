@@ -1,0 +1,198 @@
+"""Hiring an AI employee against PostgreSQL: what is stored, what the organization's own
+people can see of it, and that they cannot write it."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from connect.hosts.payments import has_employee, setup_complete
+from connect.hosts.scheduler.billing import run_charges
+from connect.modules.plans.api.dependencies import employee_desk
+from connect.modules.plans.application.billing import TenantBilling
+from connect.modules.plans.application.hiring import EmployeeDesk
+from connect.modules.plans.domain.billing import add_month
+from connect.modules.plans.infrastructure.repository import (
+    SqlCardStore,
+    SqlInvoiceStore,
+    SqlSubscriptionStore,
+)
+from connect.modules.plans.tests.fakes import FakePayments
+from connect.platform.tenancy.context import apply_session_context
+
+pytestmark = [pytest.mark.integration, pytest.mark.isolation]
+
+NOW = datetime(2026, 11, 17, 15, 0, tzinfo=UTC)
+TENANT = UUID("11111111-1111-4111-8111-111111111111")
+OTHER = UUID("22222222-2222-4222-8222-222222222222")
+USER = UUID("33333333-3333-4333-8333-333333333333")
+KEY = "outbound_sales"
+
+
+def _tenants(admin_engine: Engine) -> None:
+    with admin_engine.begin() as connection:
+        for tenant_id, slug in ((TENANT, "example"), (OTHER, "other")):
+            connection.execute(
+                text(
+                    "INSERT INTO tenants (id, name, slug, healthcare_enabled, created_at,"
+                    " updated_at, organization_type, lifecycle_status)"
+                    " VALUES (:id, :name, :slug, false, :now, :now, 'business', 'onboarding')"
+                ),
+                {"id": tenant_id, "name": f"{slug.title()} Co", "slug": slug, "now": NOW},
+            )
+
+
+def _as_client(session: Session, tenant_id: UUID = TENANT) -> None:
+    apply_session_context(
+        session, principal_kind="client", tenant_id=tenant_id, tenant_ids=frozenset({tenant_id})
+    )
+
+
+def _as_billing(session: Session) -> None:
+    apply_session_context(session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset())
+
+
+def _desk(session: Session, payments: FakePayments) -> EmployeeDesk:
+    def checkpoint() -> None:
+        session.commit()
+        _as_billing(session)
+
+    _as_billing(session)
+    return employee_desk(session, payments, checkpoint)
+
+
+def _save_card(session: Session, payments: FakePayments, tenant_id: UUID = TENANT) -> None:
+    _as_client(session, tenant_id)
+    TenantBilling(
+        subscriptions=SqlSubscriptionStore(session),
+        cards=SqlCardStore(session),
+        invoices=SqlInvoiceStore(session),
+        payments=payments,
+        clock=lambda: NOW,
+    ).save_card(
+        tenant_id,
+        administrator=True,
+        by=USER,
+        email="owner@example.test",
+        organization="Example Co",
+        token="tok_test",
+    )
+    session.commit()
+
+
+def _price(session: Session) -> int:
+    """Sam's monthly price as staff have set it. The tests do not assume a figure."""
+    _as_billing(session)
+    price = session.scalar(
+        text("SELECT monthly_price_cents FROM billing_plans WHERE key = :key"), {"key": KEY}
+    )
+    session.rollback()
+    assert isinstance(price, int) and price > 0
+    return price
+
+
+def test_migration_adds_sams_price_with_no_trial(app_session: Session) -> None:
+    _as_billing(app_session)
+    row = app_session.execute(
+        text("SELECT kind, trial_days, active FROM billing_plans WHERE key = :key"), {"key": KEY}
+    ).one()
+    assert tuple(row) == ("employee", 0, True)
+
+
+def test_hiring_is_stored_and_the_organization_can_see_it_but_not_change_it(
+    admin_engine: Engine, app_session: Session
+) -> None:
+    _tenants(admin_engine)
+    price = _price(app_session)
+    payments = FakePayments()
+    _save_card(app_session, payments)
+
+    desk = _desk(app_session, payments)
+    result = desk.hire(TENANT, KEY, administrator=True, setup_complete=True)
+    app_session.commit()
+    assert result.hired is True
+    assert [amount for _c, amount, _k in payments.charges] == [price]
+
+    # The organization's own people see that they have Sam. The other organization
+    # does not have it, and sees nothing of this one's.
+    _as_client(app_session)
+    assert has_employee(app_session, TENANT, KEY) is True
+    statuses = app_session.execute(
+        text("SELECT item, status FROM billing_invoices ORDER BY item")
+    ).all()
+    assert [tuple(row) for row in statuses] == [(KEY, "paid")]
+    app_session.rollback()
+    _as_client(app_session, OTHER)
+    assert has_employee(app_session, OTHER, KEY) is False
+    assert has_employee(app_session, TENANT, KEY) is False
+    app_session.rollback()
+
+    # A browser session can never mark something paid or give itself an employee.
+    _as_client(app_session)
+    for statement in (
+        "UPDATE tenant_subscriptions SET status = 'active' WHERE tenant_id = :tenant",
+        "UPDATE billing_invoices SET status = 'paid' WHERE tenant_id = :tenant",
+    ):
+        assert app_session.execute(text(statement), {"tenant": TENANT}).rowcount == 0  # type: ignore[attr-defined]
+    with pytest.raises(DBAPIError):
+        app_session.execute(
+            text(
+                "INSERT INTO tenant_subscriptions (tenant_id, item, plan_id, plan_name, status,"
+                " monthly_price_cents, started_at, next_charge_at, updated_at)"
+                " SELECT :tenant, 'customer_service', id, 'x', 'active', 0, now(), now(), now()"
+                " FROM billing_plans LIMIT 1"
+            ),
+            {"tenant": TENANT},
+        )
+    app_session.rollback()
+
+
+def test_the_hourly_run_charges_the_employee_again_a_month_later(
+    admin_engine: Engine, app_session: Session
+) -> None:
+    _tenants(admin_engine)
+    price = _price(app_session)
+    payments = FakePayments()
+    _save_card(app_session, payments)
+    _desk(app_session, payments).hire(TENANT, KEY, administrator=True, setup_complete=True)
+    app_session.commit()
+
+    # Hiring used the real clock, so read when the next month starts.
+    _as_billing(app_session)
+    subscription = SqlSubscriptionStore(app_session).get(TENANT, KEY)
+    assert subscription is not None
+    next_month = subscription.next_charge_at
+    assert next_month == add_month(subscription.started_at)
+    app_session.commit()
+
+    early = run_charges(app_session, payments=payments, now=next_month - timedelta(minutes=1))
+    assert early.paid == 0
+    run = run_charges(app_session, payments=payments, now=next_month)
+    app_session.commit()
+    assert run.paid == 1
+    assert [amount for _c, amount, _k in payments.charges] == [price, price]
+
+
+def test_a_declined_hire_gives_no_access(admin_engine: Engine, app_session: Session) -> None:
+    _tenants(admin_engine)
+    payments = FakePayments()
+    _save_card(app_session, payments)
+    payments.code = 202
+    result = _desk(app_session, payments).hire(TENANT, KEY, administrator=True, setup_complete=True)
+    app_session.commit()
+    assert result.hired is False
+    assert "insufficient funds" in result.message
+    _as_client(app_session)
+    assert has_employee(app_session, TENANT, KEY) is False
+
+
+def test_setup_is_complete_only_when_every_step_is_done_or_skipped(
+    admin_engine: Engine, app_session: Session
+) -> None:
+    _tenants(admin_engine)
+    _as_client(app_session)
+    assert setup_complete(app_session, TENANT) is False

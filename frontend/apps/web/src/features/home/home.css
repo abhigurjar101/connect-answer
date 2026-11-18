@@ -245,6 +245,22 @@ html {
 .site-header-cta {
   margin-left: auto;
   white-space: nowrap;
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease,
+    border-color 0.3s ease,
+    transform 0.15s ease;
+}
+
+/* Over the dark hero the button is brick red. Once the header turns light on
+   scroll, it turns espresso so it stays the clearest thing in the bar. */
+.site-header[data-scrolled="true"] .site-header-cta {
+  background: var(--color-ink);
+  color: var(--color-night-ink);
+}
+
+.site-header[data-scrolled="true"] .site-header-cta:hover {
+  background: var(--color-accent);
 }
 
 .site-menu {
@@ -329,16 +345,30 @@ html {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0.38;
+  filter: grayscale(1);
 }
 
-/* With footage, the glow becomes a scrim that keeps the headline readable. */
+/* With footage, the glow becomes a scrim that keeps the headline readable.
+   The image stays a quiet backdrop so the text is the focus. The image is
+   shown in grey and the two violet glows on top give it its colour. */
 .hero[data-media="true"] .hero-glow {
   background:
+    radial-gradient(
+      60% 75% at 85% 30%,
+      color-mix(in srgb, var(--color-accent-fill) 60%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 55% at 0% 100%,
+      color-mix(in srgb, var(--color-plum) 38%, transparent),
+      transparent 70%
+    ),
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-night) 88%, transparent) 0%,
-      color-mix(in srgb, var(--color-night) 55%, transparent) 45%,
-      color-mix(in srgb, var(--color-night) 15%, transparent) 100%
+      color-mix(in srgb, var(--color-night) 92%, transparent) 0%,
+      color-mix(in srgb, var(--color-night) 70%, transparent) 50%,
+      color-mix(in srgb, var(--color-night) 45%, transparent) 100%
     ),
     linear-gradient(0deg, color-mix(in srgb, var(--color-night) 60%, transparent), transparent 45%),
     linear-gradient(180deg, color-mix(in srgb, var(--color-night) 70%, transparent), transparent 22%);
@@ -1803,23 +1833,27 @@ html {
 }
 
 .leaders li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
   padding: var(--space-5);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background: var(--color-card);
 }
 
-.leader-avatar {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  margin-bottom: var(--space-4);
-  border-radius: 50%;
+.leader-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
   background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-family: var(--font-serif);
-  font-size: 1.3rem;
+  object-fit: cover;
+  object-position: 50% 18%;
+  /* A thin edge, so a white photo background does not melt into the white card. */
+  outline: 1px solid var(--color-line);
+  outline-offset: -1px;
 }
 
 .landing .leaders h3 {
@@ -1867,9 +1901,7 @@ html {
 
 .closing::before {
   background:
-    radial-gradient(38% 46% at 22% 30%, rgb(255 255 255 / 0.5), transparent 70%),
-    radial-gradient(42% 50% at 78% 62%, color-mix(in srgb, var(--color-accent) 60%, transparent), transparent 72%),
-    radial-gradient(34% 40% at 55% 20%, color-mix(in srgb, var(--color-accent-soft) 90%, transparent), transparent 70%);
+    radial-gradient(40% 50% at 25% 30%, color-mix(in srgb, var(--color-plum) 55%, transparent), transparent 70%);
 }
 
 .site-footer::before {
@@ -1889,6 +1921,7 @@ html {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: grayscale(1);
 }
 
 .site-footer[data-media="true"]::before {
@@ -1922,8 +1955,8 @@ html {
 
 .closing {
   padding: var(--space-9) 0;
-  background: var(--color-accent-bright);
-  color: var(--color-ink);
+  background: var(--color-accent);
+  color: var(--color-night-ink);
 }
 
 .closing-grid {
@@ -1951,7 +1984,7 @@ html {
   display: grid;
   gap: 2px;
   padding: var(--space-4) 0;
-  border-top: 1px solid color-mix(in srgb, var(--color-ink) 35%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--color-night-ink) 35%, transparent);
 }
 
 .closing-routes span {
@@ -2042,7 +2075,7 @@ html {
   position: fixed;
   inset: 0;
   z-index: 44;
-  background: rgb(30 22 20 / 0.45);
+  background: rgb(9 9 9 / 0.45);
   backdrop-filter: blur(6px);
   opacity: 0;
   visibility: hidden;
@@ -2101,10 +2134,15 @@ html {
   opacity: 1;
 }
 
-.landing .site-nav .site-nav-signin {
+.site-nav-account {
+  display: grid;
+  gap: var(--space-1);
   margin-top: auto;
   padding-top: var(--space-5);
   border-top: 1px solid var(--color-night-line);
+}
+
+.landing .site-nav .site-nav-account a {
   font-family: var(--font-sans);
   font-size: 1rem;
   font-weight: 500;
@@ -2144,7 +2182,7 @@ html {
 .section-cocoa,
 .section-ochre {
   --color-ink: var(--color-night-ink);
-  --color-muted: #ecd9cc;
+  --color-muted: #ddd3f0;
   --color-line: rgb(255 255 255 / 0.22);
   --color-card: rgb(255 255 255 / 0.08);
   --color-accent: var(--color-accent-bright);
@@ -2168,28 +2206,38 @@ html {
   align-items: flex-end;
   min-height: min(68vh, 640px);
   padding: calc(var(--header-height) + var(--space-8)) 0 var(--space-8);
-  background: var(--color-night);
+  --hero-glow: var(--color-accent-fill);
+  background:
+    radial-gradient(
+      60% 75% at 85% 30%,
+      color-mix(in srgb, var(--hero-glow) 60%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 55% at 0% 100%,
+      color-mix(in srgb, var(--hero-glow) 32%, transparent),
+      transparent 70%
+    ),
+    var(--color-night);
   color: var(--color-night-ink);
 }
 
+/* Every inner page shares the home hero's near-black base. The tone only
+   changes the colour of the glow. */
 .page-hero[data-tone="cocoa"] {
-  background: var(--color-cocoa);
+  --hero-glow: var(--color-cocoa);
 }
 
 .page-hero[data-tone="plum"] {
-  background: var(--color-plum);
+  --hero-glow: var(--color-plum);
 }
 
 .page-hero[data-tone="clay"] {
-  background: var(--color-accent);
+  --hero-glow: var(--color-accent);
 }
 
 .page-hero .eyebrow {
   color: var(--color-accent-bright);
-}
-
-.page-hero[data-tone="clay"] .eyebrow {
-  color: var(--color-accent-soft);
 }
 
 .landing .page-hero h1 {
@@ -2201,26 +2249,12 @@ html {
   color: var(--color-accent-bright);
 }
 
-.landing .page-hero[data-tone="clay"] h1 em {
-  color: var(--color-accent-soft);
-}
-
 .page-hero-lede {
   max-width: 36rem;
   margin: var(--space-5) 0 var(--space-6);
   color: var(--color-night-muted);
   font-size: clamp(1.05rem, 1.5vw, 1.3rem);
   text-wrap: pretty;
-}
-
-.page-hero[data-tone="clay"] .page-hero-lede,
-.page-hero[data-tone="plum"] .page-hero-lede {
-  color: var(--color-night-ink);
-}
-
-.page-hero[data-tone="clay"] .button-bright {
-  background: var(--color-night-ink);
-  color: var(--color-ink);
 }
 
 /* Home page: a coloured card for each inner page. */
@@ -2398,7 +2432,7 @@ html {
 }
 
 .order-proof .order-card {
-  box-shadow: 0 30px 60px -35px rgb(61 47 43 / 0.45);
+  box-shadow: 0 30px 60px -35px rgb(9 9 9 / 0.45);
 }
 
 .order-proof .hero-sample {
@@ -2462,6 +2496,11 @@ html {
   .leaders,
   .quotes {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .leaders li {
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: var(--space-4);
   }
 
   .landing .quote-featured {
@@ -2675,7 +2714,117 @@ html {
 }
 
 .landing .site-nav .contact-form .button {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
+  color: var(--color-accent-ink);
+}
+
+/* Call me: the AI assistant rings the visitor. */
+
+.call-me-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.landing .section-night .call-me-note {
+  margin-top: var(--space-5);
+  color: var(--color-night-muted);
+}
+
+.call-me-form {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 1px solid var(--color-night-line);
+  border-radius: var(--radius-card);
+  background: var(--color-night-raised);
+}
+
+.call-me-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.call-me-field label {
+  color: var(--color-night-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.call-me-field input[type="text"],
+.call-me-field input[type="tel"] {
+  width: 100%;
+  border: 1px solid var(--color-night-line);
+  border-radius: 4px;
+  background: var(--color-night);
+  color: var(--color-night-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0.8rem 0.9rem;
+}
+
+.call-me-field input::placeholder {
+  color: color-mix(in srgb, var(--color-night-muted) 65%, transparent);
+}
+
+.call-me-field input:focus-visible {
   border-color: var(--color-accent-bright);
-  background: var(--color-accent-bright);
-  color: var(--color-ink);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-bright) 35%, transparent);
+}
+
+.call-me-field[data-invalid] input {
+  border-color: var(--color-accent-bright);
+}
+
+.call-me-consent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  color: var(--color-night-muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.call-me-consent input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--color-accent-fill);
+}
+
+.call-me-consent[data-invalid] {
+  color: var(--color-night-ink);
+}
+
+.call-me-error {
+  color: var(--color-accent-bright);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.call-me-form .button {
+  justify-self: start;
+}
+
+.call-me-status {
+  color: var(--color-night-ink);
+  font-size: 0.9rem;
+}
+
+.call-me-status:empty {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .call-me-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .call-me-form {
+    padding: var(--space-5);
+  }
 }

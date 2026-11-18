@@ -31,7 +31,7 @@ export function EmployeesPage() {
     <PageLayout title="AI employees">
       <PageHero
         tone="clay"
-        eyebrow="AI employees for DME and medical teams"
+        eyebrow="AI employees for DME, medical and business teams"
         lede="They work inside Connect Answer, on the same order your staff see, and hand off to a person when the work calls for one."
       >
         {workforceCount} AI employees. <em>One job each.</em>

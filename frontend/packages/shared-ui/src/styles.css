@@ -30,8 +30,8 @@
 }
 
 .button-bright {
-  background: var(--color-accent-bright);
-  color: var(--color-ink);
+  background: var(--color-accent-fill);
+  color: var(--color-accent-ink);
 }
 
 .button-night {

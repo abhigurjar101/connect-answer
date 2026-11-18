@@ -69,6 +69,17 @@ class EmailLeadNotifier:
             ),
         )
 
+    def voice_call_requested(self, *, reference: UUID, first_name: str, phone: str) -> None:
+        self._send(
+            subject=_one_line("Website voice call placed"),
+            body=_body(
+                "A visitor asked the AI assistant to call them, and the call was placed. "
+                "They agreed to the call on the website.",
+                reference,
+                [("First name", first_name), ("Phone", phone)],
+            ),
+        )
+
     def _send(self, *, subject: str, body: str) -> None:
         if not self._to:
             raise LeadDeliveryError(LEAD_DELIVERY_UNAVAILABLE)

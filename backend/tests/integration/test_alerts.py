@@ -1,0 +1,188 @@
+"""Staff alerts against PostgreSQL: each check finds its problem, the alert resolves when
+the problem is gone, and only staff can see alerts."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from connect.hosts.scheduler.alerts import run_alert_checks
+from connect.platform.alerts.checks import unprotected_tables
+from connect.platform.alerts.store import SqlAlertStore
+from connect.platform.tenancy.context import apply_session_context
+
+pytestmark = [pytest.mark.integration, pytest.mark.isolation]
+
+NOW = datetime(2026, 11, 16, 15, 0, tzinfo=UTC)
+TENANT = UUID("11111111-1111-4111-8111-111111111111")
+STAFF = UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+
+
+def _seed(admin_engine: Engine) -> None:
+    with admin_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO tenants (id, name, slug, healthcare_enabled, created_at,"
+                " updated_at, organization_type, lifecycle_status, go_live_requested_at)"
+                " VALUES (:id, 'Example Clinic', 'example', true, :then, :then, 'clinic',"
+                " 'pending_approval', :then)"
+            ),
+            {"id": TENANT, "then": NOW - timedelta(days=3)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO messaging_outbox (id, tenant_id, event_type, payload,"
+                " occurred_at, attempts, failed_at)"
+                " VALUES (:id, NULL, 'platform.email_requested',"
+                ' \'{"to": "owner@exampleclinic.test"}\', :then, 8, :then)'
+            ),
+            {"id": uuid4(), "then": NOW - timedelta(hours=2)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO messaging_outbox (id, tenant_id, event_type, payload,"
+                " occurred_at, attempts)"
+                " VALUES (:id, NULL, 'platform.email_requested', '{}', :then, 0)"
+            ),
+            {"id": uuid4(), "then": NOW - timedelta(hours=1)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO organization_invitations (id, email, organization_name,"
+                " organization_type, invited_by, created_at, expires_at)"
+                " VALUES (:id, 'new@exampleclinic.test', 'North Clinic', 'clinic', :by,"
+                " :then, :expired)"
+            ),
+            {
+                "id": uuid4(),
+                "by": STAFF,
+                "then": NOW - timedelta(days=20),
+                "expired": NOW - timedelta(days=6),
+            },
+        )
+        for _ in range(10):
+            connection.execute(
+                text(
+                    "INSERT INTO auth_events (id, occurred_at, event_type, subject_hash,"
+                    " client_hash) VALUES (:id, :at, 'login_failed', :subject, :client)"
+                ),
+                {
+                    "id": uuid4(),
+                    "at": NOW - timedelta(minutes=10),
+                    "subject": "a" * 64,
+                    "client": "b" * 64,
+                },
+            )
+
+
+def _fix(admin_engine: Engine) -> None:
+    with admin_engine.begin() as connection:
+        connection.execute(text("UPDATE tenants SET lifecycle_status = 'active'"))
+        connection.execute(text("DELETE FROM messaging_outbox"))
+        connection.execute(text("UPDATE organization_invitations SET revoked_at = now()"))
+        connection.execute(text("DELETE FROM auth_events"))
+
+
+def test_checks_open_alerts_and_resolve_them_when_the_problem_is_gone(
+    app_session: Session, admin_engine: Engine
+) -> None:
+    _seed(admin_engine)
+    outcome = run_alert_checks(app_session, now=NOW)
+    app_session.commit()
+    assert (outcome.opened, outcome.resolved) == (5, 0)
+
+    apply_session_context(
+        app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
+    store = SqlAlertStore(app_session)
+    alerts = store.list(state="open", limit=25, offset=0)
+    # Most serious first.
+    assert [item.severity for item in alerts] == [
+        "critical",
+        "critical",
+        "warning",
+        "warning",
+        "info",
+    ]
+    by_rule = {item.rule: item for item in alerts}
+    assert set(by_rule) == {
+        "delivery.failed",
+        "delivery.stalled",
+        "approval.waiting",
+        "signin.repeated_failures",
+        "invitation.expired",
+    }
+    assert by_rule["approval.waiting"].tenant_id == TENANT
+    assert "13 Nov 2026" in by_rule["approval.waiting"].detail
+    assert "1 queued messages" in by_rule["delivery.stalled"].detail
+    # The payload held an address. The alert must not.
+    assert "exampleclinic" not in by_rule["delivery.failed"].detail
+    assert store.open_by_severity() == {"critical": 2, "warning": 2, "info": 1}
+
+    # Running again changes nothing but the time last seen.
+    later = NOW + timedelta(minutes=5)
+    again = run_alert_checks(app_session, now=later)
+    app_session.commit()
+    assert (again.opened, again.resolved) == (0, 0)
+
+    apply_session_context(
+        app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
+    waiting = by_rule["approval.waiting"]
+    store.acknowledge(waiting.id, by=STAFF, email="reviewer@connectanswer.test", now=later)
+    seen = store.get(waiting.id)
+    assert seen is not None
+    assert seen.state == "acknowledged"
+    assert seen.first_seen_at == NOW
+    assert seen.last_seen_at == later
+    assert seen.acknowledged_email == "reviewer@connectanswer.test"
+    app_session.commit()
+
+    _fix(admin_engine)
+    fixed = run_alert_checks(app_session, now=NOW + timedelta(minutes=10))
+    app_session.commit()
+    assert (fixed.opened, fixed.resolved) == (0, 5)
+    apply_session_context(
+        app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
+    assert store.count(state="open") == 0
+    assert store.count(state="resolved") == 5
+    assert store.count(state="all") == 5
+
+
+def test_every_tenant_table_is_protected(app_session: Session) -> None:
+    apply_session_context(
+        app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
+    assert unprotected_tables(app_session) == []
+
+
+def test_an_unprotected_tenant_table_is_found(app_session: Session, admin_engine: Engine) -> None:
+    with admin_engine.begin() as connection:
+        connection.execute(text("ALTER TABLE tenant_branches NO FORCE ROW LEVEL SECURITY"))
+    try:
+        apply_session_context(
+            app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+        )
+        found = unprotected_tables(app_session)
+        assert [(item.key, item.severity) for item in found] == [
+            ("table:tenant_branches", "critical")
+        ]
+    finally:
+        with admin_engine.begin() as connection:
+            connection.execute(text("ALTER TABLE tenant_branches FORCE ROW LEVEL SECURITY"))
+
+
+def test_a_client_cannot_see_or_write_alerts(app_session: Session, admin_engine: Engine) -> None:
+    _seed(admin_engine)
+    run_alert_checks(app_session, now=NOW)
+    app_session.commit()
+    apply_session_context(
+        app_session, principal_kind="client", tenant_id=TENANT, tenant_ids=frozenset({TENANT})
+    )
+    store = SqlAlertStore(app_session)
+    assert store.count(state="all") == 0
+    assert store.list(state="all", limit=25, offset=0) == []

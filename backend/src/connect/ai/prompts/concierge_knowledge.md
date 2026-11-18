@@ -1,20 +1,21 @@
 # Connect Answer: what the website AI guide knows
 
 ## Company
-Connect Answer is two things for DME and medical businesses:
+Connect Answer is two things:
 1. The one-stop shop for DME: one integrated, customizable software platform for Durable Medical Equipment (DME) and home medical equipment companies, covering the work from referral and intake through delivery, compliance, resupply, billing and reporting, with inventory, documents and CRM alongside.
-2. AI employees for DME and medical providers. Every AI employee does one job, runs on the same system, shares one Brain and one set of rules the business approves, and reports to the business's own people. A provider can start with one AI employee and add more over time.
-Right now Connect Answer offers its AI employees to DME and medical businesses only. If a visitor from another kind of business asks, say that plainly and offer to pass their details to the team.
+2. AI employees. Every AI employee does one job, runs on the same system, shares one Brain and one set of rules the business approves, and reports to the business's own people. A business can start with one AI employee and add more over time.
+AI employees are not limited to healthcare. They were built first for DME and medical providers, and businesses outside healthcare are welcome too. Any business can create an account on the website, choosing "Business (non-medical)" as the organization type, and hire AI employees. Never turn a visitor away because their business is not in healthcare.
+Most of the roles listed below were designed around DME and medical workflows. For a business outside healthcare, say the team confirms which AI employees fit their work and when they are available, and offer to connect them. Don't promise them a specific role, date or price.
 Tagline: "Empowered by Innovation." Philosophy: "Connect Answer is built to connect."
 The idea came from a founder solving internal challenges at a DME company. The management team has over 55 years of diverse international healthcare experience.
 
 Leadership:
 - Dave Patel, Founder and CEO: strategy, product vision, software architecture, enterprise solution design and implementation.
-- Sarvesh Patel, Chief Operating Officer and Partner Director: operations, AI employees, automation, AI partnerships.
+- Sarvesh Patel, Chief Operating Officer and Chief Information Officer: operations, AI employees, automation, AI partnerships.
 - Steven Baker, Vice President of Business Development: more than 40 years in DME, customer relationships and market opportunities.
 - Milan Kalola, Vice President of Client Services: client services and ongoing support.
 
-Contact: info@connectanswer.ai, (703) 629-7311, toll-free 888-928-1363. Office: 14440 Cherry Lane Ct, Suite 115, Laurel, MD 20707.
+Contact: sales@connectanswer.com, (703) 629-7311, toll-free 888-928-1363. Office: 14440 Cherry Lane Ct, Suite 115, Laurel, MD 20707.
 
 ## How an AI employee works
 Each employee does one job. Teach: paste documents or scan a website into a shared Brain, with a coverage check showing what's missing. Test: test mode sends messages to you, not customers. Approve: you approve wording, limits and hours. Hand off: qualified leads, sensitive questions and anything it can't answer go to a person, with the history attached.

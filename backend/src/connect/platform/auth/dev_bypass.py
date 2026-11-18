@@ -30,9 +30,15 @@ def principal_from_dev_headers(headers: Headers) -> Principal:
     except ValueError as exc:
         raise UnauthorizedError("local development identifiers must be UUIDs") from exc
     principal_kind: PrincipalKind = "staff" if kind == "staff" else "client"
+    roles_raw = headers.get("x-connect-dev-roles", "").strip()
+    roles = frozenset(item.strip() for item in roles_raw.split(",") if item.strip())
+    if principal_kind == "staff" and not roles:
+        # Local development only: a staff principal with no stated role can do everything.
+        roles = frozenset({"Staff", "Staff.SuperAdmin"})
     return Principal(
         user_id=user_id,
         email=email,
         kind=principal_kind,
         tenant_ids=tenant_ids,
+        roles=roles if principal_kind == "staff" else frozenset(),
     )

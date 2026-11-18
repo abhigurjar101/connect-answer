@@ -10,10 +10,12 @@ from connect.modules.tenants.api.schemas import (
     AddMembershipRequest,
     CreateTenantRequest,
     MembershipResponse,
+    OrganizationTypeResponse,
     TenantListResponse,
     TenantResponse,
 )
 from connect.modules.tenants.application.commands import AddMembershipCommand, CreateTenantCommand
+from connect.modules.tenants.domain.tenant import ORGANIZATION_TYPE_LABELS, is_medical
 from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import ValidationError
@@ -26,6 +28,15 @@ def _limit(limit: int) -> int:
     if limit < 1 or limit > 100:
         raise ValidationError("limit must be from 1 to 100")
     return limit
+
+
+@router.get("/organization-types")
+def organization_types() -> list[OrganizationTypeResponse]:
+    """The choices on the registration form. Public: it lists no tenant."""
+    return [
+        OrganizationTypeResponse(value=value, label=label, medical=is_medical(value))
+        for value, label in ORGANIZATION_TYPE_LABELS.items()
+    ]
 
 
 @router.get("")

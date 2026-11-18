@@ -6,16 +6,17 @@ keeps them on `app.state.concierge`.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import Request
 
 from connect.ai.prompts.concierge import concierge_system_prompt
-from connect.integrations.ports import LanguageModel
+from connect.integrations.ports import LanguageModel, VoiceAgent
 from connect.modules.concierge.application.desk import ConciergeLimits, LeadDesk
-from connect.modules.concierge.application.ports import LeadNotifier
+from connect.modules.concierge.application.ports import LeadNotifier, LeadStore, VoiceCallLog
 from connect.modules.concierge.application.services import ConciergeChat, SubmitLead
 from connect.modules.concierge.application.tools import ConciergeTools
+from connect.modules.concierge.application.voice_call import RequestVoiceCall
 from connect.platform.common.errors import ServiceUnavailableError
 from connect.platform.common.time import utcnow
 
@@ -24,6 +25,7 @@ from connect.platform.common.time import utcnow
 class ConciergeHandlers:
     chat: ConciergeChat
     submit_lead: SubmitLead
+    request_voice_call: RequestVoiceCall | None = None
 
 
 def build_handlers(
@@ -31,10 +33,15 @@ def build_handlers(
     model: LanguageModel,
     notifier: LeadNotifier,
     clock: Callable[[], datetime] | None = None,
+    voice_agent: VoiceAgent | None = None,
+    voice_log: VoiceCallLog | None = None,
+    voice_daily_cap: int = 50,
+    voice_number_cooldown: timedelta = timedelta(hours=12),
+    lead_store: LeadStore | None = None,
 ) -> ConciergeHandlers:
     now = clock or utcnow
     limits = ConciergeLimits(now)
-    desk = LeadDesk(notifier)
+    desk = LeadDesk(notifier, lead_store, now)
     return ConciergeHandlers(
         chat=ConciergeChat(
             model,
@@ -43,6 +50,20 @@ def build_handlers(
             concierge_system_prompt(),
         ),
         submit_lead=SubmitLead(desk, limits),
+        request_voice_call=(
+            RequestVoiceCall(
+                agent=voice_agent,
+                log=voice_log,
+                notifier=notifier,
+                limits=limits,
+                clock=now,
+                daily_cap=voice_daily_cap,
+                number_cooldown=voice_number_cooldown,
+                lead_store=lead_store,
+            )
+            if voice_agent is not None and voice_log is not None
+            else None
+        ),
     )
 
 

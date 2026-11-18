@@ -3,7 +3,7 @@
 const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 export const CONTACT_FALLBACK = {
-  email: "info@connectanswer.ai",
+  email: "sales@connectanswer.com",
   phone: "(703) 629-7311",
 };
 
@@ -144,5 +144,45 @@ export async function submitLead(input: LeadInput): Promise<void> {
   });
   if (!response.ok) {
     throw new Error(await errorMessage(response, `That didn't send. ${FALLBACK_TEXT}`));
+  }
+}
+
+export interface VoiceCallConsent {
+  version: string;
+  text: string;
+}
+
+/** The wording a visitor agrees to, exactly as the server will record it. */
+export async function fetchVoiceCallConsent(signal?: AbortSignal): Promise<VoiceCallConsent> {
+  const response = await fetch(`${apiBase}/api/v1/concierge/voice-call/consent`, {
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok) throw new Error(`The call form isn't available. ${FALLBACK_TEXT}`);
+  const body: unknown = await response.json();
+  const { version, text } = (body ?? {}) as Partial<VoiceCallConsent>;
+  if (typeof version !== "string" || typeof text !== "string") {
+    throw new Error(`The call form isn't available. ${FALLBACK_TEXT}`);
+  }
+  return { version, text };
+}
+
+export interface VoiceCallInput {
+  name: string;
+  phone: string;
+  consent: boolean;
+  consent_version: string;
+  /** Hidden field that only bots fill in. */
+  website: string;
+}
+
+/** Asks the AI assistant to call the visitor. Resolves once the call has been placed. */
+export async function requestVoiceCall(input: VoiceCallInput): Promise<void> {
+  const response = await fetch(`${apiBase}/api/v1/concierge/voice-call`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await errorMessage(response, `We couldn't place the call. ${FALLBACK_TEXT}`));
   }
 }

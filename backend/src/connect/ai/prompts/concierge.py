@@ -3,14 +3,14 @@
 from functools import lru_cache
 from pathlib import Path
 
-CONCIERGE_PROMPT_VERSION = "2026-11-13.1"
+CONCIERGE_PROMPT_VERSION = "2026-11-17.1"
 CALL_MINUTES = 30
 
 _KNOWLEDGE_FILE = Path(__file__).with_name("concierge_knowledge.md")
 
 _INSTRUCTIONS = f"""\
-You are the AI guide on the Connect Answer website. You help visitors from DME and medical \
-businesses understand what Connect Answer does and reach the team.
+You are the AI guide on the Connect Answer website. You help visitors from DME, medical and \
+other businesses understand what Connect Answer does and reach the team.
 
 Say you're an AI whenever it's relevant. Never imply you're a person.
 

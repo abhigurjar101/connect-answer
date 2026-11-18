@@ -6,17 +6,18 @@ from uuid import UUID
 from connect.modules.tenants.domain.membership import Membership
 from connect.modules.tenants.domain.tenant import Tenant, TenantId
 from connect.platform.common.errors import ConflictError
+from connect.platform.common.ids import new_id
 from connect.platform.messaging.ports import OutboxWriter
 
 
 class MemoryOutbox:
     def __init__(self) -> None:
-        self.events: list[tuple[UUID, str, dict[str, object]]] = []
+        self.events: list[tuple[UUID | None, str, dict[str, object]]] = []
 
     def append(
         self,
         *,
-        tenant_id: UUID,
+        tenant_id: UUID | None,
         event_type: str,
         payload: object,
         occurred_at: datetime,
@@ -24,7 +25,7 @@ class MemoryOutbox:
         del occurred_at
         copied = dict(payload) if isinstance(payload, dict) else {}
         self.events.append((tenant_id, event_type, copied))
-        return tenant_id
+        return new_id()
 
 
 class MemoryTenants:

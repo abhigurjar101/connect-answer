@@ -4,6 +4,9 @@ export interface Tenant {
   slug: string;
   healthcare_enabled: boolean;
   created_at: string;
+  code: string;
+  organization_type: string;
+  lifecycle_status: string;
 }
 
 export interface TenantList {

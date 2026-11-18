@@ -31,9 +31,17 @@ def app_url_for(admin_url: str) -> str:
     return url.render_as_string(hide_password=False)
 
 
+def _escaped(path: Path) -> str:
+    return str(path).replace("%", "%%")
+
+
 def run_alembic(url: str, revision: str, *, downgrade: bool = False) -> None:
-    cfg = Config(str(ROOT / "backend" / "alembic.ini"))
-    cfg.set_main_option("script_location", str(ROOT / "database" / "migrations"))
+    # `backend/alembic.ini` builds its paths from `%(here)s`, which fails when the checkout
+    # path holds a `%` (a folder named `My%20Repo`, say). So the tests configure Alembic
+    # in memory, with `%` escaped, and do not read the file.
+    cfg = Config()
+    cfg.set_main_option("script_location", _escaped(ROOT / "database" / "migrations"))
+    cfg.set_main_option("prepend_sys_path", _escaped(ROOT / "backend" / "src"))
     cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     if downgrade:
         command.downgrade(cfg, revision)

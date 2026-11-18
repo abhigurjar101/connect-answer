@@ -1,0 +1,399 @@
+"""SQL storage for the staff portal: the tenant registry, the audit log, and invitations
+to register. These run as the staff session kind, except the invitation desk, which
+serves a person who is not signed in."""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import DateTime, Text, Uuid, func, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.sql.elements import ColumnElement
+
+from connect.modules.tenants.application.roles import MemberRecord
+from connect.modules.tenants.domain.invitation import hash_invitation_token
+from connect.modules.tenants.domain.lifecycle import AuditEntry, OrganizationInvitation
+from connect.modules.tenants.domain.membership import MembershipRole, parse_role
+from connect.modules.tenants.domain.tenant import LifecycleStatus, Tenant
+from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
+from connect.modules.tenants.infrastructure.repository import to_tenant
+from connect.platform.common.errors import ConflictError
+from connect.platform.common.ids import new_id
+from connect.platform.common.time import utcnow
+from connect.platform.persistence.base import Base
+from connect.platform.tenancy.context import apply_session_context
+from connect.platform.tenancy.directory import OrganizationInvitationPreview, TenantLabel
+
+
+class AuditRow(Base):
+    __tablename__ = "staff_audit_log"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    actor_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    actor_email: Mapped[str] = mapped_column(Text, nullable=False)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    tenant_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    subject: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    details: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class OrganizationInvitationRow(Base):
+    __tablename__ = "organization_invitations"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    organization_name: Mapped[str] = mapped_column(Text, nullable=False)
+    organization_type: Mapped[str] = mapped_column(Text, nullable=False)
+    token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
+    invited_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+_TENANT_SORT_COLUMNS = {
+    "name": TenantRow.name,
+    "code": TenantRow.code,
+    "created_at": TenantRow.created_at,
+    "lifecycle_status": TenantRow.lifecycle_status,
+}
+
+
+def to_organization_invitation(row: OrganizationInvitationRow) -> OrganizationInvitation:
+    return OrganizationInvitation(
+        id=row.id,
+        email=row.email,
+        organization_name=row.organization_name,
+        organization_type=row.organization_type,
+        invited_by=row.invited_by,
+        created_at=row.created_at,
+        expires_at=row.expires_at,
+        accepted_at=row.accepted_at,
+        revoked_at=row.revoked_at,
+    )
+
+
+class SqlTenantRegistry:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(self, tenant_id: UUID) -> Tenant | None:
+        row = self._session.get(TenantRow, tenant_id)
+        return None if row is None else to_tenant(row)
+
+    def search(
+        self,
+        *,
+        status: str | None,
+        query: str,
+        limit: int,
+        offset: int,
+        sort: str = "created_at",
+        descending: bool = True,
+    ) -> list[Tenant]:
+        column = _TENANT_SORT_COLUMNS.get(sort, TenantRow.created_at)
+        order = column.desc() if descending else column.asc()
+        statement = select(TenantRow).where(*self._filters(status, query))
+        # The id breaks ties, so a row never appears on two pages.
+        rows = self._session.scalars(
+            statement.order_by(order, TenantRow.id).limit(limit).offset(offset)
+        )
+        return [to_tenant(row) for row in rows]
+
+    def count(self, *, status: str | None, query: str) -> int:
+        statement = select(func.count()).select_from(TenantRow).where(*self._filters(status, query))
+        return int(self._session.scalar(statement) or 0)
+
+    @staticmethod
+    def _filters(status: str | None, query: str) -> list[ColumnElement[bool]]:
+        filters: list[ColumnElement[bool]] = []
+        if status:
+            filters.append(TenantRow.lifecycle_status == status)
+        if query:
+            # `%` and `_` in what staff type are matched as themselves.
+            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            filters.append(
+                or_(
+                    TenantRow.name.ilike(pattern, escape="\\"),
+                    TenantRow.code.ilike(pattern, escape="\\"),
+                )
+            )
+        return filters
+
+    def counts(self) -> dict[str, int]:
+        rows = self._session.execute(
+            select(TenantRow.lifecycle_status, func.count()).group_by(TenantRow.lifecycle_status)
+        )
+        return {status: int(count) for status, count in rows}
+
+    def set_status(
+        self, tenant_id: UUID, status: LifecycleStatus, *, approved_at: datetime | None
+    ) -> None:
+        values: dict[str, object] = {"lifecycle_status": status}
+        if approved_at is not None:
+            values["approved_at"] = approved_at
+        self._session.execute(update(TenantRow).where(TenantRow.id == tenant_id).values(**values))
+        self._session.expire_all()
+
+
+class SqlMembershipRegister:
+    """Every membership in every tenant, for the staff roles screen."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list(self, *, role: MembershipRole | None, limit: int, offset: int) -> list[MemberRecord]:
+        statement = select(MembershipRow, TenantRow.name, TenantRow.code).join(
+            TenantRow, TenantRow.id == MembershipRow.tenant_id
+        )
+        if role is not None:
+            statement = statement.where(MembershipRow.role == role)
+        rows = self._session.execute(
+            statement.order_by(TenantRow.name, MembershipRow.created_at, MembershipRow.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return [
+            MemberRecord(
+                tenant_id=membership.tenant_id,
+                tenant_name=name,
+                tenant_code=code,
+                user_id=membership.user_id,
+                role=parse_role(membership.role),
+                joined_at=membership.created_at,
+            )
+            for membership, name, code in rows
+        ]
+
+    def count(self, *, role: MembershipRole | None) -> int:
+        statement = select(func.count()).select_from(MembershipRow)
+        if role is not None:
+            statement = statement.where(MembershipRow.role == role)
+        return int(self._session.scalar(statement) or 0)
+
+
+class SqlTenantCatalog:
+    """Tenant names and states for other modules. This is `TenantCatalog`."""
+
+    def __init__(self, session: Session) -> None:
+        self._registry = SqlTenantRegistry(session)
+        self._session = session
+
+    @staticmethod
+    def _label(tenant: Tenant) -> TenantLabel:
+        return TenantLabel(
+            tenant_id=tenant.id.value,
+            name=tenant.name,
+            code=tenant.code,
+            lifecycle_status=tenant.lifecycle_status,
+        )
+
+    def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
+        if not tenant_ids:
+            return {}
+        rows = self._session.scalars(select(TenantRow).where(TenantRow.id.in_(tenant_ids)))
+        return {row.id: self._label(to_tenant(row)) for row in rows}
+
+    def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
+        found = self._registry.search(
+            status=None, query=query, limit=limit, offset=offset, sort="name", descending=False
+        )
+        return [self._label(item) for item in found], self._registry.count(status=None, query=query)
+
+
+class SqlAuditLog:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def record(self, entry: AuditEntry) -> None:
+        self._session.add(
+            AuditRow(
+                id=entry.id,
+                occurred_at=entry.occurred_at,
+                actor_id=entry.actor_id,
+                actor_email=entry.actor_email,
+                action=entry.action,
+                tenant_id=entry.tenant_id,
+                subject=entry.subject,
+                reason=entry.reason,
+                details={},
+            )
+        )
+        self._session.flush()
+
+    def record_action(
+        self,
+        *,
+        actor_id: UUID,
+        actor_email: str,
+        action: str,
+        tenant_id: UUID | None,
+        subject: str,
+        reason: str,
+        now: datetime,
+    ) -> None:
+        """For other modules, which do not know `AuditEntry`."""
+        self.record(
+            AuditEntry(
+                id=new_id(),
+                occurred_at=now,
+                actor_id=actor_id,
+                actor_email=actor_email,
+                action=action,
+                tenant_id=tenant_id,
+                subject=subject,
+                reason=reason,
+            )
+        )
+
+    def count(self, *, tenant_id: UUID | None) -> int:
+        statement = select(func.count()).select_from(AuditRow)
+        if tenant_id is not None:
+            statement = statement.where(AuditRow.tenant_id == tenant_id)
+        return int(self._session.scalar(statement) or 0)
+
+    def list(self, *, tenant_id: UUID | None, limit: int, offset: int = 0) -> list[AuditEntry]:
+        statement = select(AuditRow).order_by(AuditRow.occurred_at.desc(), AuditRow.id)
+        if tenant_id is not None:
+            statement = statement.where(AuditRow.tenant_id == tenant_id)
+        return [
+            AuditEntry(
+                id=row.id,
+                occurred_at=row.occurred_at,
+                actor_id=row.actor_id,
+                actor_email=row.actor_email,
+                action=row.action,
+                tenant_id=row.tenant_id,
+                subject=row.subject,
+                reason=row.reason,
+            )
+            for row in self._session.scalars(statement.limit(limit).offset(offset))
+        ]
+
+
+class SqlOrganizationInvitationStore:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]:
+        rows = self._session.scalars(
+            select(OrganizationInvitationRow)
+            .order_by(OrganizationInvitationRow.created_at.desc(), OrganizationInvitationRow.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return [to_organization_invitation(row) for row in rows]
+
+    def count(self) -> int:
+        return int(
+            self._session.scalar(select(func.count()).select_from(OrganizationInvitationRow)) or 0
+        )
+
+    def has_open(self, email: str) -> bool:
+        found = self._session.scalar(
+            select(OrganizationInvitationRow.id)
+            .where(
+                OrganizationInvitationRow.email == email,
+                OrganizationInvitationRow.accepted_at.is_(None),
+                OrganizationInvitationRow.revoked_at.is_(None),
+            )
+            .limit(1)
+        )
+        return found is not None
+
+    def get(self, invitation_id: UUID) -> OrganizationInvitation | None:
+        row = self._session.get(OrganizationInvitationRow, invitation_id)
+        return None if row is None else to_organization_invitation(row)
+
+    def add(self, invitation: OrganizationInvitation) -> None:
+        self._session.add(
+            OrganizationInvitationRow(
+                id=invitation.id,
+                email=invitation.email,
+                organization_name=invitation.organization_name,
+                organization_type=invitation.organization_type,
+                token_hash=None,
+                invited_by=invitation.invited_by,
+                created_at=invitation.created_at,
+                expires_at=None,
+                accepted_at=None,
+                revoked_at=None,
+            )
+        )
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            raise ConflictError("an invitation is already open for this address") from exc
+
+    def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
+        self._session.execute(
+            update(OrganizationInvitationRow)
+            .where(
+                OrganizationInvitationRow.id == invitation_id,
+                OrganizationInvitationRow.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+
+
+class SqlOrganizationInvitationDesk:
+    """Look up and close an invitation to register, for a person who is not signed in.
+
+    Runs as the `registration` session kind with the token's hash, which is all the
+    policies in migration 20261116_0008 let it see. It sets the session's row-level
+    security context, so use it on a session that serves one registration.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def preview(self, token: str) -> OrganizationInvitationPreview | None:
+        row = self._open(token, now=utcnow())
+        if row is None:
+            return None
+        return OrganizationInvitationPreview(
+            email=row.email,
+            organization_name=row.organization_name,
+            organization_type=row.organization_type,
+        )
+
+    def close(self, token: str, *, now: datetime) -> bool:
+        row = self._open(token, now=now)
+        if row is None:
+            return False
+        closed = self._session.execute(
+            update(OrganizationInvitationRow)
+            .where(
+                OrganizationInvitationRow.id == row.id,
+                OrganizationInvitationRow.accepted_at.is_(None),
+            )
+            .values(accepted_at=now)
+        )
+        return getattr(closed, "rowcount", 0) == 1
+
+    def _open(self, token: str, *, now: datetime) -> OrganizationInvitationRow | None:
+        if not token:
+            return None
+        token_hash = hash_invitation_token(token)
+        apply_session_context(
+            self._session,
+            principal_kind="registration",
+            tenant_id=None,
+            tenant_ids=frozenset(),
+            invitation_hash=token_hash,
+        )
+        row = self._session.scalar(
+            select(OrganizationInvitationRow).where(
+                OrganizationInvitationRow.token_hash == token_hash
+            )
+        )
+        if row is None or row.accepted_at is not None or row.revoked_at is not None:
+            return None
+        if row.expires_at is None or now >= row.expires_at:
+            return None
+        return row

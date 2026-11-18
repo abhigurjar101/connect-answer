@@ -523,11 +523,12 @@ def test_prompt_carries_the_approved_facts() -> None:
         "Say you're an AI",
         "Never ask for patient information",
         "Dave Patel, Founder and CEO",
-        "Sarvesh Patel, Chief Operating Officer and Partner Director",
+        "Sarvesh Patel, Chief Operating Officer and Chief Information Officer",
         "Steven Baker, Vice President of Business Development: more than 40 years in DME",
         "Milan Kalola, Vice President of Client Services",
         "over 55 years",
-        "DME and medical businesses only",
+        "AI employees are not limited to healthcare",
+        "Never turn a visitor away because their business is not in healthcare",
         "Compliance Coach (In pilot)",
         "Referral Partner Outreach (In pilot)",
         "Voice Agent (In pilot)",
@@ -543,7 +544,12 @@ def test_prompt_carries_the_approved_facts() -> None:
         CONTACT_TOLL_FREE,
     ):
         assert expected in prompt
-    for removed in ("Healthcare Efficiency", "connectanswer.com"):
+    for removed in (
+        "Healthcare Efficiency",
+        "www.connectanswer.com",
+        "https://connectanswer.com",
+        "medical businesses only",
+    ):
         assert removed not in prompt
 
 

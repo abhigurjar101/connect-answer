@@ -24,5 +24,18 @@ class LeadRequest(BaseModel):
     website: str = ""
 
 
+class VoiceCallRequestBody(BaseModel):
+    name: str = ""
+    phone: str = ""
+    consent: bool = False
+    consent_version: str = ""
+    website: str = ""
+
+
+class VoiceCallConsentResponse(BaseModel):
+    version: str
+    text: str
+
+
 class LeadAcceptedResponse(BaseModel):
     ok: bool

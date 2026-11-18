@@ -1,0 +1,649 @@
+/* Client workspace. It sits in the same shell as the staff portal (admin.css: sidebar,
+   cards, buttons, chips), so both sides of the product look like one. This file adds
+   what the workspace needs on top: forms, lists, the setup checklist, and the pieces
+   the AI employee pages share. Scoped by the .ws- prefix. */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Shell */
+
+.ws-main {
+  background: var(--color-paper-deep);
+}
+
+.ws-page {
+  width: min(100%, 72rem);
+  margin: 0 auto;
+}
+
+.ws-side-switch {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-3);
+  color: var(--color-night-muted);
+  font-size: 0.8rem;
+}
+
+.ws-side-switch select {
+  min-height: 40px;
+  border: 1px solid var(--color-night-line);
+  border-radius: 6px;
+  background: var(--color-night-raised);
+  color: var(--color-night-ink);
+  font: inherit;
+  padding: 0 var(--space-2);
+}
+
+/* Buttons: the shared .button, sized and shaped like the staff portal's. */
+.ws-main .button {
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-fill);
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.ws-main .button:hover:not(:disabled) {
+  background: var(--color-accent);
+  transform: none;
+}
+
+.ws-main .button-secondary {
+  border-color: var(--color-line);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+.ws-main .button-secondary:hover:not(:disabled) {
+  border-color: var(--color-muted);
+  background: var(--color-card);
+}
+
+.ws-main .panel {
+  border-radius: 10px;
+}
+
+.ws-main .panel h1 {
+  font-size: clamp(1.9rem, 2.6vw, 2.4rem);
+}
+
+.ws-main .panel > .lede {
+  font-size: 1rem;
+}
+
+.ws-link:focus-visible,
+.ws-select:focus-visible,
+.ws-field input:focus-visible,
+.ws-field textarea:focus-visible,
+.ws-search input:focus-visible,
+.ws-filter:focus-visible,
+.ws-back a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.panel h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.panel > h2 {
+  margin-top: var(--space-6);
+}
+
+.ws-muted {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.ws-back {
+  margin: 0 0 var(--space-3);
+  font-size: 0.9rem;
+}
+
+.ws-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.ws-banner {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 4px;
+  background: var(--color-accent-soft);
+  line-height: 1.5;
+}
+
+/* Item lists */
+.ws-list {
+  display: grid;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.ws-list strong {
+  overflow-wrap: anywhere;
+}
+
+.ws-list a {
+  color: var(--color-ink);
+  text-underline-offset: 3px;
+}
+
+/* Status chips. The label says the status; colour only backs it up. */
+.ws-chip {
+  display: inline-block;
+  justify-self: start;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ws-chip[data-status="completed"],
+.ws-chip[data-tone="good"] {
+  border-color: var(--color-positive-soft);
+  background: var(--color-positive-soft);
+  color: var(--color-positive);
+}
+
+.ws-chip[data-status="pending"],
+.ws-chip[data-tone="accent"] {
+  border-color: var(--color-accent-soft);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.ws-chip[data-status="coming_soon"],
+.ws-chip[data-status="skipped"],
+.ws-chip[data-tone="quiet"] {
+  color: var(--color-muted);
+}
+
+.ws-chip[data-state="pending_approval"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.ws-chip[data-state="active"] {
+  border-color: var(--color-night);
+  background: var(--color-night);
+  color: var(--color-night-ink);
+}
+
+.ws-chip[data-state="suspended"],
+.ws-chip[data-state="archived"] {
+  color: var(--color-muted);
+}
+
+.ws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.ws-link {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ws-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Forms */
+.ws-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 44rem;
+  margin-top: var(--space-6);
+}
+
+.ws-form > .button {
+  justify-self: start;
+}
+
+.ws-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.ws-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ws-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ws-field input,
+.ws-field textarea,
+.ws-select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0.6rem 0.75rem;
+}
+
+.ws-field textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ws-field input:disabled,
+.ws-field textarea:disabled {
+  background: var(--color-paper-deep);
+  color: var(--color-muted);
+}
+
+.ws-actions .ws-select {
+  width: auto;
+}
+
+.ws-hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+.ws-notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 4px;
+  background: var(--color-accent-soft);
+}
+
+.ws-notice:empty {
+  display: none;
+}
+
+.ws-tenant-switch {
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.8rem;
+}
+
+.ws-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 var(--space-4);
+}
+
+.ws-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.ws-filter[aria-pressed="true"] {
+  border-color: var(--color-night);
+  background: var(--color-night);
+  color: var(--color-night-ink);
+}
+
+.ws-count {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.ws-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 32rem;
+}
+
+.ws-search input {
+  flex: 1 1 12rem;
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0.6rem 0.75rem;
+}
+
+.ws-reason {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: 10px;
+  background: var(--color-paper);
+}
+
+.ws-facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+}
+
+.ws-facts dt {
+  color: var(--color-muted);
+}
+
+.ws-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ws-table-wrap {
+  margin-top: var(--space-4);
+  overflow-x: auto;
+}
+
+.ws-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.ws-table th,
+.ws-table td {
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ws-table th {
+  border-top: 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Where FluidPay draws its card fields. The frame inside sets its own height. */
+.ws-card-form {
+  min-height: 9rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+}
+
+.ws-card-form iframe {
+  width: 100%;
+  border: 0;
+}
+
+/* A square tile that holds an AI employee's icon. */
+.ws-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.ws-tile svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ws-tile[data-quiet="true"] {
+  background: var(--color-paper-deep);
+  color: var(--color-muted);
+}
+
+/* Page layout: a main column and a narrower side column. */
+.ws-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.ws-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ws-stack > .ad-card + .ad-card {
+  margin-top: 0;
+}
+
+/* Setup checklist */
+
+.ws-progress-row {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+.ws-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-deep);
+}
+
+.ws-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent-fill);
+  transition: width 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-bar span {
+    transition: none;
+  }
+}
+
+.ws-pct {
+  flex: none;
+  color: var(--color-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-check {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-check li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-line);
+}
+
+.ws-check li[data-next="true"] {
+  background: color-mix(in srgb, var(--color-accent-soft) 45%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-accent-fill);
+}
+
+/* The marker: a number while the step waits, a tick when it is done. */
+.ws-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.ws-check li[data-next="true"] .ws-mark {
+  border-color: var(--color-accent-fill);
+  color: var(--color-accent);
+}
+
+.ws-check li[data-state="done"] .ws-mark {
+  border-color: var(--color-positive);
+  background: var(--color-positive);
+  color: var(--color-card);
+}
+
+.ws-check h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ws-check li[data-state="done"] h3,
+.ws-check li[data-state="skipped"] h3 {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.ws-check p {
+  margin: 2px 0 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.ws-check .ws-actions {
+  justify-content: flex-end;
+}
+
+/* A short row in a side card: an icon tile, then a name and a line of text. */
+.ws-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-4) 0;
+}
+
+.ws-person strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.ws-person span {
+  color: var(--color-muted);
+  font-size: 0.88rem;
+}
+
+.ws-side-card .button {
+  width: 100%;
+}
+
+.ws-rows {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-rows li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-line);
+  font-size: 0.94rem;
+}
+
+@media (max-width: 900px) {
+  .ws-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .ws-list li,
+  .ws-check li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ws-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ws-check .ws-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}

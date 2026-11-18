@@ -16,7 +16,7 @@ export function Hero() {
             <em className="hero-line">without the chase.</em>
           </h1>
           <p className="hero-lede">
-            AI employees for DME and medical providers. Connect Answer puts them to work across
+            AI employees for DME, medical providers and other businesses. Connect Answer puts them to work across
             orders, therapy, billing, and growth, on one platform configured around how your
             organization works.
           </p>

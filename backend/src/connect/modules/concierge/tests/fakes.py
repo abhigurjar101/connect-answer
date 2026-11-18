@@ -12,9 +12,9 @@ from connect.integrations.ports import (
     LlmToolSpec,
     LlmTurnEnd,
 )
-from connect.modules.concierge.application.ports import LeadSource
+from connect.modules.concierge.application.ports import LeadRecord, LeadSource, VoiceCallRecord
 from connect.modules.concierge.domain.contact import LEAD_DELIVERY_UNAVAILABLE
-from connect.modules.concierge.domain.errors import LeadDeliveryError
+from connect.modules.concierge.domain.errors import LeadDeliveryError, LeadStorageError
 from connect.modules.concierge.domain.lead import CallDetails, Lead
 from connect.modules.concierge.domain.slots import Slot
 from connect.platform.common.errors import IntegrationNotConfigured
@@ -89,6 +89,7 @@ class MemoryNotifier:
         self.fail = fail
         self.leads: list[tuple[LeadSource, Lead]] = []
         self.call_requests: list[tuple[Slot, CallDetails]] = []
+        self.voice_calls: list[tuple[str, str]] = []
 
     def lead_received(self, *, reference: UUID, source: LeadSource, lead: Lead) -> None:
         del reference
@@ -101,6 +102,78 @@ class MemoryNotifier:
         if self.fail:
             raise LeadDeliveryError(LEAD_DELIVERY_UNAVAILABLE)
         self.call_requests.append((slot, details))
+
+    def voice_call_requested(self, *, reference: UUID, first_name: str, phone: str) -> None:
+        del reference
+        if self.fail:
+            raise LeadDeliveryError(LEAD_DELIVERY_UNAVAILABLE)
+        self.voice_calls.append((first_name, phone))
+
+
+class FakeVoiceAgent:
+    """Records the calls it was asked to place. Set `error` to make it fail."""
+
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.error = error
+        self.placed: list[tuple[str, str, str]] = []
+
+    def place_call(self, *, to: str, first_message: str, reference: str) -> str:
+        if self.error is not None:
+            raise self.error
+        self.placed.append((to, first_message, reference))
+        return f"call-{len(self.placed)}"
+
+
+class MemoryVoiceLog:
+    def __init__(self) -> None:
+        self.records: dict[UUID, VoiceCallRecord] = {}
+        self.status: dict[UUID, str] = {}
+        self.provider_ids: dict[UUID, str] = {}
+        self.failures: dict[UUID, str] = {}
+
+    def add(self, record: VoiceCallRecord) -> None:
+        self.records[record.id] = record
+        self.status[record.id] = "requested"
+
+    def mark_placed(self, *, reference: UUID, provider_call_id: str) -> None:
+        self.status[reference] = "placed"
+        self.provider_ids[reference] = provider_call_id
+
+    def mark_failed(self, *, reference: UUID, reason: str) -> None:
+        self.status[reference] = "failed"
+        self.failures[reference] = reason
+
+    def _counted(self, since: datetime) -> list[VoiceCallRecord]:
+        return [
+            record
+            for record in self.records.values()
+            if self.status[record.id] != "failed" and record.consented_at >= since
+        ]
+
+    def count_for_phone_since(self, phone: str, since: datetime) -> int:
+        return sum(1 for record in self._counted(since) if record.phone == phone)
+
+    def count_since(self, since: datetime) -> int:
+        return len(self._counted(since))
+
+
+class MemoryLeadStore:
+    """The saved leads. Set `fail` to make saving raise, as a database outage would."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.records: dict[UUID, LeadRecord] = {}
+        self.notified: dict[UUID, datetime] = {}
+
+    def add(self, record: LeadRecord) -> None:
+        if self.fail:
+            raise LeadStorageError("down")
+        self.records[record.id] = record
+
+    def mark_notified(self, *, reference: UUID, at: datetime) -> None:
+        if self.fail:
+            raise LeadStorageError("down")
+        self.notified[reference] = at
 
 
 class MemoryEmailSender:

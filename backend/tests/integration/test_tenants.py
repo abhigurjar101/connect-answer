@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from connect.modules.tenants.application.commands import CreateTenantCommand
@@ -13,7 +14,7 @@ from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.messaging.models import OutboxRow
 from connect.platform.messaging.outbox import SqlInbox, SqlOutbox
-from connect.platform.messaging.relay import relay_once
+from connect.platform.messaging.relay import OutboxMessage, relay_once
 from connect.platform.tenancy.context import apply_session_context
 
 pytestmark = pytest.mark.integration
@@ -71,3 +72,61 @@ def test_inbox_dedupes_a_message(app_session: Session) -> None:
         inbox.record(tenant_id=tenant.id.value, message_id=message_id, received_at=received)
         is False
     )
+
+
+def test_a_failing_handler_keeps_its_row_and_rolls_back_its_work(app_session: Session) -> None:
+    _staff(app_session)
+    moment = datetime(2026, 11, 12, tzinfo=UTC)
+    message_id = SqlOutbox(app_session).append(
+        tenant_id=None, event_type="test.fails", payload={}, occurred_at=moment
+    )
+    SqlOutbox(app_session).append(
+        tenant_id=None, event_type="test.works", payload={}, occurred_at=moment
+    )
+    app_session.flush()
+
+    def fail(session: Session, message: OutboxMessage) -> None:
+        SqlOutbox(session).append(
+            tenant_id=None, event_type="test.side_effect", payload={}, occurred_at=moment
+        )
+        session.flush()
+        raise ConnectionError("down")
+
+    now = utcnow()
+    delivered = relay_once(
+        app_session, now=now, handlers={"test.fails": fail, "test.works": lambda _s, _m: None}
+    )
+    assert [item["event_type"] for item in delivered] == ["test.works"]
+    app_session.commit()
+
+    _staff(app_session)
+    failed = app_session.get(OutboxRow, message_id)
+    assert failed is not None
+    assert failed.published_at is None
+    assert failed.attempts == 1
+    assert failed.next_attempt_at is not None
+    side_effects = app_session.scalars(
+        select(OutboxRow).where(OutboxRow.event_type == "test.side_effect")
+    ).all()
+    assert side_effects == []
+    assert relay_once(app_session, now=now, handlers={"test.fails": fail}) == []
+
+
+def test_a_client_cannot_see_an_event_with_no_tenant(app_session: Session) -> None:
+    _staff(app_session)
+    SqlOutbox(app_session).append(
+        tenant_id=None,
+        event_type="test.platform",
+        payload={},
+        occurred_at=datetime(2026, 11, 12, tzinfo=UTC),
+    )
+    app_session.commit()
+
+    tenant_id = new_id()
+    apply_session_context(
+        app_session,
+        principal_kind="client",
+        tenant_id=tenant_id,
+        tenant_ids=frozenset({tenant_id}),
+    )
+    assert app_session.scalars(select(OutboxRow)).all() == []

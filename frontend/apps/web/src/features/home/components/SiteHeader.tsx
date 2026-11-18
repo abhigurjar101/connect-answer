@@ -85,9 +85,14 @@ export function SiteHeader() {
             <button type="button" className="site-nav-link" onClick={() => setView("contact")}>
               Contact
             </button>
-            <Link className="site-nav-signin" to="/app">
-              Sign in
-            </Link>
+            <div className="site-nav-account">
+              <Link className="site-nav-signin" to="/login" onClick={close}>
+                Sign in
+              </Link>
+              <Link to="/register" onClick={close}>
+                Create account
+              </Link>
+            </div>
           </>
         ) : (
           <>

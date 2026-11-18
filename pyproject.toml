@@ -141,6 +141,152 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Plans domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.plans.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.plans.application",
+    "connect.modules.plans.infrastructure",
+    "connect.modules.plans.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Plans application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.plans.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.plans.infrastructure",
+    "connect.modules.plans.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Plans infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.plans.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.plans.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Plans does not import other modules"
+type = "forbidden"
+source_modules = ["connect.modules.plans"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+]
+
+[[tool.importlinter.contracts]]
+name = "Outreach domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.outreach.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.outreach.application",
+    "connect.modules.outreach.infrastructure",
+    "connect.modules.outreach.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Outreach application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.outreach.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.outreach.infrastructure",
+    "connect.modules.outreach.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Outreach infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.outreach.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.outreach.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Outreach does not import other modules"
+type = "forbidden"
+source_modules = ["connect.modules.outreach"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+]
+
+[[tool.importlinter.contracts]]
+name = "Identity domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.identity.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "argon2",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.identity.application",
+    "connect.modules.identity.infrastructure",
+    "connect.modules.identity.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Identity application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.identity.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "argon2",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.identity.infrastructure",
+    "connect.modules.identity.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Identity infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.identity.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.identity.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Identity and tenants do not import each other"
+type = "independence"
+modules = ["connect.modules.identity", "connect.modules.tenants"]
+
+[[tool.importlinter.contracts]]
 name = "Modules depend on integration ports, not vendors"
 type = "forbidden"
 source_modules = ["connect.modules"]

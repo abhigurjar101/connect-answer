@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@azure/msal-browser": "^4.30.0",
     "@connect/api-client": "workspace:*",
     "@connect/authentication": "workspace:*",
     "@connect/shared-types": "workspace:*",

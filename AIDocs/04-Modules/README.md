@@ -1,1 +1,1 @@
-One folder per module, added when that module ships. `tenants` is the tenant registry. `concierge` is the public website chat and stores nothing.
+One folder per module, added when that module ships. `tenants` is the tenant registry, organization setup, and invitations. `concierge` is the public website chat. `identity` is client accounts and sign-in. `plans` is subscriptions, the card on file, and the monthly charge through FluidPay. `outreach` is Sam, the Outbound Sales AI employee: hiring it, its settings, leads, and the email (it does not send yet).

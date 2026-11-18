@@ -13,3 +13,10 @@ class LeadDeliveryError(ConnectError):
 
     code = "delivery_unavailable"
     status_code = 503
+
+
+class LeadStorageError(ConnectError):
+    """The lead could not be saved. The team email may still reach them."""
+
+    code = "lead_storage_unavailable"
+    status_code = 503

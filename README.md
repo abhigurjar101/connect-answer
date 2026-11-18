@@ -41,4 +41,14 @@ make test
 make export-openapi
 ```
 
-Integration tests start PostgreSQL with Testcontainers when Docker is running. Set `CONNECT_TEST_DATABASE_URL` to use a database that is already up.
+Integration tests start PostgreSQL with Testcontainers when Docker is running. Set `CONNECT_TEST_DATABASE_URL` to use a database that is already up. Without either, the database tests are skipped, and those are the ones that prove tenant isolation.
+
+On Windows without Docker, `scripts/setup/test-db.ps1` runs a second, throwaway PostgreSQL from the installed binaries on port 5544, apart from the development database:
+
+```powershell
+.\scripts\setup\test-db.ps1 start
+$env:CONNECT_TEST_DATABASE_URL = (.\scripts\setup\test-db.ps1 url)
+uv run pytest
+```
+
+It does not start with Windows. Run `start` again after a restart. Never point `CONNECT_TEST_DATABASE_URL` at a database you want to keep: the tests empty its tables.

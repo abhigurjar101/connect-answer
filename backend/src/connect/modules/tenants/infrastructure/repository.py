@@ -7,9 +7,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from connect.modules.tenants.domain.membership import Membership, MembershipRole
-from connect.modules.tenants.domain.tenant import Tenant, TenantId
+from connect.modules.tenants.domain.tenant import (
+    OrganizationType,
+    Tenant,
+    TenantId,
+    new_tenant_code,
+    parse_lifecycle_status,
+    parse_organization_type,
+)
 from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
-from connect.platform.common.errors import ConflictError
+from connect.platform.common.errors import ConflictError, ValidationError
 
 
 def _role(value: str) -> MembershipRole:
@@ -28,7 +35,18 @@ def to_tenant(row: TenantRow) -> Tenant:
         healthcare_enabled=row.healthcare_enabled,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        code=row.code,
+        organization_type=_organization_type(row.organization_type),
+        lifecycle_status=parse_lifecycle_status(row.lifecycle_status),
+        approved_at=row.approved_at,
     )
+
+
+def _organization_type(value: str) -> OrganizationType:
+    try:
+        return parse_organization_type(value)
+    except ValidationError:
+        return "business"
 
 
 def to_membership(row: MembershipRow) -> Membership:
@@ -54,6 +72,9 @@ class SqlTenantRepository:
                 healthcare_enabled=tenant.healthcare_enabled,
                 created_at=tenant.created_at,
                 updated_at=tenant.updated_at,
+                code=tenant.code or new_tenant_code(),
+                organization_type=tenant.organization_type,
+                lifecycle_status=tenant.lifecycle_status,
             )
         )
         try:

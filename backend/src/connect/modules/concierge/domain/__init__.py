@@ -10,8 +10,17 @@ from connect.modules.concierge.domain.lead import (
 )
 from connect.modules.concierge.domain.rate_limit import SlidingWindowLimiter
 from connect.modules.concierge.domain.slots import Slot, find_open_slot, open_slots
+from connect.modules.concierge.domain.voice_call import (
+    CONSENT_TEXT,
+    CONSENT_VERSION,
+    VoiceCallRequest,
+    opening_line,
+    validate_voice_call,
+)
 
 __all__ = [
+    "CONSENT_TEXT",
+    "CONSENT_VERSION",
     "CallDetails",
     "ChatMessage",
     "ConciergeInputError",
@@ -19,9 +28,12 @@ __all__ = [
     "LeadDeliveryError",
     "SlidingWindowLimiter",
     "Slot",
+    "VoiceCallRequest",
     "find_open_slot",
     "open_slots",
+    "opening_line",
     "validate_call_details",
     "validate_history",
     "validate_lead",
+    "validate_voice_call",
 ]

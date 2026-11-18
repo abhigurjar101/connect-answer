@@ -34,7 +34,13 @@ def principal_from_entra_claims(claims: Mapping[str, object]) -> Principal:
         user_id = UUID(oid)
     except ValueError as exc:
         raise UnauthorizedError("Entra object id is not a UUID") from exc
-    return Principal(user_id=user_id, email=email, kind="staff", tenant_ids=frozenset())
+    return Principal(
+        user_id=user_id,
+        email=email,
+        kind="staff",
+        tenant_ids=frozenset(),
+        roles=frozenset(names),
+    )
 
 
 def decode_entra_token(

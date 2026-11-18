@@ -17,7 +17,7 @@ export function PageLayout({ title, children }: { title?: string; children: Reac
   useEffect(() => {
     document.title = title
       ? `${title} | ${SITE_NAME}`
-      : `${SITE_NAME} | AI employees for DME and medical providers`;
+      : `${SITE_NAME} | AI employees for DME, medical and business teams`;
   }, [title]);
 
   // A new page starts at the top; a link with a #section goes to that section.

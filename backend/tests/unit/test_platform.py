@@ -133,4 +133,16 @@ def test_tool_registry_is_least_privilege() -> None:
 
 def test_scheduler_registers_periodic_jobs() -> None:
     scheduler = build_scheduler(Settings(env="local", auth_dev_bypass=False))
-    assert {job.id for job in scheduler.get_jobs()} == {"heartbeat", "purge-outbox"}
+    assert {job.id for job in scheduler.get_jobs()} == {
+        "heartbeat",
+        "check-alerts",
+        "charge-subscriptions",
+        "send-outreach",
+        "read-replies",
+        "send-summaries",
+        "run-crawls",
+        "weekly-reports",
+        "purge-outbox",
+        "purge-sessions",
+        "purge-unverified-signups",
+    }

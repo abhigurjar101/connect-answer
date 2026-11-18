@@ -32,6 +32,9 @@ class TenantResponse(BaseModel):
     slug: str
     healthcare_enabled: bool
     created_at: datetime
+    code: str
+    organization_type: str
+    lifecycle_status: str
 
     @classmethod
     def from_tenant(cls, tenant: Tenant) -> TenantResponse:
@@ -41,7 +44,16 @@ class TenantResponse(BaseModel):
             slug=tenant.slug,
             healthcare_enabled=tenant.healthcare_enabled,
             created_at=tenant.created_at,
+            code=tenant.code,
+            organization_type=tenant.organization_type,
+            lifecycle_status=tenant.lifecycle_status,
         )
+
+
+class OrganizationTypeResponse(BaseModel):
+    value: str
+    label: str
+    medical: bool
 
 
 class TenantListResponse(BaseModel):

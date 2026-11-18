@@ -24,9 +24,16 @@ if ! command -v git >/dev/null 2>&1 || ! git -C "$root" rev-parse --is-inside-wo
   exit 0
 fi
 
-base="origin/main"
-if ! git -C "$root" rev-parse --verify --quiet "$base" >/dev/null; then
-  echo "origin/main is not available; shipped-migration diff was not compared"
+# Shipped code lives on master. origin/main is a fallback for a clone that has no master.
+base=""
+for candidate in origin/master origin/main; do
+  if git -C "$root" rev-parse --verify --quiet "$candidate" >/dev/null; then
+    base="$candidate"
+    break
+  fi
+done
+if [ -z "$base" ]; then
+  echo "origin/master is not available; shipped-migration diff was not compared"
   exit 0
 fi
 

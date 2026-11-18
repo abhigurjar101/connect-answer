@@ -5,7 +5,10 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from connect.modules.concierge.infrastructure import models as concierge_models
+from connect.modules.identity.infrastructure import models as identity_models
 from connect.modules.tenants.infrastructure import models as tenant_models
+from connect.modules.tenants.infrastructure import staff_repository as staff_models
 from connect.platform.messaging import models as messaging_models
 from connect.platform.persistence.base import Base
 
@@ -21,6 +24,10 @@ def _load_model_metadata() -> None:
     """Import models so their tables are attached to metadata."""
     assert tenant_models.TenantRow.__tablename__
     assert messaging_models.OutboxRow.__tablename__
+    assert concierge_models.VoiceCallRow.__tablename__
+    assert concierge_models.LeadRow.__tablename__
+    assert identity_models.UserRow.__tablename__
+    assert staff_models.AuditRow.__tablename__
 
 
 _load_model_metadata()

@@ -30,8 +30,8 @@ export function Workforce() {
       <div className="wrap">
         <Reveal>
           <SectionHeading
-            eyebrow="AI employees for DME and medical teams"
-            lede="Each AI employee does one job, says that it is an AI, and brings in a person when the work calls for one. Pick a workflow to see who does what, in order."
+            eyebrow="AI employees for DME, medical and business teams"
+            lede="Each AI employee does one job, says that it is an AI, and brings in a person when the work calls for one. Pick a workflow to see who does what, in order. Not in healthcare? Any business can register and hire AI employees."
           >
             Pick a workflow. <em>Meet the team that runs it.</em>
           </SectionHeading>

@@ -7,7 +7,13 @@ from uuid import UUID
 from connect.modules.tenants.application.commands import AddMembershipCommand, CreateTenantCommand
 from connect.modules.tenants.application.ports import MembershipRepository, TenantRepository
 from connect.modules.tenants.domain.membership import Membership
-from connect.modules.tenants.domain.tenant import Tenant, TenantId, validate_name, validate_slug
+from connect.modules.tenants.domain.tenant import (
+    Tenant,
+    TenantId,
+    new_tenant_code,
+    validate_name,
+    validate_slug,
+)
 from connect.platform.common.errors import ConflictError, NotFoundError
 from connect.platform.common.pagination import Page, page_from
 from connect.platform.common.time import utcnow
@@ -39,6 +45,9 @@ class CreateTenant:
             healthcare_enabled=command.healthcare_enabled,
             created_at=now,
             updated_at=now,
+            code=new_tenant_code(),
+            organization_type="other_healthcare" if command.healthcare_enabled else "business",
+            lifecycle_status="active",
         )
         self._tenants.add(tenant)
         self._outbox.append(

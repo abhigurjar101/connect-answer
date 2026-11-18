@@ -74,7 +74,9 @@ def clean_database(database_urls: DatabaseUrls) -> Iterator[None]:
             connection.execute(
                 text(
                     "TRUNCATE TABLE messaging_inbox, messaging_outbox, "
-                    "tenant_memberships, tenants CASCADE"
+                    "tenant_memberships, tenants, auth_events, users, staff_audit_log, "
+                    "organization_invitations, staff_alerts, billing_invoices, "
+                    "tenant_payment_methods, tenant_subscriptions CASCADE"
                 )
             )
         engine.dispose()

@@ -16,6 +16,7 @@ from connect.modules.concierge.tests.fakes import (
     says,
 )
 from connect.platform.config.settings import Settings
+from connect.platform.persistence.engine import dispose_engine
 
 CHAT = "/api/v1/concierge/chat"
 LEAD = "/api/v1/concierge/lead"
@@ -124,8 +125,19 @@ def test_lead_that_cannot_be_delivered_points_to_the_contact_fallback() -> None:
     assert CONTACT_PHONE in error["message"]
 
 
-def test_default_app_has_no_lead_recipient_and_says_so() -> None:
-    settings = Settings(env="local", anthropic_api_key="", concierge_leads_to="")
-    response = TestClient(create_app(settings)).post(LEAD, json=FORM)
+def test_default_app_with_no_recipient_and_no_database_says_so() -> None:
+    # Port 1 refuses connections, so nothing is saved and no real database is touched.
+    # The engine is cached per process, so reset it before and after.
+    dispose_engine()
+    try:
+        settings = Settings(
+            env="local",
+            anthropic_api_key="",
+            concierge_leads_to="",
+            database_url="postgresql+psycopg://nobody:none@127.0.0.1:1/none?connect_timeout=1",
+        )
+        response = TestClient(create_app(settings)).post(LEAD, json=FORM)
+    finally:
+        dispose_engine()
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "delivery_unavailable"

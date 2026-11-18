@@ -2,9 +2,9 @@
 
 from functools import lru_cache
 from typing import Literal, Self
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlparse, urlsplit, urlunsplit
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "dev", "stage", "prod"]
@@ -34,6 +34,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_ignore_empty=True,
         extra="ignore",
+        populate_by_name=True,
     )
 
     env: Environment = "local"
@@ -53,16 +54,77 @@ class Settings(BaseSettings):
     s3_secret_access_key: str = ""
     s3_region: str = "us-east-1"
     email_from: str = ""
+    graph_tenant_id: str = ""
+    graph_client_id: str = ""
+    graph_client_secret: str = ""
     smtp_host: str = ""
     smtp_port: int = 1025
     ses_region: str = ""
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     vapi_api_key: str = ""
+    vapi_phone_number_id: str = ""
+    vapi_concierge_assistant_id: str = ""
+    voice_call_daily_cap: int = Field(default=50, ge=1)
+    voice_call_number_cooldown_hours: int = Field(default=12, ge=1)
+    # FluidPay. The API key is a secret. The public key is shown to browsers by design.
+    fluidpay_api_key: str = ""
+    fluidpay_public_key: str = ""
+    fluidpay_base_url: str = "https://sandbox.fluidpay.com"
+    # Sign-in emails, separated by commas, that hire an AI employee at no charge. For
+    # our own people and for testing. Empty means everyone pays.
+    free_hire_emails: str = ""
     anthropic_api_key: str = ""
+    # Azure OpenAI, for Sam. When all three are set it is used instead of Anthropic.
+    # The plain Azure names (AZURE_OPENAI_ENDPOINT and so on) work too, as the Azure
+    # tools and templates write them. Only the host of the endpoint is used.
+    azure_openai_endpoint: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_ENDPOINT"),
+    )
+    azure_openai_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "CONNECT_AZURE_OPENAI_API_KEY",
+            "CONNECT_AZURE_OPENAI_KEY",
+            "AZURE_OPENAI_API_KEY",
+            "AZURE_OPENAI_KEY",
+        ),
+    )
+    azure_openai_deployment: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_AZURE_OPENAI_DEPLOYMENT", "AZURE_OPENAI_DEPLOYMENT"),
+    )
+    azure_openai_api_version: str = Field(
+        default="2024-10-21",
+        validation_alias=AliasChoices(
+            "CONNECT_AZURE_OPENAI_API_VERSION", "AZURE_OPENAI_API_VERSION"
+        ),
+    )
     concierge_model: str = "claude-opus-5-5"
     concierge_leads_to: str = ""
+    # The model behind Sam's Brain, drafts and chat. Sam is cheaper than the concierge.
+    outreach_model: str = "claude-sonnet-5-5"
+    # Our multi-tenant Entra app, which customers approve so Sam can send from their
+    # Microsoft 365 or Outlook mailbox. Register `{api_public_url}/api/v1/outreach/
+    # microsoft/callback` as its Web redirect URI. Empty switches Microsoft off.
+    outreach_microsoft_client_id: str = ""
+    outreach_microsoft_client_secret: str = ""
     outbox_retention_days: int = Field(default=7, ge=1)
+    outbox_max_attempts: int = Field(default=8, ge=1)
+    session_lifetime_hours: int = Field(default=12, ge=1)
+    session_idle_minutes: int = Field(default=30, ge=5)
+    login_max_failures: int = Field(default=5, ge=1)
+    login_window_minutes: int = Field(default=15, ge=1)
+    # Where the web app lives. Links in account emails start with it.
+    web_base_url: str = "http://localhost:5173"
+    # Where this API is reached from the internet. Google sends people back to it after
+    # they sign in, and links in the emails Sam sends (unsubscribe) point at it.
+    api_public_url: str = "http://localhost:8000"
+    # Encrypts stored secrets and signs tokens. One Fernet key, or several separated by
+    # commas, newest first. Empty switches mailbox connections off.
+    secret_key: str = ""
+    unverified_signup_days: int = Field(default=7, ge=1)
 
     @model_validator(mode="after")
     def normalize(self) -> Self:
@@ -77,8 +139,28 @@ class Settings(BaseSettings):
         return self.env == "local" and self.auth_dev_bypass
 
     @property
+    def api_public_url_usable(self) -> bool:
+        """Local runs may point at localhost. Anywhere else a localhost address would send
+        Google, and every unsubscribe link, to a place nobody can reach."""
+        if self.env == "local":
+            return True
+        host = (urlparse(self.api_public_url).hostname or "").lower()
+        return host not in {"", "localhost", "127.0.0.1", "::1"} and not host.endswith(".localhost")
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        """Local development runs on plain HTTP, where a Secure cookie is never sent."""
+        return self.env != "local"
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def free_hire_email_set(self) -> frozenset[str]:
+        return frozenset(
+            item.strip().lower() for item in self.free_hire_emails.split(",") if item.strip()
+        )
 
     @property
     def entra_issuer(self) -> str:

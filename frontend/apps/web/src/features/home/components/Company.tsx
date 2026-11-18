@@ -132,13 +132,6 @@ export function Trust() {
   );
 }
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part.charAt(0))
-    .join("");
-}
-
 export function Leadership() {
   return (
     <section className="section" id="company">
@@ -154,13 +147,20 @@ export function Leadership() {
         <ul className="leaders">
           {leaders.map((leader) => (
             <li key={leader.name}>
-              <span className="leader-avatar" aria-hidden="true">
-                {initials(leader.name)}
-              </span>
-              <h3>{leader.name}</h3>
-              <p className="leader-title">{leader.title}</p>
-              <p className="leader-topics">Talk to {leader.name.split(" ")[0]} about</p>
-              <p>{leader.topics}</p>
+              <img
+                className="leader-photo"
+                src={leader.photo}
+                alt={`Portrait of ${leader.name}`}
+                width="160"
+                height="200"
+                loading="lazy"
+              />
+              <div className="leader-body">
+                <h3>{leader.name}</h3>
+                <p className="leader-title">{leader.title}</p>
+                <p className="leader-topics">Talk to {leader.name.split(" ")[0]} about</p>
+                <p>{leader.topics}</p>
+              </div>
             </li>
           ))}
         </ul>
@@ -207,7 +207,7 @@ export function SiteFooter() {
           <p className="site-brand">
             <BrandLogo />
           </p>
-          <p>Connected, customizable software and AI employees for durable medical equipment providers.</p>
+          <p>Connected, customizable software and AI employees for durable medical equipment providers, medical practices and other businesses.</p>
           <address>{contact.address}</address>
         </div>
         <nav aria-label="Platform">

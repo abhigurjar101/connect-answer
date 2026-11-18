@@ -1,3 +1,6 @@
+# CONNECT_DATABASE_URL is set by hand (sync: false) to the connect_app connection string.
+# connect_app cannot bypass row-level security. The owner string from the database is
+# used only for migrations. See infrastructure/render/README.md.
 databases:
   - name: connect-postgres
     plan: basic-256mb
@@ -13,15 +16,43 @@ services:
       - key: CONNECT_ENV
         value: prod
       - key: CONNECT_DATABASE_URL
-        fromDatabase:
-          name: connect-postgres
-          property: connectionString
+        sync: false
       - key: CONNECT_DATABASE_MIGRATION_URL
         fromDatabase:
           name: connect-postgres
           property: connectionString
       - key: CONNECT_AUTH_DEV_BYPASS
         value: "false"
+      # FluidPay. The API saves cards; the scheduler charges them. Set by hand.
+      - key: CONNECT_FLUIDPAY_API_KEY
+        sync: false
+      - key: CONNECT_FLUIDPAY_PUBLIC_KEY
+        sync: false
+      - key: CONNECT_FLUIDPAY_BASE_URL
+        sync: false
+      # Sam (the AI employee). The secret key encrypts customers' Google credentials and signs
+      # links, so the API and the scheduler MUST have the same value. Generate one with
+      # `uv run python -c "from connect.platform.security.secrets import generate_key; print(generate_key())"`.
+      - key: CONNECT_SECRET_KEY
+        sync: false
+      # Where this API is reached from the internet, e.g. https://api.example.com. Google sends
+      # people back to it, and unsubscribe and tracking links point at it.
+      - key: CONNECT_API_PUBLIC_URL
+        sync: false
+      - key: CONNECT_WEB_BASE_URL
+        sync: false
+      # Azure OpenAI for Sam's Brain, drafts and reports. Set all three to switch it on.
+      - key: CONNECT_AZURE_OPENAI_ENDPOINT
+        sync: false
+      - key: CONNECT_AZURE_OPENAI_API_KEY
+        sync: false
+      - key: CONNECT_AZURE_OPENAI_DEPLOYMENT
+        sync: false
+      # Our Entra app for customers' Microsoft 365 / Outlook mailboxes.
+      - key: CONNECT_OUTREACH_MICROSOFT_CLIENT_ID
+        sync: false
+      - key: CONNECT_OUTREACH_MICROSOFT_CLIENT_SECRET
+        sync: false
 
   - type: worker
     name: connect-worker
@@ -33,9 +64,19 @@ services:
       - key: CONNECT_ENV
         value: prod
       - key: CONNECT_DATABASE_URL
-        fromDatabase:
-          name: connect-postgres
-          property: connectionString
+        sync: false
+      # The worker sends queued email, so it needs the same mail settings as the API.
+      - key: CONNECT_EMAIL_FROM
+        sync: false
+      - key: CONNECT_GRAPH_TENANT_ID
+        sync: false
+      - key: CONNECT_GRAPH_CLIENT_ID
+        sync: false
+      - key: CONNECT_GRAPH_CLIENT_SECRET
+        sync: false
+      # Links in account emails (verify, reset) start with this address.
+      - key: CONNECT_WEB_BASE_URL
+        sync: false
 
   - type: worker
     name: connect-scheduler
@@ -47,9 +88,35 @@ services:
       - key: CONNECT_ENV
         value: prod
       - key: CONNECT_DATABASE_URL
-        fromDatabase:
-          name: connect-postgres
-          property: connectionString
+        sync: false
+      # The scheduler runs the monthly charges.
+      - key: CONNECT_FLUIDPAY_API_KEY
+        sync: false
+      - key: CONNECT_FLUIDPAY_BASE_URL
+        sync: false
+      # Sam (the AI employee). The same secret key as the API encrypts customers' Google credentials and signs
+      # links, so the API and the scheduler MUST have the same value. Generate one with
+      # `uv run python -c "from connect.platform.security.secrets import generate_key; print(generate_key())"`.
+      - key: CONNECT_SECRET_KEY
+        sync: false
+      # Where this API is reached from the internet, e.g. https://api.example.com. Google sends
+      # people back to it, and unsubscribe and tracking links point at it.
+      - key: CONNECT_API_PUBLIC_URL
+        sync: false
+      - key: CONNECT_WEB_BASE_URL
+        sync: false
+      # Azure OpenAI for Sam's Brain, drafts and reports. Set all three to switch it on.
+      - key: CONNECT_AZURE_OPENAI_ENDPOINT
+        sync: false
+      - key: CONNECT_AZURE_OPENAI_API_KEY
+        sync: false
+      - key: CONNECT_AZURE_OPENAI_DEPLOYMENT
+        sync: false
+      # Our Entra app for customers' Microsoft 365 / Outlook mailboxes.
+      - key: CONNECT_OUTREACH_MICROSOFT_CLIENT_ID
+        sync: false
+      - key: CONNECT_OUTREACH_MICROSOFT_CLIENT_SECRET
+        sync: false
 
   - type: web
     name: connect-web
