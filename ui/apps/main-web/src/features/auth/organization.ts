@@ -7,7 +7,8 @@
  */
 
 const KEY = "connect.organization";
-const CODE = /^CA-[A-Z0-9]{4,12}$/;
+// New organizations get "CA-" codes; older ones may not, so accept what the API accepts.
+const CODE = /^[A-Z0-9][A-Z0-9-]{2,39}$/;
 
 export function normalizeCode(raw: string): string {
   return raw.trim().toUpperCase();
