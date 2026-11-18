@@ -1,8 +1,8 @@
 """Composition root for the routes under `/tenants/{tenant_id}/...`.
 
-The tenant comes from the path. It is checked against the principal's own tenant list,
-then set as the active tenant for row-level security, so a person who belongs to several
-tenants always works in the one the address names.
+The tenant comes from the path. It is checked against the principal's own tenant list.
+People, memberships and invitations are in the control plane; the business profile,
+branches and onboarding choices are in the tenant's own database (ADR-002).
 """
 
 from collections.abc import Callable, Iterator
@@ -29,7 +29,7 @@ from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import PermissionDeniedError, ServiceUnavailableError
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.outbox import SqlOutbox
-from connect.platform.persistence.engine import get_sessionmaker
+from connect.platform.persistence.databases import get_databases
 from connect.platform.security.policies import require_tenant_access
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 from connect.platform.tenancy.directory import ModuleAccess, PeopleDirectory
@@ -56,6 +56,7 @@ class SetupHandlers:
 def build_setup_handlers(
     session: Session,
     *,
+    tenant_session: Session,
     actor: Actor,
     tenant_id: UUID,
     directory: PeopleDirectory,
@@ -68,9 +69,9 @@ def build_setup_handlers(
         tenant_id=tenant_id,
         setup=OrganizationSetup(
             tenants=SqlTenantLifecycle(session),
-            profiles=SqlProfileStore(session),
-            branches=SqlBranchStore(session),
-            skips=SqlSkipStore(session),
+            profiles=SqlProfileStore(tenant_session),
+            branches=SqlBranchStore(tenant_session),
+            skips=SqlSkipStore(tenant_session),
             members=members,
             invitations=invitations,
             outbox=outbox,
@@ -94,7 +95,8 @@ def get_setup_handlers(
     runtime: Annotated[TenantRuntime, Depends(get_tenant_runtime)],
 ) -> Iterator[SetupHandlers]:
     require_tenant_access(principal, tenant_id)
-    session = get_sessionmaker(settings)()
+    databases = get_databases(settings)
+    session = databases.control_plane()
     try:
         if not role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
@@ -111,12 +113,15 @@ def get_setup_handlers(
             if membership is None:
                 raise PermissionDeniedError("tenant access denied")
             actor = Actor(user_id=principal.user_id, is_staff=False, role=membership.role)
-        yield build_setup_handlers(
-            session,
-            actor=actor,
-            tenant_id=tenant_id,
-            directory=runtime.people_directory(session),
-        )
+        with databases.tenant(tenant_id) as tenant_session:
+            yield build_setup_handlers(
+                session,
+                tenant_session=tenant_session,
+                actor=actor,
+                tenant_id=tenant_id,
+                directory=runtime.people_directory(session),
+            )
+            tenant_session.commit()
         session.commit()
     except Exception:
         session.rollback()

@@ -1,5 +1,6 @@
-"""Onboarding against PostgreSQL: tenant-scoped storage, invitations through row-level
-security, and the go-live request."""
+"""Onboarding against PostgreSQL: the business profile and branches in the organization's
+own database, people and invitations in the control plane through row-level security, and
+the go-live request."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -41,6 +42,7 @@ from connect.platform.common.time import utcnow
 from connect.platform.messaging.outbox import SqlOutbox
 from connect.platform.messaging.relay import relay_once
 from connect.platform.tenancy.context import apply_session_context
+from testsupport import TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -66,7 +68,7 @@ class Mailbox:
 
 
 @pytest.fixture
-def two_tenants(admin_engine: Engine, clean_database: None) -> None:
+def two_tenants(admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None) -> None:
     with admin_engine.begin() as connection:
         for tenant_id, slug, owner in (
             (TENANT_A, "tenant-a", OWNER_A),
@@ -87,6 +89,7 @@ def two_tenants(admin_engine: Engine, clean_database: None) -> None:
                 ),
                 {"id": new_id(), "tenant_id": tenant_id, "user_id": owner, "now": NOW},
             )
+    tenant_dbs.provision_all()
 
 
 def _as_owner_a(session: Session) -> Actor:
@@ -96,12 +99,13 @@ def _as_owner_a(session: Session) -> Actor:
     return Actor(user_id=OWNER_A, is_staff=False, role="owner")
 
 
-def _setup(session: Session) -> OrganizationSetup:
+def _setup(session: Session, tenant_session: Session) -> OrganizationSetup:
+    """`session` is the control plane; `tenant_session` is the organization's own database."""
     return OrganizationSetup(
         tenants=SqlTenantLifecycle(session),
-        profiles=SqlProfileStore(session),
-        branches=SqlBranchStore(session),
-        skips=SqlSkipStore(session),
+        profiles=SqlProfileStore(tenant_session),
+        branches=SqlBranchStore(tenant_session),
+        skips=SqlSkipStore(tenant_session),
         members=SqlMemberStore(session),
         invitations=SqlInvitationStore(session),
         outbox=SqlOutbox(session),
@@ -130,9 +134,9 @@ def _invite(session: Session, email: str, role: str = "member") -> str:
     return mailbox.last_token()
 
 
-def _complete_setup(session: Session) -> Actor:
+def _complete_setup(session: Session, tenant_session: Session) -> Actor:
     actor = _as_owner_a(session)
-    setup = _setup(session)
+    setup = _setup(session, tenant_session)
     setup.save_profile(
         actor,
         TENANT_A,
@@ -151,12 +155,16 @@ def _complete_setup(session: Session) -> Actor:
 
 
 def test_setup_is_stored_and_the_checklist_reflects_it(
-    app_session: Session, two_tenants: None
+    app_session: Session, tenant_dbs: TenantDatabases, two_tenants: None
 ) -> None:
-    actor = _complete_setup(app_session)
-    app_session.commit()
-    actor = _as_owner_a(app_session)
-    tenant, checklist = _setup(app_session).checklist(actor, TENANT_A)
+    with tenant_dbs.session(TENANT_A) as tenant_session:
+        _complete_setup(app_session, tenant_session)
+        tenant_session.commit()
+        app_session.commit()
+
+    with tenant_dbs.session(TENANT_A) as tenant_session:
+        actor = _as_owner_a(app_session)
+        tenant, checklist = _setup(app_session, tenant_session).checklist(actor, TENANT_A)
     assert tenant.lifecycle_status == "onboarding"
     statuses = {item.key: item.status for item in checklist.sections}
     assert statuses["organization_profile"] == "completed"
@@ -165,38 +173,42 @@ def test_setup_is_stored_and_the_checklist_reflects_it(
 
 
 def test_a_tenant_cannot_read_or_change_another_tenants_setup(
-    app_session: Session, admin_engine: Engine, two_tenants: None
+    app_session: Session, tenant_dbs: TenantDatabases, two_tenants: None
 ) -> None:
-    with admin_engine.begin() as connection:
-        connection.execute(
+    with tenant_dbs.session(TENANT_B, admin=True) as session_b:
+        session_b.execute(
             text(
                 "INSERT INTO tenant_profiles (tenant_id, legal_name, updated_at)"
                 " VALUES (:id, 'Tenant B LLC', :now)"
             ),
             {"id": TENANT_B, "now": NOW},
         )
-        connection.execute(
+        session_b.execute(
             text(
                 "INSERT INTO tenant_branches (id, tenant_id, name, created_at, updated_at)"
                 " VALUES (:id, :tenant_id, 'B Office', :now, :now)"
             ),
             {"id": new_id(), "tenant_id": TENANT_B, "now": NOW},
         )
+        session_b.commit()
 
+    # B's setup is in B's database. A's database has none of it, even asked by B's id, and
+    # changing everything there changes nothing of B's.
+    with tenant_dbs.session(TENANT_A) as session_a:
+        assert session_a.scalars(select(ProfileRow.tenant_id)).all() == []
+        assert session_a.scalars(select(BranchRow.tenant_id)).all() == []
+        assert SqlProfileStore(session_a).get(TENANT_B) is None
+        changed = session_a.execute(update(ProfileRow).values(legal_name="Taken over"))
+        assert changed.rowcount == 0  # pyright: ignore[reportAttributeAccessIssue]
+        session_a.commit()
+    with tenant_dbs.session(TENANT_B) as session_b:
+        profile = SqlProfileStore(session_b).get(TENANT_B)
+        assert profile is not None and profile.legal_name == "Tenant B LLC"
+        assert session_b.scalars(select(BranchRow.name)).all() == ["B Office"]
+
+    # People are still in the control plane, kept apart by row-level security.
     _as_owner_a(app_session)
-    assert app_session.scalars(select(ProfileRow.tenant_id)).all() == []
-    assert app_session.scalars(select(BranchRow.tenant_id)).all() == []
-    assert SqlProfileStore(app_session).get(TENANT_B) is None
     assert SqlMemberStore(app_session).list(TENANT_B) == []
-
-    changed = app_session.execute(update(ProfileRow).values(legal_name="Taken over"))
-    assert changed.rowcount == 0  # pyright: ignore[reportAttributeAccessIssue]
-    app_session.add(
-        BranchRow(id=new_id(), tenant_id=TENANT_B, name="Planted", created_at=NOW, updated_at=NOW)
-    )
-    with pytest.raises(DBAPIError):
-        app_session.flush()
-    app_session.rollback()
 
     # Naming another tenant as active does not help: it is not in the caller's list.
     apply_session_context(
@@ -315,10 +327,12 @@ def test_a_revoked_or_resent_invitation_stops_working(
 
 
 def test_a_tenant_can_ask_to_go_live_but_cannot_activate_itself(
-    app_session: Session, admin_engine: Engine, two_tenants: None
+    app_session: Session, admin_engine: Engine, tenant_dbs: TenantDatabases, two_tenants: None
 ) -> None:
-    actor = _complete_setup(app_session)
-    app_session.commit()
+    with tenant_dbs.session(TENANT_A) as tenant_session:
+        _complete_setup(app_session, tenant_session)
+        tenant_session.commit()
+        app_session.commit()
 
     _as_owner_a(app_session)
     for status in ("active", "suspended"):
@@ -333,9 +347,10 @@ def test_a_tenant_can_ask_to_go_live_but_cannot_activate_itself(
     )
     assert others.rowcount == 0  # pyright: ignore[reportAttributeAccessIssue]
 
-    actor = _as_owner_a(app_session)
-    _setup(app_session).request_go_live(actor, TENANT_A)
-    app_session.commit()
+    with tenant_dbs.session(TENANT_A) as tenant_session:
+        actor = _as_owner_a(app_session)
+        _setup(app_session, tenant_session).request_go_live(actor, TENANT_A)
+        app_session.commit()
     with admin_engine.connect() as connection:
         statuses = dict(
             connection.execute(text("SELECT slug, lifecycle_status FROM tenants")).all()  # pyright: ignore[reportArgumentType]

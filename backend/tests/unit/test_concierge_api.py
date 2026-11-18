@@ -74,9 +74,9 @@ def test_chat_rejects_unreadable_history_with_the_standard_error_body() -> None:
         json={"messages": [{"role": "assistant", "content": "Hello"}]},
     )
     assert response.status_code == 400
-    assert response.json() == {
-        "error": {"code": "invalid_request", "message": "That message couldn't be read."}
-    }
+    body = response.json()
+    assert body["error"] == {"code": "invalid_request", "message": "That message couldn't be read."}
+    assert (body["success"], body["status"], body["code"]) == (False, 400, "invalid_request")
 
 
 def test_chat_is_rate_limited_per_caller() -> None:
@@ -111,9 +111,12 @@ def test_lead_honeypot_returns_ok_and_delivers_nothing() -> None:
 def test_lead_validation_uses_the_standard_error_body() -> None:
     response = _client(FakeLanguageModel()).post(LEAD, json={**FORM, "email": "not-an-email"})
     assert response.status_code == 400
-    assert response.json() == {
-        "error": {"code": "invalid_request", "message": "That email address doesn't look valid."}
+    body = response.json()
+    assert body["error"] == {
+        "code": "invalid_request",
+        "message": "That email address doesn't look valid.",
     }
+    assert (body["success"], body["status"], body["code"]) == (False, 400, "invalid_request")
 
 
 def test_lead_that_cannot_be_delivered_points_to_the_contact_fallback() -> None:
@@ -135,9 +138,21 @@ def test_default_app_with_no_recipient_and_no_database_says_so() -> None:
             anthropic_api_key="",
             concierge_leads_to="",
             database_url="postgresql+psycopg://nobody:none@127.0.0.1:1/none?connect_timeout=1",
+            control_plane_database_url="postgresql+psycopg://nobody:none@127.0.0.1:1/none?connect_timeout=1",
+            platform_database_url="postgresql+psycopg://nobody:none@127.0.0.1:1/none?connect_timeout=1",
         )
         response = TestClient(create_app(settings)).post(LEAD, json=FORM)
     finally:
         dispose_engine()
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "delivery_unavailable"
+
+
+def test_a_malformed_request_is_a_400_with_field_errors_never_a_422() -> None:
+    """Blueprint 01 §7: a raw 422 reaching a client is a bug."""
+    response = _client(FakeLanguageModel()).post(LEAD, json={"name": 5})
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "validation_failed" and body["success"] is False
+    fields = {item["field"] for item in body["errors"]}
+    assert "name" in fields and all(not item["field"].startswith("body") for item in body["errors"])

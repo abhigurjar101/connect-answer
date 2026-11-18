@@ -186,7 +186,7 @@ def test_a_bad_form_gets_a_plain_message_and_creates_nothing() -> None:
         ({"phone": "123"}, "phone"),
     ]:
         response = _post(client, "register", {**FORM, **change})
-        assert response.status_code == 422
+        assert response.status_code == 400
         assert response.json()["error"]["code"] == "validation_error"
         assert fragment in response.json()["error"]["message"]
         assert PASSWORD not in response.text
@@ -252,7 +252,7 @@ def test_reset_password_changes_the_password_with_a_good_token() -> None:
     token = backend.token("reset_password")
 
     weak = _post(client, "reset-password", {"token": token, "password": "weak"})
-    assert weak.status_code == 422
+    assert weak.status_code == 400
     done = _post(client, "reset-password", {"token": token, "password": "Brand-New-Pass-7"})
     assert done.status_code == 200
     user = backend.users.get_by_email(EMAIL)
@@ -291,7 +291,7 @@ def test_an_invitation_is_previewed_and_accepted_by_a_new_person() -> None:
     }
 
     weak = _post(client, "invitations/accept", {"token": "invite-token", "full_name": "New"})
-    assert weak.status_code == 422
+    assert weak.status_code == 400
     assert backend.users.rows == {}
 
     accepted = _post(
@@ -334,7 +334,7 @@ def test_registering_through_an_invitation_from_staff_skips_email_verification()
         "register",
         {**FORM, "email": "someone.else@example.test", "invitation_token": "staff-invite"},
     )
-    assert other.status_code == 422
+    assert other.status_code == 400
     assert "invitation was sent to" in other.json()["error"]["message"]
     assert backend.users.rows == {}
 

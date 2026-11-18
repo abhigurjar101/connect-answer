@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from connect.modules.tenants.api.setup_dependencies import (
+    SetupHandlers,
     TenantRuntime,
     build_setup_handlers,
     get_tenant_runtime,
@@ -55,14 +56,16 @@ from connect.platform.alerts.store import ALERT_STATES, SqlAlertStore
 from connect.platform.auth.dependencies import get_principal, get_request_settings
 from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import (
+    ConflictError,
     NotFoundError,
     ServiceUnavailableError,
+    TenantStateError,
     ValidationError,
 )
 from connect.platform.common.time import utcnow
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.outbox import SqlOutbox
-from connect.platform.persistence.engine import get_sessionmaker
+from connect.platform.persistence.databases import Databases, get_databases
 from connect.platform.security.permissions import (
     PERMISSION_LABELS,
     ROLE_LABELS,
@@ -85,6 +88,8 @@ class StaffHandlers:
     roles: RoleDirectory
     session: Session
     people: PeopleDirectory
+    # Each organization's own setup (profile, branches) is in its own database.
+    databases: Databases
 
 
 def build_staff_desk(session: Session, people: PeopleDirectory) -> StaffDesk:
@@ -104,7 +109,8 @@ def get_staff_handlers(
     runtime: Annotated[TenantRuntime, Depends(get_tenant_runtime)],
 ) -> Iterator[StaffHandlers]:
     require_staff(principal)
-    session = get_sessionmaker(settings)()
+    databases = get_databases(settings)
+    session = databases.control_plane()
     try:
         if not role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
@@ -128,6 +134,7 @@ def get_staff_handlers(
             roles=RoleDirectory(memberships=SqlMembershipRegister(session), people=people),
             session=session,
             people=people,
+            databases=databases,
         )
         session.commit()
     except Exception:
@@ -382,9 +389,29 @@ def _detail(handlers: StaffHandlers, tenant_id: UUID) -> TenantDetailResponse:
     tenant = handlers.desk.tenant(handlers.actor, tenant_id)
     # Staff read a tenant's setup through the same use cases its own people use.
     reader = Actor(user_id=handlers.actor.user_id, is_staff=True, role=None)
-    setup = build_setup_handlers(
-        handlers.session, actor=reader, tenant_id=tenant_id, directory=handlers.people
-    )
+    try:
+        with handlers.databases.tenant(tenant_id, require_serving=False) as tenant_session:
+            setup = build_setup_handlers(
+                handlers.session,
+                tenant_session=tenant_session,
+                actor=reader,
+                tenant_id=tenant_id,
+                directory=handlers.people,
+            )
+            return _detail_of(handlers, setup, reader, tenant, tenant_id)
+    except TenantStateError as error:
+        raise ConflictError(
+            "This organization's workspace is still being set up. Try again in a minute."
+        ) from error
+
+
+def _detail_of(
+    handlers: StaffHandlers,
+    setup: SetupHandlers,
+    reader: Actor,
+    tenant: Tenant,
+    tenant_id: UUID,
+) -> TenantDetailResponse:
     _tenant, checklist = setup.setup.checklist(reader, tenant_id)
     now = utcnow()
     return TenantDetailResponse(

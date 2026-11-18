@@ -1,10 +1,10 @@
-"""Tenant persistence against PostgreSQL."""
+"""Tenant persistence against PostgreSQL: the registry and the outbox in the control plane."""
 
 from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from connect.modules.tenants.application.commands import CreateTenantCommand
@@ -36,6 +36,20 @@ def test_create_tenant_is_visible_to_staff(app_session: Session) -> None:
     assert found is not None
     assert found.slug == "example-medical"
     app_session.commit()
+
+    # The registry row waits for its own database, which the worker is asked to create.
+    _staff(app_session)
+    registry = app_session.execute(
+        text("SELECT key, status, database_name FROM tenants WHERE id = :id"),
+        {"id": created.id.value},
+    ).one()
+    assert registry.key.startswith("examplemedical")
+    assert (registry.status, registry.database_name) == ("provisioning", None)
+    operations = app_session.execute(
+        text("SELECT kind, state FROM tenant_operation WHERE tenant_id = :id"),
+        {"id": created.id.value},
+    ).all()
+    assert [tuple(row) for row in operations] == [("provision", "queued")]
 
 
 def test_outbox_relay_marks_messages_published(app_session: Session) -> None:

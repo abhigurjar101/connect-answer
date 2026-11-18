@@ -1,6 +1,6 @@
-"""Connecting a Microsoft mailbox over real HTTP and a real database with row-level
-security: the signed-in routes, Microsoft's return address, IT approval, a shared mailbox
-waiting for "Send As", and that one organization never touches another's mailbox."""
+"""Connecting a Microsoft mailbox over real HTTP and real databases, one per organization:
+the signed-in routes, Microsoft's return address, IT approval, a shared mailbox waiting for
+"Send As", and that one organization never touches another's mailbox."""
 
 from collections.abc import Iterator
 from dataclasses import replace
@@ -13,7 +13,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 
 from connect.hosts.api.app import create_app
 from connect.integrations.ports import SendAsDenied
@@ -27,11 +26,10 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlTemplateStore,
 )
 from connect.modules.outreach.tests.fakes import FakeMicrosoft, state_of
-from connect.platform.config.settings import Settings
+from connect.platform.persistence.databases import set_databases
 from connect.platform.persistence.engine import dispose_engine
 from connect.platform.security.secrets import generate_key
-from connect.platform.tenancy.context import apply_session_context
-from testsupport import DatabaseUrls
+from testsupport import DatabaseUrls, TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -44,9 +42,11 @@ CALLBACK = "/api/v1/outreach/microsoft/callback"
 
 
 class Rig:
-    def __init__(self, client: TestClient, session: Session, microsoft: FakeMicrosoft) -> None:
+    def __init__(
+        self, client: TestClient, tenant_dbs: TenantDatabases, microsoft: FakeMicrosoft
+    ) -> None:
         self.client = client
-        self.session = session
+        self.tenant_dbs = tenant_dbs
         self.microsoft = microsoft
         self.role: str | None = "owner"
 
@@ -75,39 +75,41 @@ class Rig:
         return parse_qs(urlparse(location).query)
 
     def row(self, tenant: UUID = A) -> Any:
-        apply_session_context(
-            self.session, principal_kind="client", tenant_id=tenant, tenant_ids=frozenset({tenant})
-        )
-        found = self.session.execute(
-            text(
-                "SELECT provider, state, address, connected_user, mailbox_type, client_id,"
-                " pending_hash, refresh_token_sealed, can_read FROM sales_mailboxes"
-                " WHERE tenant_id = :t"
-            ),
-            {"t": tenant},
-        ).one_or_none()
-        self.session.rollback()
-        return found
+        """The mailbox row in the organization's own database. Each database holds at most
+        its own organization's one row."""
+        with self.tenant_dbs.session(tenant) as session:
+            rows = session.execute(
+                text(
+                    "SELECT tenant_id, provider, state, address, connected_user, mailbox_type,"
+                    " client_id, pending_hash, refresh_token_sealed, can_read FROM sales_mailboxes"
+                )
+            ).all()
+        assert all(found.tenant_id == tenant for found in rows)
+        assert len(rows) <= 1
+        return rows[0] if rows else None
 
 
-def _hire(session: Session, tenant: UUID) -> None:
-    apply_session_context(
-        session, principal_kind="client", tenant_id=tenant, tenant_ids=frozenset({tenant})
-    )
-    SalesDesk(
-        agents=SqlAgentStore(session),
-        leads=SqlLeadStore(session),
-        templates=SqlTemplateStore(session),
-        mailboxes=SqlMailboxStore(session),
-        follow_ups=SqlFollowUpStore(session),
-        groups=SqlGroupStore(session),
-        clock=lambda: NOW,
-    ).hire(Actor(user_id=USER, administrator=True), tenant, business_name="Example Co")
-    session.commit()
+def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
+    with tenant_dbs.session(tenant) as session:
+        SalesDesk(
+            agents=SqlAgentStore(session),
+            leads=SqlLeadStore(session),
+            templates=SqlTemplateStore(session),
+            mailboxes=SqlMailboxStore(session),
+            follow_ups=SqlFollowUpStore(session),
+            groups=SqlGroupStore(session),
+            clock=lambda: NOW,
+        ).hire(Actor(user_id=USER, administrator=True), tenant, business_name="Example Co")
+        session.commit()
 
 
 @pytest.fixture
-def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session) -> Iterator[Rig]:
+def rig(
+    database_urls: DatabaseUrls,
+    admin_engine: Engine,
+    tenant_dbs: TenantDatabases,
+    clean_database: None,
+) -> Iterator[Rig]:
     with admin_engine.begin() as connection:
         for tenant, slug in ((A, "alpha"), (B, "beta")):
             connection.execute(
@@ -118,14 +120,14 @@ def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session)
                 ),
                 {"id": tenant, "name": slug.title(), "slug": slug, "now": NOW},
             )
-    _hire(app_session, A)
-    _hire(app_session, B)
+    tenant_dbs.provision_all()
+    _hire(tenant_dbs, A)
+    _hire(tenant_dbs, B)
     dispose_engine()
+    set_databases(None)
     app = create_app(
-        Settings(
-            env="local",
+        database_urls.settings(
             auth_dev_bypass=True,
-            database_url=database_urls.app,
             secret_key=generate_key(),
             api_public_url="https://api.example.test",
             web_base_url=WEB,
@@ -140,7 +142,7 @@ def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session)
         member_role=lambda _s, _t, _u: state["rig"].role,
         has_employee=lambda _s, _t, _k: True,
     )
-    state["rig"] = Rig(TestClient(app), app_session, microsoft)
+    state["rig"] = Rig(TestClient(app), tenant_dbs, microsoft)
     try:
         yield state["rig"]
     finally:
@@ -215,11 +217,11 @@ def test_a_shared_mailbox_without_send_as_waits_and_can_be_checked_again(rig: Ri
 
 def test_bad_input_and_members_are_refused(rig: Rig) -> None:
     bad = rig.call("POST", "/mailbox/microsoft/connect", {"mailbox_type": "everyone"})
-    assert bad.status_code == 422
+    assert bad.status_code == 400
     no_address = rig.call(
         "POST", "/mailbox/microsoft/connect", {"mailbox_type": "shared", "shared_address": "x"}
     )
-    assert no_address.status_code == 422
+    assert no_address.status_code == 400
     rig.role = "member"
     assert rig.call("POST", "/mailbox/microsoft/connect", {}).status_code == 403
     assert rig.call("GET", "/mailbox/microsoft/admin-consent").status_code == 403

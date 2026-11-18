@@ -4,7 +4,15 @@ from connect.platform.config.settings import Settings
 
 
 def make(env: str, url: str) -> Settings:
-    return Settings(_env_file=None, env=env, api_public_url=url)  # type: ignore[call-arg]
+    vault = (
+        {}
+        if env == "local"
+        else {
+            "secret_store": "azure_key_vault",
+            "key_vault_url": "https://example.vault.azure.net",
+        }
+    )
+    return Settings(_env_file=None, env=env, api_public_url=url, **vault)  # type: ignore[call-arg, arg-type]
 
 
 def test_local_may_use_localhost() -> None:

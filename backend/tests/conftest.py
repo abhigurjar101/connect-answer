@@ -1,53 +1,100 @@
-"""PostgreSQL fixture migrated once per test session."""
+"""PostgreSQL fixtures for database per tenant, migrated once per test session.
+
+Needs `CONNECT_TEST_DATABASE_URL` (a superuser on a throwaway server, e.g. the one
+`scripts/setup/test-db.ps1 start` runs); database tests are skipped without it.
+"""
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from testsupport import ROOT, DatabaseUrls, app_url_for, psycopg_url, run_alembic
+from connect.platform.persistence.databases import set_databases
+from testsupport import (
+    APP_PASSWORD,
+    APP_ROLE,
+    CLUSTER_CODE,
+    TENANT_PASSWORD,
+    TENANT_ROLE,
+    DatabaseUrls,
+    TenantDatabases,
+    app_url_for,
+    ensure_role,
+    prepare_template,
+    psycopg_url,
+    recreate_database,
+    run_line,
+    server_base,
+    with_database,
+)
 
-
-def _create_app_role(admin_url: str) -> None:
-    engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
-    script = (ROOT / "database" / "connect" / "scripts" / "init_local_roles.sql").read_text(
-        encoding="utf-8"
-    )
-    with engine.connect() as connection:
-        connection.execute(text(script))
-    engine.dispose()
+# Control-plane and platform tables a test may fill; emptied after each test.
+_CONTROL_TABLES = (
+    "messaging_inbox, messaging_outbox, tenant_memberships, tenant_invitations, "
+    "tenant_operation, tenant_lifecycle_event, tenant_host, tenant_modules, tenants, "
+    "auth_events, user_tokens, user_credentials, user_sessions, users, staff_audit_log, "
+    "organization_invitations, staff_alerts, billing_invoices, tenant_payment_methods, "
+    "tenant_subscriptions"
+)
+_PLATFORM_TABLES = (
+    "messaging_inbox, messaging_outbox, concierge_leads, concierge_voice_calls, "
+    "tenant_work_item, job_fire, job_trigger, job_tenant_binding, job_definition, dead_letter"
+)
 
 
 @pytest.fixture(scope="session")
-def database_urls() -> Iterator[DatabaseUrls]:
+def database_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[DatabaseUrls]:
     external = os.environ.get("CONNECT_TEST_DATABASE_URL")
-    container: object | None = None
-    if external:
-        admin = psycopg_url(external)
-    else:
-        try:
-            from testcontainers.community.postgres import PostgresContainer
-
-            started = PostgresContainer("postgres:16-alpine", driver="psycopg")
-            started.start()
-            container = started
-            admin = psycopg_url(started.get_connection_url())
-        except Exception as exc:
-            pytest.skip(f"PostgreSQL is not available: {exc}")
-    _create_app_role(admin)
-    run_alembic(admin, "head")
-    try:
-        yield DatabaseUrls(admin=admin, app=app_url_for(admin))
-    finally:
-        if container is not None and hasattr(container, "stop"):
-            container.stop()
+    if not external:
+        pytest.skip("CONNECT_TEST_DATABASE_URL is not set: no PostgreSQL for database tests")
+    server = psycopg_url(external)
+    prefix = os.environ.get("CONNECT_TEST_DB_PREFIX", "cat")
+    ensure_role(server, APP_ROLE, APP_PASSWORD, "NOSUPERUSER NOBYPASSRLS")
+    ensure_role(server, TENANT_ROLE, TENANT_PASSWORD, "NOSUPERUSER NOBYPASSRLS")
+    control, platform_db, template = f"{prefix}_control", f"{prefix}_platform", f"{prefix}_template"
+    for name in (control, platform_db):
+        recreate_database(server, name)
+    admin = with_database(server, control)
+    platform_admin = with_database(server, platform_db)
+    run_line("control_plane", admin)
+    run_line("platform", platform_admin)
+    prepare_template(server, template)
+    engine = create_engine(admin)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO tenant_cluster (id, code, region, postgres_endpoint_ref,"
+                " pgbouncer_txn_endpoint_ref) VALUES (gen_random_uuid(), :code, 'test',"
+                " :direct, :pooled)"
+            ),
+            {
+                "code": CLUSTER_CODE,
+                "direct": f"clusters/{CLUSTER_CODE}/direct",
+                "pooled": f"clusters/{CLUSTER_CODE}/pooled",
+            },
+        )
+    engine.dispose()
+    secrets = Path(tmp_path_factory.mktemp("secrets")) / "secrets.json"
+    urls = DatabaseUrls(
+        server=server,
+        prefix=prefix,
+        admin=admin,
+        app=app_url_for(admin),
+        platform_admin=platform_admin,
+        platform_app=app_url_for(platform_admin),
+        secrets_path=str(secrets),
+    )
+    assert server_base(server)
+    yield urls
 
 
 @pytest.fixture
 def admin_engine(database_urls: DatabaseUrls) -> Iterator[Engine]:
+    """The control plane as superuser."""
     engine = create_engine(database_urls.admin)
     try:
         yield engine
@@ -57,6 +104,7 @@ def admin_engine(database_urls: DatabaseUrls) -> Iterator[Engine]:
 
 @pytest.fixture
 def app_engine(database_urls: DatabaseUrls) -> Iterator[Engine]:
+    """The control plane as the application role."""
     engine = create_engine(database_urls.app)
     try:
         yield engine
@@ -65,21 +113,40 @@ def app_engine(database_urls: DatabaseUrls) -> Iterator[Engine]:
 
 
 @pytest.fixture
-def clean_database(database_urls: DatabaseUrls) -> Iterator[None]:
+def platform_engine(database_urls: DatabaseUrls) -> Iterator[Engine]:
+    engine = create_engine(database_urls.platform_admin)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def tenant_dbs(database_urls: DatabaseUrls) -> Iterator[TenantDatabases]:
+    databases = TenantDatabases(urls=database_urls, template=f"{database_urls.prefix}_template")
+    try:
+        yield databases
+    finally:
+        # Close the process's cached engines first, so the databases can be dropped.
+        set_databases(None)
+        databases.drop_all()
+
+
+@pytest.fixture
+def clean_database(database_urls: DatabaseUrls, tenant_dbs: TenantDatabases) -> Iterator[None]:
     try:
         yield
     finally:
-        engine = create_engine(database_urls.admin)
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    "TRUNCATE TABLE messaging_inbox, messaging_outbox, "
-                    "tenant_memberships, tenants, auth_events, users, staff_audit_log, "
-                    "organization_invitations, staff_alerts, billing_invoices, "
-                    "tenant_payment_methods, tenant_subscriptions CASCADE"
-                )
-            )
-        engine.dispose()
+        set_databases(None)
+        tenant_dbs.drop_all()
+        for url, tables in (
+            (database_urls.admin, _CONTROL_TABLES),
+            (database_urls.platform_admin, _PLATFORM_TABLES),
+        ):
+            engine = create_engine(url)
+            with engine.begin() as connection:
+                connection.execute(text(f"TRUNCATE TABLE {tables} CASCADE"))
+            engine.dispose()
 
 
 @pytest.fixture

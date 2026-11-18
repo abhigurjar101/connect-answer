@@ -1,5 +1,5 @@
-"""Staff alerts against PostgreSQL: each check finds its problem, the alert resolves when
-the problem is gone, and only staff can see alerts."""
+"""Staff alerts against PostgreSQL (the control plane, decision D21): each check finds its
+problem, the alert resolves when the problem is gone, and only staff can see alerts."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -9,7 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from connect.hosts.scheduler.alerts import run_alert_checks
+from connect.hosts.scheduler.alerts import (
+    REGISTRY_TABLES,
+    protection_findings,
+    run_alert_checks,
+)
 from connect.platform.alerts.checks import unprotected_tables
 from connect.platform.alerts.store import SqlAlertStore
 from connect.platform.tenancy.context import apply_session_context
@@ -153,27 +157,30 @@ def test_checks_open_alerts_and_resolve_them_when_the_problem_is_gone(
     assert store.count(state="all") == 5
 
 
-def test_every_tenant_table_is_protected(app_session: Session) -> None:
+def test_every_control_plane_tenant_table_is_protected(app_session: Session) -> None:
     apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    assert unprotected_tables(app_session) == []
+    assert protection_findings(app_session) == []
+    # Only the registry's own tables go without row-level security.
+    found = {item.key for item in unprotected_tables(app_session)}
+    assert found == {f"table:{name}" for name in REGISTRY_TABLES}
 
 
 def test_an_unprotected_tenant_table_is_found(app_session: Session, admin_engine: Engine) -> None:
     with admin_engine.begin() as connection:
-        connection.execute(text("ALTER TABLE tenant_branches NO FORCE ROW LEVEL SECURITY"))
+        connection.execute(text("ALTER TABLE tenant_memberships NO FORCE ROW LEVEL SECURITY"))
     try:
         apply_session_context(
             app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
-        found = unprotected_tables(app_session)
+        found = protection_findings(app_session)
         assert [(item.key, item.severity) for item in found] == [
-            ("table:tenant_branches", "critical")
+            ("table:tenant_memberships", "critical")
         ]
     finally:
         with admin_engine.begin() as connection:
-            connection.execute(text("ALTER TABLE tenant_branches FORCE ROW LEVEL SECURITY"))
+            connection.execute(text("ALTER TABLE tenant_memberships FORCE ROW LEVEL SECURITY"))
 
 
 def test_a_client_cannot_see_or_write_alerts(app_session: Session, admin_engine: Engine) -> None:

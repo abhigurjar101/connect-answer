@@ -18,8 +18,10 @@ from connect.modules.tenants.domain.tenant import (
     slug_from_name,
     validate_name,
 )
+from connect.modules.tenants.infrastructure.fleet import new_tenant_key, queue_provisioning
 from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
 from connect.platform.common.ids import new_id
+from connect.platform.common.time import utcnow
 from connect.platform.tenancy.context import apply_session_context
 from connect.platform.tenancy.directory import RegisteredOrganization
 
@@ -67,6 +69,8 @@ class SqlOrganizationRegistrar:
                 code=code,
                 organization_type=kind,
                 lifecycle_status="pending_verification",
+                key=new_tenant_key(slug_from_name(cleaned)),
+                status="provisioning",
             )
         )
         self._session.flush()
@@ -114,7 +118,10 @@ class SqlOrganizationRegistrar:
                 .values(lifecycle_status="onboarding")
             )
             count = getattr(result, "rowcount", 0)
-            moved += count if isinstance(count, int) else 0
+            if isinstance(count, int) and count:
+                moved += count
+                # Verified: now the organization gets its own database.
+                queue_provisioning(self._session, tenant_id, now=utcnow())
         apply_session_context(
             self._session,
             principal_kind="registration",

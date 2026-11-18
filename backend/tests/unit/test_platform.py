@@ -10,13 +10,14 @@ from pydantic import ValidationError
 from starlette.datastructures import Headers
 
 from connect.ai.tools.registry import ToolRegistry, ToolSpec
-from connect.hosts.scheduler.main import build_scheduler
+from connect.hosts.scheduler.main import scheduled_jobs
 from connect.platform.auth.dev_bypass import principal_from_dev_headers
 from connect.platform.auth.entra import decode_entra_token, principal_from_entra_claims
 from connect.platform.common.errors import UnauthorizedError
 from connect.platform.common.pagination import page_from
 from connect.platform.common.time import utc_cutoff
 from connect.platform.config.settings import Settings, normalize_database_url
+from connect.platform.jobs import Misfire
 from connect.platform.messaging.relay import delivery_fields
 from connect.platform.observability.redaction import redact
 
@@ -32,7 +33,20 @@ def test_database_url_accepts_libpq_schemes() -> None:
 
 def test_dev_bypass_is_rejected_outside_local() -> None:
     with pytest.raises(ValidationError):
-        Settings(env="prod", auth_dev_bypass=True)
+        Settings(
+            env="prod",
+            auth_dev_bypass=True,
+            secret_store="azure_key_vault",
+            key_vault_url="https://example.vault.azure.net",
+        )
+
+
+def test_production_refuses_the_local_secret_store() -> None:
+    with pytest.raises(ValidationError, match="SECRET_STORE"):
+        Settings(env="prod")
+    with pytest.raises(ValidationError, match="KEY_VAULT_URL"):
+        Settings(env="prod", secret_store="azure_key_vault")
+    assert Settings(env="dev").secret_store == "local"
 
 
 def test_dev_headers_build_a_client_principal() -> None:
@@ -132,9 +146,9 @@ def test_tool_registry_is_least_privilege() -> None:
 
 
 def test_scheduler_registers_periodic_jobs() -> None:
-    scheduler = build_scheduler(Settings(env="local", auth_dev_bypass=False))
-    assert {job.id for job in scheduler.get_jobs()} == {
-        "heartbeat",
+    jobs = scheduled_jobs(Settings(env="local", auth_dev_bypass=False))
+    assert all(job.misfire is Misfire.SKIP for job in jobs)
+    assert {job.code for job in jobs} == {
         "check-alerts",
         "charge-subscriptions",
         "send-outreach",

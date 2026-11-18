@@ -1,5 +1,5 @@
 # pyright: reportPrivateUsage=false
-"""Every Brain route over real HTTP with the real database and row-level security.
+"""Every Brain route over real HTTP with real databases, one per organization.
 
 Signed in with the local development headers, with the AI and the web pages replaced by
 fakes. Each route is tried with good input and with the ways people get it wrong: not
@@ -18,7 +18,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 
 from connect.hosts.api.app import create_app
 from connect.integrations.ports import PageText
@@ -34,11 +33,10 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlUsageStore,
 )
 from connect.modules.outreach.tests.fakes import FakePages, FakeWriter
-from connect.platform.config.settings import Settings
+from connect.platform.persistence.databases import set_databases
 from connect.platform.persistence.engine import dispose_engine
 from connect.platform.security.secrets import generate_key
-from connect.platform.tenancy.context import apply_session_context
-from testsupport import DatabaseUrls
+from testsupport import DatabaseUrls, TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -75,9 +73,11 @@ CRAWL_FACTS = json.dumps(
 
 
 class Rig:
-    def __init__(self, client: TestClient, session: Session, writer: FakeWriter, pages: FakePages):
+    def __init__(
+        self, client: TestClient, tenant_dbs: TenantDatabases, writer: FakeWriter, pages: FakePages
+    ):
         self.client = client
-        self.session = session
+        self.tenant_dbs = tenant_dbs
         self.writer = writer
         self.pages = pages
         self.role: str | None = "owner"
@@ -132,24 +132,27 @@ class Rig:
             assert self.add(item["text"], item["kind"]).status_code == 201
 
 
-def _hire(session: Session, tenant: UUID) -> None:
-    apply_session_context(
-        session, principal_kind="client", tenant_id=tenant, tenant_ids=frozenset({tenant})
-    )
-    SalesDesk(
-        agents=SqlAgentStore(session),
-        leads=SqlLeadStore(session),
-        templates=SqlTemplateStore(session),
-        mailboxes=SqlMailboxStore(session),
-        follow_ups=SqlFollowUpStore(session),
-        groups=SqlGroupStore(session),
-        clock=lambda: NOW,
-    ).hire(Actor(user_id=USER, administrator=True), tenant, business_name="Example Co")
-    session.commit()
+def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
+    with tenant_dbs.session(tenant) as session:
+        SalesDesk(
+            agents=SqlAgentStore(session),
+            leads=SqlLeadStore(session),
+            templates=SqlTemplateStore(session),
+            mailboxes=SqlMailboxStore(session),
+            follow_ups=SqlFollowUpStore(session),
+            groups=SqlGroupStore(session),
+            clock=lambda: NOW,
+        ).hire(Actor(user_id=USER, administrator=True), tenant, business_name="Example Co")
+        session.commit()
 
 
 @pytest.fixture
-def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session) -> Iterator[Rig]:
+def rig(
+    database_urls: DatabaseUrls,
+    admin_engine: Engine,
+    tenant_dbs: TenantDatabases,
+    clean_database: None,
+) -> Iterator[Rig]:
     with admin_engine.begin() as connection:
         for tenant, slug in ((A, "alpha"), (B, "beta"), (NOT_HIRED, "gamma")):
             connection.execute(
@@ -160,14 +163,14 @@ def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session)
                 ),
                 {"id": tenant, "name": slug.title(), "slug": slug, "now": NOW},
             )
-    _hire(app_session, A)
-    _hire(app_session, B)
+    tenant_dbs.provision_all()
+    _hire(tenant_dbs, A)
+    _hire(tenant_dbs, B)
     dispose_engine()
+    set_databases(None)
     app = create_app(
-        Settings(
-            env="local",
+        database_urls.settings(
             auth_dev_bypass=True,
-            database_url=database_urls.app,
             secret_key=generate_key(),
             api_public_url="https://api.example.test",
             web_base_url="https://app.example.test",
@@ -184,7 +187,7 @@ def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session)
         member_role=lambda _s, _t, _u: state["rig"].role,
         has_employee=lambda _s, _t, _k: state["rig"].paid,
     )
-    state["rig"] = Rig(TestClient(app), app_session, writer, pages)
+    state["rig"] = Rig(TestClient(app), tenant_dbs, writer, pages)
     try:
         yield state["rig"]
     finally:
@@ -311,11 +314,11 @@ def test_the_same_fact_is_never_stored_twice_even_when_edited_into_another(rig: 
 
 
 def test_bad_facts_are_refused_with_a_reason(rig: Rig) -> None:
-    assert rig.add("   ").status_code == 422
+    assert rig.add("   ").status_code == 400
     too_long = rig.add("x" * 601)
-    assert too_long.status_code == 422 and "600" in too_long.json()["error"]["message"]
-    assert rig.add("x" * 2001).status_code == 422
-    assert rig.post("/brain/facts", {"kind": "about"}).status_code == 422
+    assert too_long.status_code == 400 and "600" in too_long.json()["error"]["message"]
+    assert rig.add("x" * 2001).status_code == 400
+    assert rig.post("/brain/facts", {"kind": "about"}).status_code == 400
     unknown = rig.put(
         "/brain/facts/00000000-0000-4000-8000-0000000000aa",
         {"kind": "about", "text": "Anything at all."},
@@ -323,7 +326,7 @@ def test_bad_facts_are_refused_with_a_reason(rig: Rig) -> None:
     assert unknown.status_code == 404
     assert (
         rig.put("/brain/facts/not-an-id", {"kind": "about", "text": "Anything at all."}).status_code
-        == 422
+        == 400
     )
     assert rig.facts() == []
 
@@ -343,6 +346,9 @@ def test_one_organization_cannot_see_or_change_anothers_facts(rig: Rig) -> None:
     ]
     # And a Beta caller cannot use Alpha's route.
     assert rig.get("/brain", tenant=A, allowed=B).status_code == 403
+    # Beta's own database never held the fact.
+    with rig.tenant_dbs.session(B) as session:
+        assert session.scalar(text("SELECT count(*) FROM sales_brain_facts")) == 0
 
 
 # Teaching
@@ -391,25 +397,25 @@ def test_teaching_that_goes_wrong_says_why_and_leaves_nothing_behind(rig: Rig) -
         == 200
     )
     again = rig.post("/brain/learn", {"source": "typed", "text": "Second time through."})
-    assert again.status_code == 422 and "already knew" in again.json()["error"]["message"]
+    assert again.status_code == 400 and "already knew" in again.json()["error"]["message"]
     assert len(rig.get("/brain").json()["sources"]) == 1
 
     # The model returns rubbish.
     rig.writer.answers = ["I cannot help with that."]
     junk = rig.post("/brain/learn", {"source": "typed", "text": "Some other material."})
-    assert junk.status_code == 422
+    assert junk.status_code == 400
     assert len(rig.facts()) == 5
 
     # Nothing to learn from, too long, and a page that cannot be opened.
-    assert rig.post("/brain/learn", {"source": "typed", "text": "   "}).status_code == 422
-    assert rig.post("/brain/learn", {"source": "typed", "text": "x" * 60_001}).status_code == 422
-    assert rig.post("/brain/learn", {"source": "typed", "text": "x" * 30_001}).status_code == 422
+    assert rig.post("/brain/learn", {"source": "typed", "text": "   "}).status_code == 400
+    assert rig.post("/brain/learn", {"source": "typed", "text": "x" * 60_001}).status_code == 400
+    assert rig.post("/brain/learn", {"source": "typed", "text": "x" * 30_001}).status_code == 400
     unreachable = rig.post("/brain/learn", {"source": "website", "url": "https://nowhere.test/"})
     assert (
-        unreachable.status_code == 422
+        unreachable.status_code == 400
         and "could not open" in unreachable.json()["error"]["message"]
     )
-    assert rig.post("/brain/learn", {"source": "sideways", "text": "x"}).status_code == 422
+    assert rig.post("/brain/learn", {"source": "sideways", "text": "x"}).status_code == 400
 
 
 def test_the_ai_being_down_is_explained_and_does_not_use_up_the_month(rig: Rig) -> None:
@@ -466,10 +472,10 @@ def test_asking_sam(rig: Rig) -> None:
     system = rig.writer.asked[0][0]
     assert "Next-day delivery" in system and "ONLY the FACTS" in system
 
-    assert rig.post("/brain/ask", {"question": "   "}).status_code == 422
-    assert rig.post("/brain/ask", {"question": "x" * 501}).status_code == 422
-    assert rig.post("/brain/ask", {"question": "y" * 2001}).status_code == 422
-    assert rig.post("/brain/ask", {}).status_code == 422
+    assert rig.post("/brain/ask", {"question": "   "}).status_code == 400
+    assert rig.post("/brain/ask", {"question": "x" * 501}).status_code == 400
+    assert rig.post("/brain/ask", {"question": "y" * 2001}).status_code == 400
+    assert rig.post("/brain/ask", {}).status_code == 400
 
 
 def test_asking_when_the_ai_is_down_or_the_month_is_used_up(rig: Rig) -> None:
@@ -480,14 +486,12 @@ def test_asking_when_the_ai_is_down_or_the_month_is_used_up(rig: Rig) -> None:
     assert rig.left("ask") == before
 
     rig.writer.error = ""
-    usage = SqlUsageStore(rig.session)
-    apply_session_context(
-        rig.session, principal_kind="client", tenant_id=A, tenant_ids=frozenset({A})
-    )
     period = datetime.now(UTC).strftime("%Y-%m")
-    for _ in range(LIMITS["ask"]):
-        usage.use(A, period, "ask", LIMITS["ask"])
-    rig.session.commit()
+    with rig.tenant_dbs.session(A) as session:
+        usage = SqlUsageStore(session)
+        for _ in range(LIMITS["ask"]):
+            usage.use(A, period, "ask", LIMITS["ask"])
+        session.commit()
     spent = rig.post("/brain/ask", {"question": "One too many?"})
     assert spent.status_code == 409 and "most questions" in spent.json()["error"]["message"]
     assert rig.left("ask") == 0
@@ -501,11 +505,11 @@ def test_style_rules_and_learning_them(rig: Rig) -> None:
     saved = rig.put("/style", {"rules": "  Be brief.  \n\n  Be kind. "})
     assert saved.json() == {"rules": "Be brief.\nBe kind."}
     assert rig.get("/style").json()["rules"] == "Be brief.\nBe kind."
-    assert rig.put("/style", {"rules": "x\n" * 1000}).status_code == 422
-    assert rig.put("/style", {"rules": "z" * 5001}).status_code == 422
+    assert rig.put("/style", {"rules": "x\n" * 1000}).status_code == 400
+    assert rig.put("/style", {"rules": "z" * 5001}).status_code == 400
 
-    assert rig.post("/style/learn", {"samples": "too short"}).status_code == 422
-    assert rig.post("/style/learn", {"samples": "e" * 8001}).status_code == 422
+    assert rig.post("/style/learn", {"samples": "too short"}).status_code == 400
+    assert rig.post("/style/learn", {"samples": "e" * 8001}).status_code == 400
     rig.writer.answers = ["- Short sentences.\n- Plain words, no jargon.\n- Sign off: Pat"]
     learned = rig.post("/style/learn", {"samples": "Hi Sam, thanks for the note. " * 15})
     assert learned.json()["rules"].splitlines() == [
@@ -516,7 +520,7 @@ def test_style_rules_and_learning_them(rig: Rig) -> None:
     rig.writer.answers = ["nothing usable"]
     assert (
         rig.post("/style/learn", {"samples": "Hi Sam, thanks for the note. " * 15}).status_code
-        == 422
+        == 400
     )
 
 
@@ -543,11 +547,11 @@ def test_the_draft_needs_enough_facts_and_is_checked_before_it_is_shown(rig: Rig
 
     # A draft that invents a blank, or is not JSON, is refused rather than shown.
     rig.writer.answers = [json.dumps({"subject": "Hi", "body": "Hi {{nickname}}, hello there."})]
-    assert rig.post("/email/draft", {"goal": ""}).status_code == 422
+    assert rig.post("/email/draft", {"goal": ""}).status_code == 400
     rig.writer.answers = ["not json"]
-    assert rig.post("/email/draft", {"goal": ""}).status_code == 422
-    assert rig.post("/email/draft", {"goal": "g" * 301}).status_code == 422
-    assert rig.post("/email/draft", {"goal": "g" * 1001}).status_code == 422
+    assert rig.post("/email/draft", {"goal": ""}).status_code == 400
+    assert rig.post("/email/draft", {"goal": "g" * 301}).status_code == 400
+    assert rig.post("/email/draft", {"goal": "g" * 1001}).status_code == 400
 
 
 # Reading the whole website
@@ -607,10 +611,10 @@ def test_reading_again_learns_only_what_changed_and_forgetting_lets_it_relearn(r
 
 def test_a_read_that_cannot_work_says_why(rig: Rig) -> None:
     bad = rig.post("/brain/crawl", {"url": "not a site"})
-    assert bad.status_code == 422
-    assert rig.post("/brain/crawl", {"url": ""}).status_code == 422
-    assert rig.post("/brain/crawl", {"url": "u" * 501}).status_code == 422
-    assert rig.post("/brain/crawl", {}).status_code == 422
+    assert bad.status_code == 400
+    assert rig.post("/brain/crawl", {"url": ""}).status_code == 400
+    assert rig.post("/brain/crawl", {"url": "u" * 501}).status_code == 400
+    assert rig.post("/brain/crawl", {}).status_code == 400
 
     started = rig.post("/brain/crawl", {"url": "https://nowhere.test"})
     assert started.status_code == 202
@@ -621,19 +625,16 @@ def test_a_read_that_cannot_work_says_why(rig: Rig) -> None:
 
 def test_only_one_read_at_a_time(rig: Rig) -> None:
     _site(rig.pages)
-    apply_session_context(
-        rig.session, principal_kind="client", tenant_id=A, tenant_ids=frozenset({A})
-    )
-    rig.session.execute(
-        text(
-            "INSERT INTO sales_brain_crawls (id, tenant_id, url, status, pages_found, pages_read,"
-            " facts_added, error, created_at) VALUES (gen_random_uuid(), :t, :u,"
-            " 'running', 0, 0, 0,"
-            " '', now())"
-        ),
-        {"t": A, "u": SITE},
-    )
-    rig.session.commit()
+    with rig.tenant_dbs.session(A) as session:
+        session.execute(
+            text(
+                "INSERT INTO sales_brain_crawls (id, tenant_id, url, status, pages_found,"
+                " pages_read, facts_added, error, created_at) VALUES (gen_random_uuid(), :t,"
+                " :u, 'running', 0, 0, 0, '', now())"
+            ),
+            {"t": A, "u": SITE},
+        )
+        session.commit()
     busy = rig.post("/brain/crawl", {"url": SITE})
     assert busy.status_code == 409 and "already reading" in busy.json()["error"]["message"]
     # Another organization is not held up by it.
@@ -657,3 +658,6 @@ def test_the_profile_and_reads_belong_to_one_organization(rig: Rig) -> None:
     other = rig.get("/brain/profile", tenant=B).json()
     assert other["found"] is False and other["crawls"] == []
     assert rig.facts(tenant=B) == []
+    with rig.tenant_dbs.session(B) as session:
+        for table in ("sales_brain_crawls", "sales_business_profiles", "sales_brain_pages"):
+            assert session.scalar(text(f"SELECT count(*) FROM {table}")) == 0

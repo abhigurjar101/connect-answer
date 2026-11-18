@@ -10,7 +10,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from connect.modules.identity.application.invitations import Invitations
-from connect.modules.identity.application.ports import PasswordHasher
+from connect.modules.identity.application.ports import PasswordHasher, UserRepository
 from connect.modules.identity.application.registration import (
     AccountPolicy,
     Register,
@@ -70,6 +70,7 @@ class IdentityHandlers:
     sign_out: SignOut
     directory: MembershipDirectory
     commit: Callable[[], None]
+    users: UserRepository
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +112,7 @@ def build_handlers(session: Session, runtime: IdentityRuntime) -> IdentityHandle
         sign_out=SignOut(sessions=sessions, events=events),
         directory=runtime.directory(session),
         commit=session.commit,
+        users=users,
     )
 
 

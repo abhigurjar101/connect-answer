@@ -10,7 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from connect.hosts.payments import has_employee, setup_complete
+from connect.hosts.payments import has_employee, setup_check
 from connect.hosts.scheduler.billing import run_charges
 from connect.modules.plans.api.dependencies import employee_desk
 from connect.modules.plans.application.billing import TenantBilling
@@ -22,7 +22,9 @@ from connect.modules.plans.infrastructure.repository import (
     SqlSubscriptionStore,
 )
 from connect.modules.plans.tests.fakes import FakePayments
+from connect.platform.persistence.databases import Databases
 from connect.platform.tenancy.context import apply_session_context
+from testsupport import DatabaseUrls, TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -191,8 +193,22 @@ def test_a_declined_hire_gives_no_access(admin_engine: Engine, app_session: Sess
 
 
 def test_setup_is_complete_only_when_every_step_is_done_or_skipped(
-    admin_engine: Engine, app_session: Session
+    admin_engine: Engine,
+    app_session: Session,
+    database_urls: DatabaseUrls,
+    tenant_dbs: TenantDatabases,
 ) -> None:
     _tenants(admin_engine)
-    _as_client(app_session)
-    assert setup_complete(app_session, TENANT) is False
+    databases = Databases.build(database_urls.settings())
+    try:
+        setup_complete = setup_check(databases)
+        # Without its own database yet, an organization cannot have finished setup.
+        _as_client(app_session)
+        assert setup_complete(app_session, TENANT) is False
+        app_session.rollback()
+
+        tenant_dbs.provision(TENANT)
+        _as_client(app_session)
+        assert setup_complete(app_session, TENANT) is False
+    finally:
+        databases.close()

@@ -8,10 +8,11 @@ twice: the database allows one real email per lead for each step.
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from uuid import UUID
 
 import structlog
-from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from connect.hosts.ai import build_writer
 from connect.hosts.mail import build_microsoft_mail
@@ -37,25 +38,38 @@ from connect.modules.outreach.infrastructure.repository import (
 )
 from connect.platform.common.time import utcnow
 from connect.platform.config.settings import Settings
-from connect.platform.persistence.engine import get_sessionmaker
+from connect.platform.persistence.databases import Databases, get_databases
 from connect.platform.security.secrets import build_secret_box
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 
 log = structlog.get_logger()
 
 
-def _paying(session: Session, tenant_id: object) -> bool:
-    """Whether the organization is paying for Sam. Billing owns the answer."""
-    return has_employee(session, tenant_id, EMPLOYEE_KEY)  # type: ignore[arg-type]
-
-
-def _as_tenant(session: Session, tenant_id: object) -> None:
-    apply_session_context(
-        session,
-        principal_kind="client",
-        tenant_id=tenant_id,  # type: ignore[arg-type]
-        tenant_ids=frozenset({tenant_id}),  # type: ignore[arg-type]
-    )
+def _sam_tenants(databases: Databases) -> list[UUID]:
+    """Active organizations paying for Sam. Billing, in the control plane, owns the
+    answer; each job then looks in the organization's own database (ADR-002)."""
+    session = databases.control_plane()
+    try:
+        if not role_enforces_rls(session):
+            log.error("scheduler.rls_bypass")
+            return []
+        apply_session_context(
+            session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+        )
+        active = (
+            session.execute(text("SELECT id FROM tenants WHERE status = 'active'")).scalars().all()
+        )
+        paying = [
+            tenant_id for tenant_id in active if has_employee(session, tenant_id, EMPLOYEE_KEY)
+        ]
+        session.rollback()
+        return paying
+    except Exception:
+        session.rollback()
+        log.exception("outreach.list_failed")
+        return []
+    finally:
+        session.close()
 
 
 def send_outreach(settings: Settings) -> int:
@@ -65,36 +79,18 @@ def send_outreach(settings: Settings) -> int:
         return 0
     google = GoogleMailClient()
     microsoft = build_microsoft_mail(settings)
-    sessions = get_sessionmaker(settings)
-    lister = sessions()
-    try:
-        if not role_enforces_rls(lister):
-            log.error("scheduler.rls_bypass")
-            lister.rollback()
-            return 0
-        apply_session_context(
-            lister, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-        )
-        tenants = SqlAgentStore(lister).running_tenants()
-        lister.commit()
-    except Exception:
-        lister.rollback()
-        log.exception("outreach.list_failed")
-        return 0
-    finally:
-        lister.close()
+    databases = get_databases(settings)
+    tenants = _sam_tenants(databases)
 
     total = 0
     for tenant_id in tenants:
-        session = sessions()
+        stack = ExitStack()
         try:
-            _as_tenant(session, tenant_id)
-            if not _paying(session, tenant_id):
+            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in SqlAgentStore(session).running_tenants():
                 continue
 
-            def checkpoint(session: Session = session, tenant_id: object = tenant_id) -> None:
-                session.commit()
-                _as_tenant(session, tenant_id)
+            checkpoint = session.commit
 
             desk = SendDesk(
                 agents=SqlAgentStore(session),
@@ -115,10 +111,9 @@ def send_outreach(settings: Settings) -> int:
                 total += result.sent
         except Exception:
             # One organization's trouble must not stop the others.
-            session.rollback()
             log.exception("outreach.pass_failed", tenant_id=str(tenant_id))
         finally:
-            session.close()
+            stack.close()
     return total
 
 
@@ -131,36 +126,18 @@ def read_replies(settings: Settings) -> int:
         return 0
     google = GoogleMailClient()
     microsoft = build_microsoft_mail(settings)
-    sessions = get_sessionmaker(settings)
-    lister = sessions()
-    try:
-        if not role_enforces_rls(lister):
-            log.error("scheduler.rls_bypass")
-            lister.rollback()
-            return 0
-        apply_session_context(
-            lister, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-        )
-        tenants = SqlMailboxStore(lister).readable_tenants()
-        lister.commit()
-    except Exception:
-        lister.rollback()
-        log.exception("outreach.readable_failed")
-        return 0
-    finally:
-        lister.close()
+    databases = get_databases(settings)
+    tenants = _sam_tenants(databases)
 
     total = 0
     for tenant_id in tenants:
-        session = sessions()
+        stack = ExitStack()
         try:
-            _as_tenant(session, tenant_id)
-            if not _paying(session, tenant_id):
+            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in SqlMailboxStore(session).readable_tenants():
                 continue
 
-            def checkpoint(session: Session = session, tenant_id: object = tenant_id) -> None:
-                session.commit()
-                _as_tenant(session, tenant_id)
+            checkpoint = session.commit
 
             sends = SqlSendStore(session)
             agents = SqlAgentStore(session)
@@ -189,10 +166,9 @@ def read_replies(settings: Settings) -> int:
             session.commit()
         except Exception:
             # One organization's trouble must not stop the others.
-            session.rollback()
             log.exception("outreach.replies_failed", tenant_id=str(tenant_id))
         finally:
-            session.close()
+            stack.close()
     return total
 
 
@@ -204,36 +180,18 @@ def send_summaries(settings: Settings) -> int:
         return 0
     google = GoogleMailClient()
     microsoft = build_microsoft_mail(settings)
-    sessions = get_sessionmaker(settings)
-    lister = sessions()
-    try:
-        if not role_enforces_rls(lister):
-            log.error("scheduler.rls_bypass")
-            lister.rollback()
-            return 0
-        apply_session_context(
-            lister, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-        )
-        tenants = SqlAgentStore(lister).summary_tenants()
-        lister.commit()
-    except Exception:
-        lister.rollback()
-        log.exception("outreach.summary_list_failed")
-        return 0
-    finally:
-        lister.close()
+    databases = get_databases(settings)
+    tenants = _sam_tenants(databases)
 
     total = 0
     for tenant_id in tenants:
-        session = sessions()
+        stack = ExitStack()
         try:
-            _as_tenant(session, tenant_id)
-            if not _paying(session, tenant_id):
+            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in SqlAgentStore(session).summary_tenants():
                 continue
 
-            def checkpoint(session: Session = session, tenant_id: object = tenant_id) -> None:
-                session.commit()
-                _as_tenant(session, tenant_id)
+            checkpoint = session.commit
 
             desk = SummaryDesk(
                 agents=SqlAgentStore(session),
@@ -247,10 +205,9 @@ def send_summaries(settings: Settings) -> int:
             total += 1 if desk.send(tenant_id, only_if_due=True) else 0
             session.commit()
         except Exception:
-            session.rollback()
             log.exception("outreach.summary_failed", tenant_id=str(tenant_id))
         finally:
-            session.close()
+            stack.close()
     return total
 
 
@@ -270,43 +227,27 @@ def run_crawls(settings: Settings) -> int:
         SqlUsageStore,
     )
 
-    sessions = get_sessionmaker(settings)
-    lister = sessions()
+    databases = get_databases(settings)
     now = utcnow()
-    try:
-        if not role_enforces_rls(lister):
-            log.error("scheduler.rls_bypass")
-            lister.rollback()
-            return 0
-        apply_session_context(
-            lister, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-        )
-        store = SqlCrawlStore(lister)
-        waiting = store.waiting(queued_before=now - timedelta(minutes=2))
-        again = store.due_again(done_before=now - timedelta(days=RECRAWL_DAYS))
-        lister.commit()
-    except Exception:
-        lister.rollback()
-        log.exception("outreach.crawl_list_failed")
-        return 0
-    finally:
-        lister.close()
+    tenants = _sam_tenants(databases)
 
     writer = build_writer(settings)
     pages = SafePageReader()
     ran = 0
-    jobs: list[tuple[UUID, UUID | None, str]] = [(tenant, crawl, "") for tenant, crawl in waiting]
-    jobs += [(tenant, None, url) for tenant, url in again]
-    for tenant_id, crawl_id, url in jobs:
-        session = sessions()
+    for tenant_id in tenants:
+        stack = ExitStack()
         try:
-            _as_tenant(session, tenant_id)
-            if not _paying(session, tenant_id):
-                continue
-
-            def checkpoint(session: Session = session, tenant_id: object = tenant_id) -> None:
-                session.commit()
-                _as_tenant(session, tenant_id)
+            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
+            store = SqlCrawlStore(session)
+            jobs: list[tuple[UUID | None, str]] = [
+                (crawl, "")
+                for _tenant, crawl in store.waiting(queued_before=now - timedelta(minutes=2))
+            ]
+            jobs += [
+                (None, url)
+                for _tenant, url in store.due_again(done_before=now - timedelta(days=RECRAWL_DAYS))
+            ]
+            checkpoint = session.commit
 
             desk = CrawlDesk(
                 agents=SqlAgentStore(session),
@@ -319,17 +260,16 @@ def run_crawls(settings: Settings) -> int:
                 pages=pages,
                 checkpoint=checkpoint,
             )
-            if crawl_id is None:
-                crawl_id = desk.queue(tenant_id, url).id
+            for crawl_id, url in jobs:
+                started = crawl_id if crawl_id is not None else desk.queue(tenant_id, url).id
                 checkpoint()
-            desk.run(tenant_id, crawl_id)
-            session.commit()
-            ran += 1
+                desk.run(tenant_id, started)
+                session.commit()
+                ran += 1
         except Exception:
-            session.rollback()
             log.exception("outreach.crawl_failed", tenant_id=str(tenant_id))
         finally:
-            session.close()
+            stack.close()
     return ran
 
 
@@ -344,32 +284,16 @@ def write_weekly_reports(settings: Settings) -> int:
         SqlReportStore,
     )
 
-    sessions = get_sessionmaker(settings)
-    lister = sessions()
-    try:
-        if not role_enforces_rls(lister):
-            log.error("scheduler.rls_bypass")
-            lister.rollback()
-            return 0
-        apply_session_context(
-            lister, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-        )
-        tenants = SqlAgentStore(lister).report_tenants()
-        lister.commit()
-    except Exception:
-        lister.rollback()
-        log.exception("outreach.weekly_list_failed")
-        return 0
-    finally:
-        lister.close()
+    databases = get_databases(settings)
+    tenants = _sam_tenants(databases)
 
     now = utcnow()
     emailed = 0
     for tenant_id in tenants:
-        session = sessions()
+        stack = ExitStack()
         try:
-            _as_tenant(session, tenant_id)
-            if not _paying(session, tenant_id):
+            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in SqlAgentStore(session).report_tenants():
                 continue
             agent = SqlAgentStore(session).get(tenant_id)
             if agent is None:
@@ -378,9 +302,7 @@ def write_weekly_reports(settings: Settings) -> int:
             if local.weekday() == 0 and local.hour < 8:
                 continue
 
-            def checkpoint(session: Session = session, tenant_id: object = tenant_id) -> None:
-                session.commit()
-                _as_tenant(session, tenant_id)
+            checkpoint = session.commit
 
             report = WeeklyDesk(
                 agents=SqlAgentStore(session),
@@ -396,8 +318,7 @@ def write_weekly_reports(settings: Settings) -> int:
             if report is not None and report.emailed_at is not None:
                 emailed += 1
         except Exception:
-            session.rollback()
             log.exception("outreach.weekly_failed", tenant_id=str(tenant_id))
         finally:
-            session.close()
+            stack.close()
     return emailed

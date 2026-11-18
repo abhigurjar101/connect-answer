@@ -32,12 +32,26 @@ SIGN_IN_FAILURES_PER_ADDRESS = 20
 CHARGE_STUCK_AFTER = timedelta(minutes=15)
 TRIAL_WARNING = timedelta(days=3)
 
+# The tenant registry's own tables (blueprint 16 §3). They name a tenant but hold none of its
+# data, only staff and the worker use them, and they have no row-level security by design.
+REGISTRY_TABLES = frozenset({"tenant_host", "tenant_operation", "tenant_lifecycle_event"})
+
+
+def protection_findings(session: Session) -> list[Finding]:
+    """Control-plane tables that should keep tenants apart but do not, and a role that can
+    bypass row-level security. Tenant databases hold one tenant each and are not checked."""
+    return [
+        finding
+        for finding in unprotected_tables(session)
+        if finding.key.removeprefix("table:") not in REGISTRY_TABLES
+    ]
+
 
 def collect_findings(session: Session, *, now: datetime) -> list[Finding]:
     return [
         *failed_deliveries(session),
         *stalled_deliveries(session, waiting_since=now - STALLED_AFTER),
-        *unprotected_tables(session),
+        *protection_findings(session),
         *waiting_approvals(session, asked_before=now - APPROVAL_OVERDUE_AFTER),
         *expired_invitations(session, now=now),
         *repeated_sign_in_failures(

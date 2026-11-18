@@ -11,6 +11,9 @@ Environment = Literal["local", "dev", "stage", "prod"]
 
 _DEFAULT_APP_URL = "postgresql+psycopg://connect_app:connect_app@localhost:5432/connect"
 _DEFAULT_MIGRATION_URL = "postgresql+psycopg://connect:connect@localhost:5432/connect"
+# Database per tenant (ADR-002). Local defaults: PostgreSQL 18 on port 5418.
+_LOCAL_PG = "localhost:5418"
+SecretStoreKind = Literal["local", "azure_key_vault"]
 
 
 def normalize_database_url(url: str) -> str:
@@ -40,6 +43,51 @@ class Settings(BaseSettings):
     env: Environment = "local"
     database_url: str = _DEFAULT_APP_URL
     database_migration_url: str = _DEFAULT_MIGRATION_URL
+    # The shared control-plane database (tenant registry, routing, lifecycle) and the
+    # shared platform database (jobs, work items). App role and owner role each.
+    control_plane_database_url: str = (
+        f"postgresql+psycopg://connect_app:connect_app@{_LOCAL_PG}/connect_control"
+    )
+    control_plane_migration_url: str = (
+        f"postgresql+psycopg://connect:connect@{_LOCAL_PG}/connect_control"
+    )
+    platform_database_url: str = (
+        f"postgresql+psycopg://connect_app:connect_app@{_LOCAL_PG}/connect_platform"
+    )
+    platform_migration_url: str = (
+        f"postgresql+psycopg://connect:connect@{_LOCAL_PG}/connect_platform"
+    )
+    # The tenant cluster. `direct` is the provisioner's address (it creates databases and
+    # roles, which a pooler cannot); `pooled` is where the API reaches tenant databases
+    # (PgBouncer in transaction mode on Azure, port 6432). Neither carries a tenant's
+    # password: those come from the secret store.
+    tenant_cluster_code: str = "local-1"
+    tenant_cluster_region: str = "local"
+    tenant_cluster_direct_url: str = (
+        f"postgresql+psycopg://connect_provisioner:connect_provisioner@{_LOCAL_PG}/postgres"
+    )
+    tenant_cluster_pooled_url: str = f"postgresql+psycopg://{_LOCAL_PG}"
+    # Where tenant database passwords live. `local` is a JSON file for development only.
+    secret_store: SecretStoreKind = "local"
+    local_secret_store_path: str = ".local/secrets.json"
+    key_vault_url: str = ""
+    # Bounded per-process cache of tenant engines (blueprint 17 §1).
+    tenant_engine_cache_size: int = Field(default=150, ge=1)
+    tenant_engine_idle_seconds: int = Field(default=300, ge=10)
+    # Ory Hydra, the platform's authorization server (ADR-003). Empty switches the platform
+    # sign-in off and the API accepts no Hydra tokens.
+    hydra_public_url: str = ""
+    hydra_admin_url: str = ""
+    hydra_audience: str = ""
+    # The BFF: where browsers reach it, its OAuth client at Hydra, and the API it calls.
+    bff_public_url: str = "http://localhost:8010"
+    bff_client_id: str = "connect-bff"
+    bff_client_secret: str = ""
+    bff_api_url: str = "http://127.0.0.1:8000"
+    # Where the login screen lives (main-web), and the return addresses the BFF accepts.
+    login_page_url: str = "http://localhost:4173/login"
+    bff_session_idle_minutes: int = Field(default=20, ge=1, le=120)
+    bff_session_absolute_hours: int = Field(default=24, ge=1)
     auth_dev_bypass: bool = False
     entra_tenant_id: str = ""
     entra_client_id: str = ""
@@ -132,6 +180,20 @@ class Settings(BaseSettings):
             raise ValueError("CONNECT_AUTH_DEV_BYPASS is allowed only when CONNECT_ENV=local")
         self.database_url = normalize_database_url(self.database_url)
         self.database_migration_url = normalize_database_url(self.database_migration_url)
+        for name in (
+            "control_plane_database_url",
+            "control_plane_migration_url",
+            "platform_database_url",
+            "platform_migration_url",
+            "tenant_cluster_direct_url",
+            "tenant_cluster_pooled_url",
+        ):
+            setattr(self, name, normalize_database_url(getattr(self, name)))
+        if self.env not in ("local", "dev") and self.secret_store == "local":
+            # Production refuses unsafe settings (blueprint 21, 22 §6.1).
+            raise ValueError("CONNECT_SECRET_STORE=local is allowed only in local and dev")
+        if self.secret_store == "azure_key_vault" and not self.key_vault_url:
+            raise ValueError("CONNECT_KEY_VAULT_URL is required with azure_key_vault")
         return self
 
     @property

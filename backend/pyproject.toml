@@ -31,6 +31,8 @@ dependencies = [
 connect-api = "connect.hosts.api.main:main"
 connect-worker = "connect.hosts.worker.main:main"
 connect-scheduler = "connect.hosts.scheduler.main:main"
+connect-migrate = "connect.hosts.migrate.main:main"
+connect-bff = "connect.hosts.bff.app:main"
 
 [build-system]
 requires = ["hatchling"]

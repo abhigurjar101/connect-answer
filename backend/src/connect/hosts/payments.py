@@ -3,6 +3,7 @@
 The plans module does not import the tenants module. The hosts join them here.
 """
 
+from collections.abc import Callable
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -15,7 +16,9 @@ from connect.modules.tenants.api.setup_dependencies import build_setup_handlers
 from connect.modules.tenants.application.setup import Actor
 from connect.modules.tenants.infrastructure.setup_repository import SqlMemberStore
 from connect.modules.tenants.infrastructure.staff_repository import SqlAuditLog
+from connect.platform.common.errors import TenantStateError
 from connect.platform.config.settings import Settings
+from connect.platform.persistence.databases import Databases
 
 
 def build_payments(settings: Settings) -> FluidPayPayments:
@@ -36,18 +39,29 @@ def member_role(session: Session, tenant_id: UUID, user_id: UUID) -> str | None:
     return None if membership is None else membership.role
 
 
-def setup_complete(session: Session, tenant_id: UUID) -> bool:
+def setup_check(databases: Databases) -> Callable[[Session, UUID], bool]:
     """Whether the organization has finished every setup step of its own: each one is
-    completed or, where that is allowed, skipped."""
-    handlers = build_setup_handlers(
-        session,
-        # Read-only, and the caller has already checked who is asking.
-        actor=Actor(user_id=UUID(int=0), is_staff=True, role=None),
-        tenant_id=tenant_id,
-        directory=SqlPeopleDirectory(session),
-    )
-    _tenant, checklist = handlers.setup.checklist(handlers.actor, tenant_id)
-    return checklist.completed == checklist.total
+    completed or, where that is allowed, skipped. `session` is the control plane; the
+    profile and branches are read from the organization's own database."""
+
+    def setup_complete(session: Session, tenant_id: UUID) -> bool:
+        try:
+            with databases.tenant(tenant_id, require_serving=False) as tenant_session:
+                handlers = build_setup_handlers(
+                    session,
+                    tenant_session=tenant_session,
+                    # Read-only, and the caller has already checked who is asking.
+                    actor=Actor(user_id=UUID(int=0), is_staff=True, role=None),
+                    tenant_id=tenant_id,
+                    directory=SqlPeopleDirectory(session),
+                )
+                _tenant, checklist = handlers.setup.checklist(handlers.actor, tenant_id)
+                tenant_session.rollback()
+        except TenantStateError:
+            return False
+        return checklist.completed == checklist.total
+
+    return setup_complete
 
 
 def has_employee(session: Session, tenant_id: UUID, key: str) -> bool:

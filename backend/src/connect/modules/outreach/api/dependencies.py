@@ -50,7 +50,7 @@ from connect.platform.auth.dependencies import get_principal, get_request_settin
 from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import PermissionDeniedError, ServiceUnavailableError
 from connect.platform.config.settings import Settings
-from connect.platform.persistence.engine import get_sessionmaker
+from connect.platform.persistence.databases import get_databases
 from connect.platform.security.policies import require_tenant_access
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 
@@ -118,28 +118,39 @@ def get_client_sales(
     if principal.kind != "client":
         raise PermissionDeniedError("sign in to the client workspace to use Sam")
     require_tenant_access(principal, tenant_id)
-    session = get_sessionmaker(settings)()
-
-    def as_client() -> None:
+    databases = get_databases(settings)
+    # Who the person is in this organization, and whether it pays for Sam, are in the
+    # control plane; Sam's own data is in the organization's database (ADR-002).
+    control = databases.control_plane()
+    try:
+        if not role_enforces_rls(control):
+            raise ServiceUnavailableError("database role bypasses row-level security")
         apply_session_context(
-            session,
-            principal_kind="client",
-            tenant_id=tenant_id,
-            tenant_ids=principal.tenant_ids,
+            control, principal_kind="client", tenant_id=tenant_id, tenant_ids=principal.tenant_ids
         )
+        role = runtime.member_role(control, tenant_id, principal.user_id)
+        paid = runtime.has_employee(control, tenant_id, EMPLOYEE_KEY)
+        control.rollback()
+    finally:
+        control.close()
+    if role is None:
+        raise PermissionDeniedError("tenant access denied")
+    with databases.tenant(tenant_id) as session:
+        yield from _client_sales(session, runtime, tenant_id, principal.user_id, role, paid)
 
+
+def _client_sales(
+    session: Session,
+    runtime: OutreachRuntime,
+    tenant_id: UUID,
+    user_id: UUID,
+    role: str,
+    paid: bool,
+) -> Iterator[ClientSales]:
     def checkpoint() -> None:
         session.commit()
-        # The row-level security settings last one transaction. Set them again.
-        as_client()
 
     try:
-        if not role_enforces_rls(session):
-            raise ServiceUnavailableError("database role bypasses row-level security")
-        as_client()
-        role = runtime.member_role(session, tenant_id, principal.user_id)
-        if role is None:
-            raise PermissionDeniedError("tenant access denied")
         agents = SqlAgentStore(session)
         mailboxes = SqlMailboxStore(session)
         templates = SqlTemplateStore(session)
@@ -151,7 +162,7 @@ def get_client_sales(
         handoffs = SqlHandoffStore(session)
         yield ClientSales(
             tenant_id=tenant_id,
-            actor=Actor(user_id=principal.user_id, administrator=role in ("owner", "admin")),
+            actor=Actor(user_id=user_id, administrator=role in ("owner", "admin")),
             desk=SalesDesk(
                 agents=agents,
                 leads=leads,
@@ -231,14 +242,12 @@ def get_client_sales(
                 checkpoint=checkpoint,
             ),
             commit=checkpoint,
-            paid=runtime.has_employee(session, tenant_id, EMPLOYEE_KEY),
+            paid=paid,
         )
         session.commit()
     except Exception:
         session.rollback()
         raise
-    finally:
-        session.close()
 
 
 def get_paid_sales(client: Annotated[ClientSales, Depends(get_client_sales)]) -> ClientSales:
@@ -254,23 +263,13 @@ def tenant_session(settings: Settings, tenant_id: UUID) -> Generator[Session, No
     """A database session for one organization, for the two public routes (Google's
     return and the unsubscribe link). There is no signed-in person there. The organization
     comes from a token we signed, which the route has already checked."""
-    session = get_sessionmaker(settings)()
-    try:
-        if not role_enforces_rls(session):
-            raise ServiceUnavailableError("database role bypasses row-level security")
-        apply_session_context(
-            session,
-            principal_kind="client",
-            tenant_id=tenant_id,
-            tenant_ids=frozenset({tenant_id}),
-        )
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+    with get_databases(settings).tenant(tenant_id) as session:
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
 
 
 def crawl_desk(
@@ -295,28 +294,13 @@ def run_crawl(
     """Read a website in the background, in a session of its own, after the request that
     asked for it has been answered. Any error is logged, never raised: the scheduler picks
     up a read that did not finish."""
-    session = get_sessionmaker(settings)()
-
-    def as_tenant() -> None:
-        apply_session_context(
-            session,
-            principal_kind="client",
-            tenant_id=tenant_id,
-            tenant_ids=frozenset({tenant_id}),
-        )
-
-    def checkpoint() -> None:
-        session.commit()
-        as_tenant()
-
     try:
-        if not role_enforces_rls(session):
-            return
-        as_tenant()
-        crawl_desk(session, runtime, checkpoint).run(tenant_id, crawl_id)
-        session.commit()
+        with get_databases(settings).tenant(tenant_id) as session:
+            try:
+                crawl_desk(session, runtime, session.commit).run(tenant_id, crawl_id)
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
     except Exception:
-        session.rollback()
         structlog.get_logger().exception("outreach.crawl_crashed", tenant_id=str(tenant_id))
-    finally:
-        session.close()

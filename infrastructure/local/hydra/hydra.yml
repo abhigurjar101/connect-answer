@@ -1,0 +1,54 @@
+# Ory Hydra for local development (ADR-003). The DSN and the system secret come from the
+# environment (DSN, SECRETS_SYSTEM), never from this file. Production values live in deploy/.
+serve:
+  public:
+    port: 4444
+    cors:
+      enabled: false
+  admin:
+    port: 4445
+  cookies:
+    same_site_mode: Lax
+
+urls:
+  self:
+    issuer: http://127.0.0.1:4444/
+  # The platform-owned login experience, served by the BFF (decision D6).
+  login: http://localhost:8010/bff/hydra/login
+  consent: http://localhost:8010/bff/hydra/consent
+  logout: http://localhost:8010/bff/hydra/logout
+  error: http://localhost:8010/bff/hydra/error
+  post_logout_redirect: http://localhost:4174/
+
+oauth2:
+  # Every token carries the tenant (`tid`) at the top level (blueprint 015 §1).
+  allowed_top_level_claims:
+    - tid
+    - acr
+    - amr
+  pkce:
+    enforced: true
+  client_credentials:
+    default_grant_allowed_scope: false
+
+strategies:
+  access_token: jwt
+  scope: exact
+
+# Lifetimes from blueprint 015 §4. Refresh tokens rotate on every use.
+ttl:
+  access_token: 15m
+  id_token: 1h
+  auth_code: 1m
+  refresh_token: 24h
+  login_consent_request: 30m
+
+oidc:
+  subject_identifiers:
+    supported_types:
+      - public
+
+log:
+  level: info
+  format: json
+  leak_sensitive_values: false

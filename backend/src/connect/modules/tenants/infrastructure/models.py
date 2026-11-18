@@ -25,6 +25,10 @@ class TenantRow(Base):
     go_live_requested_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The registry (blueprint 16 §3): the key that names the tenant's database, and whether
+    # that database is ready. Other registry columns belong to the fleet runner.
+    key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="provisioning")
 
 
 class MembershipRow(Base):

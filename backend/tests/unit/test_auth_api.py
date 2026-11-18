@@ -95,6 +95,9 @@ def _settings(env: str = "local") -> Settings:
         entra_tenant_id="",
         entra_audience="",
         cors_origins=ORIGIN,
+        # Outside local, the secret store must be Key Vault.
+        secret_store="azure_key_vault" if env == "prod" else "local",
+        key_vault_url="https://example.vault.azure.net" if env == "prod" else "",
     )
 
 

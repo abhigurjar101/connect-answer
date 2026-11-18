@@ -1,7 +1,8 @@
-"""The two public pages of the sending feature, over real HTTP and a real database:
-Google's return address, and the unsubscribe link in every email."""
+"""The two public pages of the sending feature, over real HTTP and a real database (each
+organization's own): Google's return address, and the unsubscribe link in every email."""
 
 from collections.abc import Iterator
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
@@ -27,11 +28,10 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlTemplateStore,
 )
 from connect.modules.outreach.tests.fakes import CLIENT_ID, CLIENT_SECRET, FakeGoogle, state_of
-from connect.platform.config.settings import Settings
+from connect.platform.persistence.databases import set_databases
 from connect.platform.persistence.engine import dispose_engine
 from connect.platform.security.secrets import SecretBox, generate_key
-from connect.platform.tenancy.context import apply_session_context
-from testsupport import DatabaseUrls
+from testsupport import DatabaseUrls, TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -47,23 +47,36 @@ UNSUB = "/api/v1/outreach/unsubscribe"
 
 
 class Rig:
-    def __init__(self, client: TestClient, session: Session, key: str, google: FakeGoogle) -> None:
+    def __init__(
+        self, client: TestClient, tenant_dbs: TenantDatabases, key: str, google: FakeGoogle
+    ) -> None:
         self.client = client
-        self.session = session
+        self.tenant_dbs = tenant_dbs
         self.secrets = SecretBox(key)
         self.google = google
+        self.tenant = TENANT
+        self._stack = ExitStack()
+        self._sessions: dict[UUID, Session] = {}
 
-    def as_client(self, tenant_id: UUID = TENANT) -> None:
-        apply_session_context(
-            self.session,
-            principal_kind="client",
-            tenant_id=tenant_id,
-            tenant_ids=frozenset({tenant_id}),
-        )
+    def use(self, tenant_id: UUID = TENANT) -> None:
+        """Point `session` at this organization's database."""
+        self.tenant = tenant_id
+
+    @property
+    def session(self) -> Session:
+        """A session on the current organization's own database, kept for the test."""
+        if self.tenant not in self._sessions:
+            self._sessions[self.tenant] = self._stack.enter_context(
+                self.tenant_dbs.session(self.tenant)
+            )
+        return self._sessions[self.tenant]
+
+    def close(self) -> None:
+        self._stack.close()
 
     def save_and_start(self) -> str:
         """A mailbox with credentials saved and a sign-in link out. Returns its state."""
-        self.as_client()
+        self.use()
         desk = MailboxDesk(
             mailboxes=SqlMailboxStore(self.session),
             google=self.google,
@@ -79,7 +92,7 @@ class Rig:
 
     def hire(self, business: str) -> UUID:
         """Sam hired with one lead. Returns the lead's id."""
-        self.as_client()
+        self.use()
         desk = SalesDesk(
             agents=SqlAgentStore(self.session),
             leads=SqlLeadStore(self.session),
@@ -98,7 +111,7 @@ class Rig:
         return lead.id
 
     def lead_status(self, lead_id: UUID) -> str:
-        self.as_client()
+        self.use()
         status = self.session.scalar(
             text("SELECT status FROM sales_leads WHERE id = :i"), {"i": lead_id}
         )
@@ -106,7 +119,7 @@ class Rig:
         return str(status)
 
     def mailbox_state(self) -> str:
-        self.as_client()
+        self.use()
         found = self.session.execute(
             text("SELECT state, pending_hash FROM sales_mailboxes WHERE tenant_id = :t"),
             {"t": TENANT},
@@ -117,7 +130,12 @@ class Rig:
 
 
 @pytest.fixture
-def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session) -> Iterator[Rig]:
+def rig(
+    database_urls: DatabaseUrls,
+    admin_engine: Engine,
+    tenant_dbs: TenantDatabases,
+    clean_database: None,
+) -> Iterator[Rig]:
     with admin_engine.begin() as connection:
         for tenant_id, slug in ((TENANT, "example"), (OTHER, "other")):
             connection.execute(
@@ -128,13 +146,13 @@ def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session)
                 ),
                 {"id": tenant_id, "name": slug.title(), "slug": slug, "now": NOW},
             )
+    tenant_dbs.provision_all()
     key = generate_key()
-    # The process keeps one database engine. Make sure this app uses the test database.
+    # The process keeps its database engines. Make sure this app uses the test databases.
     dispose_engine()
+    set_databases(None)
     app = create_app(
-        Settings(
-            env="local",
-            database_url=database_urls.app,
+        database_urls.settings(
             secret_key=key,
             api_public_url=API,
             web_base_url=WEB,
@@ -143,9 +161,11 @@ def rig(database_urls: DatabaseUrls, admin_engine: Engine, app_session: Session)
     )
     google = FakeGoogle()
     app.state.outreach = replace(app.state.outreach, google=google)
+    found = Rig(TestClient(app), tenant_dbs, key, google)
     try:
-        yield Rig(TestClient(app), app_session, key, google)
+        yield found
     finally:
+        found.close()
         dispose_engine()
 
 
@@ -168,6 +188,10 @@ def test_google_sending_the_person_back_connects_the_mailbox_and_sends_them_to_s
     assert query == {"mailbox": ["connected"], "address": ["pat@mailbox.example.test"]}
     assert rig.mailbox_state() == "connected"
     assert rig.google.connects[0]["code"] == "the-code"
+    # Nothing landed in the other organization's database.
+    rig.use(OTHER)
+    assert rig.session.scalar(text("SELECT count(*) FROM sales_mailboxes")) == 0
+    rig.session.rollback()
 
 
 def test_a_sign_in_link_cannot_be_used_twice_or_made_up(rig: Rig) -> None:

@@ -36,7 +36,7 @@ from connect.modules.identity.domain.errors import (
     InvalidTokenError,
 )
 from connect.modules.identity.domain.registration import PASSWORD_MIN, TERMS_VERSION
-from connect.platform.auth.dependencies import get_request_settings
+from connect.platform.auth.dependencies import get_request_settings, hydra_principal
 from connect.platform.auth.sessions import read_session_token
 from connect.platform.common.errors import RateLimitedError, UnauthorizedError
 from connect.platform.config.settings import Settings
@@ -89,7 +89,19 @@ def me(
     handlers: Annotated[IdentityHandlers, Depends(get_handlers)],
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> SessionResponse:
-    """The signed-in person and their tenants. 401 when there is no live session."""
+    """The signed-in person and their tenants: from the session cookie, or from a platform
+    access token sent by the BFF, which is bound to one tenant. 401 when neither."""
+    if not _token(request, settings):
+        principal = hydra_principal(request)
+        user = handlers.users.get(principal.user_id) if principal is not None else None
+        if principal is None or user is None:
+            raise UnauthorizedError("sign-in required")
+        tenants = [
+            item
+            for item in handlers.directory.tenants_for(user.id)
+            if item.tenant_id in principal.tenant_ids
+        ]
+        return SessionResponse.of(user, tenants)
     user = _current(request, settings, handlers).user
     return SessionResponse.of(user, handlers.directory.tenants_for(user.id))
 

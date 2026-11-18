@@ -15,6 +15,7 @@ from connect.modules.tenants.domain.tenant import (
     parse_lifecycle_status,
     parse_organization_type,
 )
+from connect.modules.tenants.infrastructure.fleet import new_tenant_key, queue_provisioning
 from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
 from connect.platform.common.errors import ConflictError, ValidationError
 
@@ -75,12 +76,15 @@ class SqlTenantRepository:
                 code=tenant.code or new_tenant_code(),
                 organization_type=tenant.organization_type,
                 lifecycle_status=tenant.lifecycle_status,
+                key=new_tenant_key(tenant.slug),
+                status="provisioning",
             )
         )
         try:
             self._session.flush()
         except IntegrityError as exc:
             raise ConflictError("slug already exists") from exc
+        queue_provisioning(self._session, tenant.id.value, now=tenant.created_at)
 
     def get(self, tenant_id: TenantId) -> Tenant | None:
         row = self._session.get(TenantRow, tenant_id.value)

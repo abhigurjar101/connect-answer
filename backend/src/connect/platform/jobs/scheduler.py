@@ -1,0 +1,252 @@
+"""Recurring jobs on the platform database (blueprint 02 §2.4 "Scheduler — Decided").
+
+- Definitions are synced from code (`code`, `module`, `handler_key`); a definition no longer in
+  code is set inactive, never deleted.
+- Each recurring job has one trigger: an interval, a `next_fire_at` cursor and a misfire
+  policy. A fire later than `misfire_after` behind schedule is a misfire: `SKIP` records it and
+  moves to the next slot, `FIRE_NOW` runs once now, `FIRE_ALL` runs each missed slot.
+- One scheduler fires at a time: the leader holds a PostgreSQL advisory lock on a direct
+  connection (blueprint 17 §2.5; the platform database is reached directly in v1). A second
+  replica waits and takes over if the leader dies.
+- Every run is a `job_fire` row (running → succeeded / failed), with an error summary only.
+- Unscheduling sets the trigger `unscheduled`; nothing is deleted.
+
+v1 runs the handler in the scheduler process, as APScheduler did; Taskiq workers execute when
+a job needs to leave this process (decision D24).
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import IntEnum
+
+import structlog
+from sqlalchemy import Engine, text
+
+from connect.platform.common.ids import new_id
+from connect.platform.common.time import utcnow
+
+log = structlog.get_logger()
+
+_LEADER_LOCK = 0x5C4ED  # one constant: "the scheduler"
+
+
+class Misfire(IntEnum):
+    FIRE_NOW = 1
+    SKIP = 2
+    FIRE_ALL = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+    code: str
+    module: str
+    every: timedelta
+    run: Callable[[], object]
+    misfire: Misfire = Misfire.SKIP
+    # The first fire, relative to when the job is first scheduled.
+    first_after: timedelta = timedelta(0)
+
+
+class JobScheduler:
+    def __init__(
+        self,
+        engine: Engine,
+        jobs: Sequence[Job],
+        *,
+        misfire_after: timedelta = timedelta(seconds=60),
+        clock: Callable[[], datetime] = utcnow,
+    ) -> None:
+        """`engine` reaches the platform database directly (not through a pooler)."""
+        self._engine = engine
+        self._jobs = {job.code: job for job in jobs}
+        self._misfire_after = misfire_after
+        self._clock = clock
+
+    # Definitions and triggers
+
+    def sync(self) -> None:
+        """Make the store match the code: one active definition and one recurring trigger
+        per job; definitions no longer in code become inactive."""
+        now = self._clock()
+        with self._engine.begin() as connection:
+            for job in self._jobs.values():
+                definition = connection.execute(
+                    text(
+                        "INSERT INTO job_definition (id, code, module, handler_key, is_active)"
+                        " VALUES (:id, :code, :module, :code, true) ON CONFLICT (code) DO UPDATE"
+                        " SET module = excluded.module, is_active = true, modified_at = now()"
+                        " RETURNING id"
+                    ),
+                    {"id": new_id(), "code": job.code, "module": job.module},
+                ).scalar_one()
+                trigger = connection.execute(
+                    text(
+                        "SELECT id, interval_seconds FROM job_trigger WHERE job_definition_id = :d"
+                        " AND kind = 2 AND state <> 'unscheduled'"
+                    ),
+                    {"d": definition},
+                ).one_or_none()
+                seconds = int(job.every.total_seconds())
+                if trigger is None:
+                    connection.execute(
+                        text(
+                            "INSERT INTO job_trigger (id, job_definition_id, kind,"
+                            " interval_seconds,"
+                            " misfire_policy, next_fire_at) VALUES (:id, :d, 2, :s, :m, :next)"
+                        ),
+                        {
+                            "id": new_id(),
+                            "d": definition,
+                            "s": seconds,
+                            "m": int(job.misfire),
+                            "next": now + job.first_after,
+                        },
+                    )
+                elif trigger.interval_seconds != seconds:
+                    connection.execute(
+                        text(
+                            "UPDATE job_trigger SET interval_seconds = :s, misfire_policy ="
+                            " :m WHERE id = :id"
+                        ),
+                        {"id": trigger.id, "s": seconds, "m": int(job.misfire)},
+                    )
+            connection.execute(
+                text("UPDATE job_definition SET is_active = false WHERE NOT (code = ANY(:codes))"),
+                {"codes": list(self._jobs)},
+            )
+
+    def unschedule(self, code: str) -> None:
+        with self._engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE job_trigger SET state = 'unscheduled', modified_at = now() WHERE"
+                    " job_definition_id = (SELECT id FROM job_definition WHERE code = :code)"
+                ),
+                {"code": code},
+            )
+
+    # Firing
+
+    def _due(self, connection: object) -> list[object]:
+        return list(
+            connection.execute(  # type: ignore[attr-defined]
+                text(
+                    "SELECT t.id, t.interval_seconds, t.misfire_policy, t.next_fire_at, d.code"
+                    " FROM job_trigger t JOIN job_definition d ON d.id = t.job_definition_id"
+                    " WHERE t.state = 'scheduled' AND d.is_active AND t.next_fire_at <= :now"
+                    " ORDER BY t.next_fire_at"
+                ),
+                {"now": self._clock()},
+            ).all()
+        )
+
+    def run_due(self) -> int:
+        """Fire every trigger that is due. Returns how many handler runs happened."""
+        ran = 0
+        with self._engine.connect() as connection:
+            due = self._due(connection)
+            connection.rollback()
+        for row in due:
+            ran += self._fire(row)
+        return ran
+
+    def _fire(self, row: object) -> int:
+        job = self._jobs.get(row.code)  # type: ignore[attr-defined]
+        if job is None:
+            return 0
+        now = self._clock()
+        interval = timedelta(seconds=row.interval_seconds)  # type: ignore[attr-defined]
+        slot: datetime = row.next_fire_at  # type: ignore[attr-defined]
+        slots: list[datetime] = []
+        while slot <= now:
+            slots.append(slot)
+            slot += interval
+        late = now - slots[0] > self._misfire_after
+        policy = Misfire(row.misfire_policy)  # type: ignore[attr-defined]
+        if not late:
+            runs = [slots[-1]]
+        elif policy is Misfire.SKIP:
+            runs = []
+        elif policy is Misfire.FIRE_NOW:
+            runs = [slots[-1]]
+        else:
+            runs = slots
+        with self._engine.begin() as connection:
+            moved = connection.execute(
+                text(
+                    "UPDATE job_trigger SET next_fire_at = :next, modified_at = now()"
+                    " WHERE id = :id AND next_fire_at = :was"
+                ),
+                {"id": row.id, "next": slot, "was": row.next_fire_at},  # type: ignore[attr-defined]
+            ).rowcount
+            if not moved:
+                return 0  # someone else fired it
+            if late and policy is Misfire.SKIP:
+                connection.execute(
+                    text(
+                        "INSERT INTO job_fire (id, trigger_id, scheduled_for, fired_at,"
+                        " completed_at, state)"
+                        " VALUES (:id, :t, :at, :now, :now, 'misfired')"
+                    ),
+                    {"id": new_id(), "t": row.id, "at": slots[0], "now": now},  # type: ignore[attr-defined]
+                )
+        for scheduled_for in runs:
+            self._run(job, row.id, scheduled_for)  # type: ignore[attr-defined]
+        return len(runs)
+
+    def _run(self, job: Job, trigger_id: object, scheduled_for: datetime) -> None:
+        fire_id = new_id()
+        with self._engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO job_fire (id, trigger_id, scheduled_for, fired_at, state)"
+                    " VALUES (:id, :t, :at, :now, 'running')"
+                ),
+                {"id": fire_id, "t": trigger_id, "at": scheduled_for, "now": self._clock()},
+            )
+        state, error = "succeeded", None
+        try:
+            job.run()
+        except Exception as exc:
+            state, error = "failed", f"{type(exc).__name__}"[:1024]
+            log.exception("job.failed", job=job.code)
+        with self._engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE job_fire SET state = :state, error = :error, completed_at = :now"
+                    " WHERE id = :id"
+                ),
+                {"id": fire_id, "state": state, "error": error, "now": self._clock()},
+            )
+
+    # Leadership
+
+    def run_forever(
+        self, *, tick_seconds: float = 5.0, stop: Callable[[], bool] = lambda: False
+    ) -> None:
+        """Sync, then fire due jobs every tick while holding leadership."""
+        self.sync()
+        while not stop():
+            with self._engine.connect() as leader:
+                held = leader.execute(
+                    text("SELECT pg_try_advisory_lock(:k)"), {"k": _LEADER_LOCK}
+                ).scalar()
+                leader.commit()
+                if not held:
+                    time.sleep(tick_seconds)
+                    continue
+                log.info("scheduler.leader")
+                try:
+                    while not stop():
+                        try:
+                            self.run_due()
+                        except Exception:
+                            log.exception("scheduler.tick_failed")
+                        time.sleep(tick_seconds)
+                finally:
+                    leader.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _LEADER_LOCK})
+                    leader.commit()

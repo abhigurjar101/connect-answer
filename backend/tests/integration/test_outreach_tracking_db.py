@@ -2,7 +2,7 @@
 # pyright: reportPrivateUsage=false, reportUnusedImport=false
 """Opens, clicks and Results against PostgreSQL and real HTTP: only links we signed count,
 a click cannot be turned into a redirect to anywhere, visits from scanners are told apart,
-and one organization never sees another's numbers."""
+and one organization's database never holds another's numbers."""
 
 from datetime import timedelta
 from urllib.parse import quote
@@ -32,7 +32,7 @@ SCANNER = {"user-agent": "Mozilla/5.0 (compatible; ProofpointURLDefense)"}
 
 def _send(rig: Rig, lead_id: UUID, *, test: bool = False) -> UUID:
     """A finished email, an hour ago, as the real clock sees it."""
-    rig.as_client()
+    rig.use()
     when = utcnow() - timedelta(hours=1)
     send = Send(
         id=new_id(),
@@ -56,7 +56,7 @@ def _send(rig: Rig, lead_id: UUID, *, test: bool = False) -> UUID:
 
 
 def _events(rig: Rig) -> list[tuple[str, bool]]:
-    rig.as_client()
+    rig.use()
     rows = rig.session.execute(
         text("SELECT kind, likely_scanner FROM sales_events ORDER BY created_at")
     ).all()
@@ -91,7 +91,7 @@ def test_a_visit_from_a_mail_scanner_is_marked_and_left_out_of_the_numbers(rig: 
     rig.client.get(link, headers=PERSON)
     assert _events(rig) == [("open", True), ("open", False)]
 
-    rig.as_client()
+    rig.use()
     store = SqlReportStore(rig.session)
     [row] = store.contacts(
         TENANT,
@@ -162,7 +162,7 @@ def test_results_are_private_to_the_organization(rig: Rig) -> None:
         open_url(rig.secrets, API, tenant_id=TENANT, send_id=send).replace(API, ""),
         headers=PERSON,
     )
-    rig.as_client(OTHER)
+    rig.use(OTHER)
     store = SqlReportStore(rig.session)
     assert (
         store.contacts(
@@ -182,4 +182,7 @@ def test_results_are_private_to_the_organization(rig: Rig) -> None:
         OTHER, utcnow() - timedelta(days=1), utcnow() + timedelta(days=1), include_scanners=True
     )
     assert (totals.sent, totals.opened) == (0, 0)
+    for table in ("sales_events", "sales_sends"):
+        assert rig.session.scalar(text(f"SELECT count(*) FROM {table}")) == 0
     rig.session.rollback()
+    assert _events(rig) == [("open", False)]

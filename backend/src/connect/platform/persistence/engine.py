@@ -1,36 +1,39 @@
-"""Engine and session factory for the restricted application role."""
+"""Session factories for the shared databases (ADR-002).
 
-from sqlalchemy import Engine, create_engine
+`get_sessionmaker` is the control plane: people, memberships, the tenant registry and
+billing. `get_platform_sessionmaker` is the platform database. A tenant's own data is reached
+through `get_databases(settings).tenant(tenant_id)`.
+"""
+
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from connect.platform.config.settings import Settings
-
-_engine: Engine | None = None
-_factory: sessionmaker[Session] | None = None
+from connect.platform.persistence.databases import Databases, get_databases, set_databases
 
 
 def get_engine(settings: Settings) -> Engine:
-    global _engine, _factory
-    if _engine is None:
-        _engine = create_engine(
-            settings.database_url,
-            pool_pre_ping=True,
-            connect_args={"options": "-c timezone=utc"},
-        )
-        _factory = sessionmaker(bind=_engine, expire_on_commit=False)
-    return _engine
+    return get_databases(settings).control_plane_engine
 
 
 def get_sessionmaker(settings: Settings) -> sessionmaker[Session]:
-    get_engine(settings)
-    if _factory is None:
-        raise RuntimeError("database session factory was not created")
-    return _factory
+    """The control-plane database."""
+    return get_databases(settings).control_plane
+
+
+def get_platform_sessionmaker(settings: Settings) -> sessionmaker[Session]:
+    return get_databases(settings).platform
 
 
 def dispose_engine() -> None:
-    global _engine, _factory
-    if _engine is not None:
-        _engine.dispose()
-    _engine = None
-    _factory = None
+    set_databases(None)
+
+
+__all__ = [
+    "Databases",
+    "dispose_engine",
+    "get_databases",
+    "get_engine",
+    "get_platform_sessionmaker",
+    "get_sessionmaker",
+]

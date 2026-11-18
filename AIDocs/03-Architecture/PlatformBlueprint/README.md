@@ -1,0 +1,137 @@
+# Platform blueprint: how this repository adopts it
+
+The final platform blueprint (Python · PostgreSQL · React · Azure, approved 18 Nov 2026) is the
+target for this repository. Its authority order: application ADR-001–013 > chapter 01 > 02 > 03
+> chapters 04–22 > blueprint decisions 001–017. The source package is
+`Final-Python-Platform-BluePrint` (kept outside the repo); this folder records what we adopt,
+the decisions we had to make where it is silent, and the order of work.
+
+## What changes
+
+| Area | Before (commit 8f3ab8d) | Blueprint |
+|---|---|---|
+| Tenancy | One shared database, RLS per row | Database per tenant + control-plane DB + platform DB (ADR-002) |
+| Data access | Sync SQLAlchemy, psycopg | Async SQLAlchemy 2 + asyncpg, PostgreSQL 18, pgvector |
+| Migrations | One Alembic line | Three lines: `database/{control_plane,platform,tenant}`; forward-only, expand/contract (ADR-007) |
+| Hosts | api, worker, scheduler (APScheduler) | api, bff, continuous_worker, scheduler, workflow_worker, intelligence (ADR-001) |
+| Background work | Outbox + APScheduler | Postgres outbox/inbox, Postgres job store, Taskiq executes, SQL-leased workflows (ADR-005) |
+| Identity | Own sessions and passwords | Ory Hydra + platform login app, PKCE, MFA, BFF cookie sessions, staff via Entra (ADR-003) |
+| Frontend | One app `frontend/apps/web` | Four apps under `ui/apps`: marketing-web, admin-web, main-web, mobile (ADR-008) |
+| Hosting | Render | Azure: AKS, Flexible Server 18 + PgBouncer, Managed Redis, Blob, Key Vault (ADR-004, 011–013) |
+| Toolchain | Python 3.12, pyright | Python 3.14, mypy strict ratchet, import-linter, Orval, OpenTelemetry (ADR-009) |
+
+## Order of work
+
+1. **Backend foundation**: three databases, provisioner, migration runner, async persistence,
+   tenant resolution, outbox/jobs/hosts, ApiResponse envelope; every existing module moved over.
+2. **Identity**: Hydra, login app, BFF, RBAC catalog in tenant DBs, audit chain.
+3. **Frontend**: `ui/` with four apps and shared packages.
+4. **Deployment**: Dockerfile per host, `deploy/` Kustomize, OpenTofu under
+   `infrastructure/providers/azure`, Azure Blob and Managed Redis adapters, CI stages.
+
+Each step ends with all checks and tests passing.
+
+## Decisions taken where the blueprint is silent or split
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| D1 | Module template (README §5 item 5) | `contract.py / domain / application / infrastructure / api / tests` | Final 03 §2; the existing modules already use it |
+| D2 | Frontend package names (03 vs 11) | Chapter 11 names: `ui-web`, `design-tokens`, `auth-core`, `api-client`, `api-contracts`, `permissions`, `route-manifest`, `cache-policy`, `forms`, `data-grid`, `telemetry`, `utilities`, `config` | 03 is layout only and cannot override frontend policy |
+| D3 | Look and feel | Keep the Azure DevOps style as design tokens + one shared AppShell | Product owner's direction |
+| D4 | Website chat history in sessionStorage | Memory only | Blueprint 003 forbids prompts/completions in browser storage |
+| D5 | pgvector on the Windows dev machine | Off locally until a feature stores embeddings; on in Azure | No official Windows build |
+| D6 | BFF login/callback paths and cookie | `/bff/login`, `/bff/callback`, `/bff/logout`, `/bff/session`, `/bff/backchannel-logout`; cookie `__Host-connect-session` (HttpOnly, Secure, SameSite=Lax); CSRF header `X-Connect-Bff: 1` | Not named in the blueprint |
+| D7 | Where the BFF keeps tokens | Encrypted (per-environment key) in a `bff_session` table in the platform DB; the cookie holds only an opaque id | 01 §10 bans tokens in cache; 05a bans them in `user_session` |
+| D8 | Staff grants | `platform_staff` / `platform_staff_role` in the control-plane DB, same permission codes and levels as tenants; staff tokens carry `tid=platform` | Not defined in the blueprint |
+| D9 | Local sign-in | Real Ory Hydra (Windows binary) on its own local DB; `CONNECT_AUTH_DEV_BYPASS` stays local-only | Hydra is installed locally; the Authlib stub is optional |
+
+| D10 | Taskiq broker (no document names one) | Taskiq with a PostgreSQL-backed broker over the platform DB tables; never Redis as a durable broker | Cache down must stay "degraded", not "work lost" (20 §5.1) |
+| D11 | Outbox batch, attempts, backoff (unspecified) | 50 rows per tenant per cycle, round robin; max 8 attempts (existing `CONNECT_OUTBOX_MAX_ATTEMPTS`); backoff 2^n s capped at 15 min, ±20 % jitter; then `dead_letter` | Matches today's outbox setting |
+| D12 | `idempotency_record` cannot return the original result | Add `request_hash` and `response_status`, `response_body` (JSONB, ids/codes only) | 16 §3 requires replaying the original result and 409 on a different payload |
+| D13 | Type checker | mypy per the ratchet in 21 §8; pyright stays in CI until mypy is green, then is removed | ADR-009 |
+
+| D14 | Tenant key length vs Postgres' 63-character identifiers (C12) | Key `^[a-z][a-z0-9]{2,39}$` (no hyphens, ≤ 40); DB `t_{key}`, roles `t_{key}_app`, `_migrate`, `_worker`, `_ro`, `_audit` | `t_{key}_audit_retention` would be truncated |
+| D15 | UNIQUE on partitioned outbox/inbox (C11) | `outbox_message` partitioned, unique `(message_id, created_at)`; `inbox_message` **not** partitioned so `message_id` stays globally unique (the dedupe contract) | Postgres needs the partition key in every unique index |
+| D16 | Platform version table (C8) | Each line keeps Alembic's `alembic_version`; no separate `platform_schema_version` | One source of truth |
+| D17 | Worker timeouts with no worker role | Add `t_{key}_worker` with the worker timeouts | 17 §3.2 lists them |
+| D18 | Who owns the registry | `platform/tenancy` resolves tenants (cache, engine cache, breaker); `modules/tenants` owns registry writes, lifecycle API and provisioner | Not stated |
+| D19 | Order of the database move | First database per tenant on the existing synchronous driver (done: `platform/persistence/databases.py`, `tenant_engines.py`, `platform/tenancy/registry.py`, `connect-migrate`); then async (SQLAlchemy async + asyncpg) module by module | Splitting databases and changing the driver at once would leave the product broken for weeks |
+| D20 | RLS on the control plane | The control plane keeps the existing policies on the tables that move to tenant databases in the identity step (people, memberships, invitations, billing, staff tables); tenant databases have none | Some control-plane queries rely on the policies to hide other tenants' rows; removing them before those tables move would leak data |
+| D21 | Staff alerts | In the control plane, not the platform DB | They are computed from billing and registry data there |
+| D23 | Where people live during the sign-in step | Users, credentials and memberships stay in the control plane while Hydra, the login step and the BFF go live; moving them to tenant databases (blueprint 05a §3) is its own step, after the frontend uses the BFF | Moving identity data and changing sign-in at once would leave nobody able to sign in if either step failed |
+| D24 | Who executes scheduled jobs | `platform/jobs` owns definitions, triggers, fires, misfire policy and the leader lock; the scheduler process runs the handler itself (as APScheduler did). Taskiq workers execute when a job must leave the scheduler process | The blueprint names no Taskiq broker; a Redis broker would make the cache durable |
+| D25 | ApiResponse rollout | Errors move to the envelope first (`{success:false,status,code,message,errors[],correlation_id}`, validation 400); success bodies keep their shape until the new frontend reads the envelope | Changing every success body breaks every client at once |
+| D22 | When a tenant gets a database | When its owner verifies their email (sign-up) or when staff create it; a `tenant_operation` of kind `provision` is queued in the same transaction and the worker runs it | Unverified sign-ups never cost a database; purging them leaves nothing behind |
+
+## Tenancy facts (from 16, 17, 05a, 017)
+
+- Control plane: `tenant_registry` (key, status, cluster_id, data_region, tier,
+  database_reference — a secret path, never a password, database_name, schema_version,
+  migration_state, migration lease, concurrency_token …), `tenant_cluster` (one row in v1),
+  `tenant_host` (verified hosts only resolve), `tenant_operation`, `tenant_lifecycle_event`.
+- States: provisioning, provision_failed, active, suspended, retired, purged. Before
+  authentication: provisioning → 503 `tenant_provisioning`; provision_failed → 503
+  `tenant_unavailable`; suspended → 403 `tenant_suspended`; retired/purged/unknown → 404
+  `tenant_not_found` (one code path).
+- Resolution: verified host or `X-Tenant-Key`; token `tid` must match. L1 cache 30 s (negative
+  60 s), LRU 10 000; control plane down → serve positive hits up to 15 min, then 503.
+- `TenantEngineCache`: LRU 150 engines (api) / 64 (workers), idle dispose 300 s / 900 s,
+  pool 1+3, pool_timeout 5 s, pre_ping, recycle 900 s; created in lifespan, never global.
+- Provisioner: reserve key → create roles and DB (direct DSN) → tenant migrations → definition
+  sync → storage prefix → DEK → first-admin invite → active; failure → provision_failed.
+- Migration runner: control_plane → platform → tenants sequentially; per tenant lease, restore
+  point, `alembic upgrade head`, definition sync, role GUCs; retry 1/5/15 min, then quarantine;
+  one canary tenant first; never on host start.
+- Role timeouts: app 15 s statement / 3 s lock / 15 s idle-in-tx; worker 120/5/60; migrate 0/3/300.
+
+## Hosts, jobs and runtime facts (from 08, 21, 01, 05a, 20, 22)
+
+- Hosts under `backend/src/connect/hosts/{api,bff,continuous_worker,scheduler,workflow_worker,intelligence}`;
+  api/bff run Gunicorn + `uvicorn_worker.UvicornWorker`; workers are single asyncio processes.
+- Readiness = control-plane DB + platform DB (cache degraded-tolerant); never a tenant DB.
+  Per-tenant circuit breaker: open after 5 failures or 50 % of 20 (min 10) in 30 s → 503
+  `tenant_database_unavailable`, Retry-After 30.
+- Outbox/inbox/dead_letter/idempotency/workflow_instance/audit live in each **tenant** DB;
+  `job_definition`, `job_trigger`, `job_fire`, `job_tenant_binding`, `tenant_work_item` in the
+  **platform** DB. Workers poll `tenant_work_item`, never every tenant DB.
+- Scheduler: leader-elected, misfire policy per trigger (fire-now / skip / fire-all), unschedule
+  never deletes, production refuses an in-memory store.
+- ApiResponse: `{success, status, code, message, data, errors[{field,code,message}], correlation_id}`;
+  validation errors are HTTP 400 `validation_failed`, never 422.
+- Runtime: nothing blocks the loop; banned sync APIs (requests, psycopg2, smtplib, time.sleep,
+  sync SQLAlchemy …) enforced by Ruff ASYNC + banned-api and import-linter; CPU work > 50 ms
+  goes to a process pool or a job; every external await has a timeout.
+- Egress through `SafeAsyncTransport` (https/443, resolved-IP pinning, no redirects beyond 2).
+- Logs: structlog with the denylist processor; every line carries `tenant_key` and `correlation_id`.
+
+## Identity facts (from 015, 09, 13, 19)
+
+- Users, roles, `user_session` (no tokens), TOTP and WebAuthn factors, and the RBAC catalog
+  (`auth_feature`, `auth_functionality`, `role_permission`, `user_permission`, levels Deny 0 /
+  Read 1 / Write 2, deny wins) live in **tenant** databases. Hydra's own DB is separate.
+- Tokens: user access JWT ES256 15 min; web refresh 8 h idle / 24 h absolute; mobile 30 d / 90 d;
+  every token carries `tid`; Api returns 403 `tenant_token_mismatch` when `tid` differs.
+- Step-up: 401 `insufficient_user_authentication` with `acr_values="mfa"`.
+- Routes declare `Depends(require_permission(code, level))`, which emits
+  `x-required-permission` in OpenAPI; the UI permissions package is generated from it.
+- Audit: hash-chained `audit_entry` per tenant (chain_seq, prev_hash, entry_hash), insert-only.
+- Crypto: per-tenant DEK wrapped by Key Vault; AES-256-GCM field encryption; blind index.
+
+## Deployment facts (from 15, 20, 22, ADR-004)
+
+- Dockerfiles in `infrastructure/docker/`, one per host and per web app; images signed (cosign),
+  SBOM + SLSA provenance, pushed to ACR by digest.
+- Probes `/health/live`, `/health/ready` (never touches a tenant DB), `/health/startup`.
+- Control-plane and platform migrations run before rollout; the tenant fleet migrates after it
+  (sequential, retry ×3, quarantine, canary tenant).
+- Flexible Server 18 with built-in PgBouncer, `max_prepared_statements` 200, backups 35 days.
+- SLOs: api 99.9 %, read p95 ≤ 300 ms, write p95 ≤ 800 ms, outbox p95 ≤ 30 s.
+
+## Frontend facts (from 11–14, decisions 002–010)
+
+- React 19.2, TS strict, Vite 8 + React Compiler, Tailwind 4, Base UI only inside `ui-web`,
+  TanStack Query, React Hook Form + Zod, TanStack Table grid, ECharts, Orval from OpenAPI,
+  React Router data mode with a route manifest per app, Expo SDK 56 for mobile.
+- Feature mapping: `home`, `concierge` → marketing-web; `auth`, `workspace`, `employees`, `sam`
+  → main-web; `admin` → admin-web.
+- No tokens, prompts or permissions in browser storage; `localStorage` only for theme/density.

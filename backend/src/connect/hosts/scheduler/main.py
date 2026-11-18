@@ -1,7 +1,10 @@
-"""Periodic jobs. Render runs this as its own process. There is no workflow engine."""
+"""Recurring jobs, on the platform-owned job store (blueprint 02 §2.4, decision D24)."""
+
+from collections.abc import Callable
+from datetime import timedelta
 
 import structlog
-from apscheduler.schedulers.blocking import BlockingScheduler
+from sqlalchemy import create_engine
 
 from connect.hosts.payments import build_payments
 from connect.hosts.scheduler.alerts import run_alert_checks
@@ -21,6 +24,7 @@ from connect.modules.identity.infrastructure.retention import (
 from connect.modules.tenants.infrastructure.retention import remove_unverified_organizations
 from connect.platform.common.time import utc_cutoff, utcnow
 from connect.platform.config.settings import Settings, load_settings
+from connect.platform.jobs import Job, JobScheduler, Misfire
 from connect.platform.messaging.relay import purge_published
 from connect.platform.observability.logging import configure_logging
 from connect.platform.persistence.engine import get_sessionmaker
@@ -156,100 +160,51 @@ def charge_subscriptions(settings: Settings) -> int:
         session.close()
 
 
-def heartbeat() -> None:
-    log.info("scheduler.heartbeat")
+def scheduled_jobs(settings: Settings) -> list[Job]:
+    """Every recurring job, by code. The store (platform database) keeps when each runs
+    next; a missed slot is skipped, never fired in a burst after an outage (misfire SKIP)."""
+
+    def job(code: str, module: str, every: timedelta, run: Callable[[], object]) -> Job:
+        return Job(code=code, module=module, every=every, run=run, misfire=Misfire.SKIP)
+
+    return [
+        job("check-alerts", "alerts", timedelta(minutes=5), lambda: check_alerts(settings)),
+        job(
+            "charge-subscriptions",
+            "plans",
+            timedelta(hours=1),
+            lambda: charge_subscriptions(settings),
+        ),
+        job("send-outreach", "outreach", timedelta(minutes=5), lambda: send_outreach(settings)),
+        job("read-replies", "outreach", timedelta(minutes=5), lambda: read_replies(settings)),
+        job("send-summaries", "outreach", timedelta(minutes=30), lambda: send_summaries(settings)),
+        job("run-crawls", "outreach", timedelta(minutes=5), lambda: run_crawls(settings)),
+        job(
+            "weekly-reports",
+            "outreach",
+            timedelta(minutes=30),
+            lambda: write_weekly_reports(settings),
+        ),
+        job("purge-outbox", "messaging", timedelta(hours=24), lambda: purge_outbox(settings)),
+        job("purge-sessions", "identity", timedelta(hours=24), lambda: purge_sessions(settings)),
+        job(
+            "purge-unverified-signups",
+            "identity",
+            timedelta(hours=24),
+            lambda: purge_unverified_signups(settings),
+        ),
+    ]
 
 
-def build_scheduler(settings: Settings) -> BlockingScheduler:
-    scheduler = BlockingScheduler()
-    scheduler.add_job(heartbeat, "interval", minutes=1, id="heartbeat", replace_existing=True)
-    scheduler.add_job(
-        lambda: purge_outbox(settings),
-        "interval",
-        hours=24,
-        id="purge-outbox",
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        lambda: purge_sessions(settings),
-        "interval",
-        hours=24,
-        id="purge-sessions",
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        lambda: purge_unverified_signups(settings),
-        "interval",
-        hours=24,
-        id="purge-unverified-signups",
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        lambda: charge_subscriptions(settings),
-        "interval",
-        hours=1,
-        id="charge-subscriptions",
-        replace_existing=True,
-        # Two runs at once could race on the same subscription.
-        max_instances=1,
-    )
-    scheduler.add_job(
-        lambda: write_weekly_reports(settings),
-        "interval",
-        minutes=30,
-        id="weekly-reports",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        lambda: run_crawls(settings),
-        "interval",
-        minutes=5,
-        id="run-crawls",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        lambda: send_summaries(settings),
-        "interval",
-        minutes=30,
-        id="send-summaries",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        lambda: read_replies(settings),
-        "interval",
-        minutes=5,
-        id="read-replies",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        lambda: send_outreach(settings),
-        "interval",
-        minutes=5,
-        id="send-outreach",
-        replace_existing=True,
-        # A pass that runs long must not overlap the next.
-        max_instances=1,
-        coalesce=True,
-    )
-    scheduler.add_job(
-        lambda: check_alerts(settings),
-        "interval",
-        minutes=5,
-        id="check-alerts",
-        replace_existing=True,
-    )
-    return scheduler
+def build_scheduler(settings: Settings) -> JobScheduler:
+    """The platform-owned scheduler (blueprint 02 §2.4): schedules in the platform database,
+    one leader at a time, every run recorded. Jobs run one after another, so a long pass
+    never overlaps the next."""
+    engine = create_engine(settings.platform_database_url, pool_pre_ping=True)
+    return JobScheduler(engine, scheduled_jobs(settings))
 
 
 def main() -> None:
     settings = load_settings()
     configure_logging(settings)
-    build_scheduler(settings).start()
+    build_scheduler(settings).run_forever()

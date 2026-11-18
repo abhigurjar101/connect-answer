@@ -1,14 +1,16 @@
-"""Sign-up against PostgreSQL: one transaction through row-level security, the worker's
-email handlers, verification, password reset, and cleanup."""
+"""Sign-up against PostgreSQL: one transaction through row-level security in the control
+plane, the worker's email handlers, verification (which gives the organization its own
+database), password reset, and cleanup."""
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import create_engine, pool, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from connect.hosts.worker.main import provision_waiting
 from connect.modules.identity.application.commands import RegisterCommand
 from connect.modules.identity.application.registration import (
     AccountPolicy,
@@ -29,6 +31,12 @@ from connect.modules.identity.infrastructure.repository import (
 )
 from connect.modules.identity.infrastructure.retention import delete_users, unverified_users
 from connect.modules.tenants.infrastructure.directory import SqlMembershipDirectory
+from connect.modules.tenants.infrastructure.fleet import (
+    ROLES,
+    database_name,
+    new_tenant_key,
+    role_name,
+)
 from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
 from connect.modules.tenants.infrastructure.retention import remove_unverified_organizations
@@ -36,7 +44,9 @@ from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.messaging.outbox import SqlOutbox
 from connect.platform.messaging.relay import relay_once
+from connect.platform.persistence.databases import Databases
 from connect.platform.tenancy.context import apply_session_context
+from testsupport import DatabaseUrls, with_database
 
 pytestmark = pytest.mark.integration
 
@@ -251,6 +261,8 @@ def test_the_registration_kind_can_do_only_what_sign_up_needs(app_session: Sessi
             code=f"CA-{status[:8].upper()}",
             organization_type="business",
             lifecycle_status=status,
+            key=new_tenant_key("sneaky"),
+            status="provisioning",
         )
 
     def as_registration() -> None:
@@ -328,3 +340,65 @@ def test_unverified_sign_ups_are_removed_with_their_pending_tenant(
     assert emails == ["kept@example.test"]
     assert tenants == ["Kept Clinic"]
     assert orphans == 0
+
+
+def _drop_provisioned(server: str, key: str) -> None:
+    engine = create_engine(
+        with_database(server, "postgres"), poolclass=pool.NullPool, isolation_level="AUTOCOMMIT"
+    )
+    try:
+        with engine.connect() as connection:
+            connection.exec_driver_sql(f"DROP DATABASE IF EXISTS {database_name(key)} WITH (FORCE)")
+            for role in ROLES:
+                connection.exec_driver_sql(f"DROP ROLE IF EXISTS {role_name(key, role)}")
+    finally:
+        engine.dispose()
+
+
+def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
+    app_session: Session,
+    admin_engine: Engine,
+    database_urls: DatabaseUrls,
+) -> None:
+    _register(app_session)
+    mailbox = Mailbox()
+    _deliver(app_session, mailbox)
+
+    def operations() -> list[tuple[str, str]]:
+        with admin_engine.connect() as connection:
+            rows = connection.execute(text("SELECT kind, state FROM tenant_operation")).all()
+        return [(row.kind, row.state) for row in rows]
+
+    # An unverified sign-up costs no database (decision D22).
+    assert operations() == []
+    assert _verify(app_session, mailbox.last_token()) is True
+    assert operations() == [("provision", "queued")]
+    # Verifying again queues nothing more.
+    assert _verify(app_session, mailbox.last_token()) is False
+    assert operations() == [("provision", "queued")]
+
+    with admin_engine.connect() as connection:
+        tenant_id, key, status = connection.execute(
+            text("SELECT id, key, status FROM tenants")
+        ).one()
+    assert status == "provisioning"
+
+    settings = database_urls.settings()
+    databases = Databases.build(settings)
+    try:
+        assert provision_waiting(databases, settings) == 1
+        assert operations() == [("provision", "succeeded")]
+        assert provision_waiting(databases, settings) == 0
+        with admin_engine.connect() as connection:
+            row = connection.execute(
+                text("SELECT status, database_name, migration_state FROM tenants")
+            ).one()
+        assert tuple(row) == ("active", database_name(key), "current")
+
+        # The organization's own database is there, at head, through its own app role.
+        with databases.tenant(tenant_id) as session:
+            assert session.scalar(text("SELECT count(*) FROM tenant_profiles")) == 0
+            assert session.scalar(text("SELECT current_user")) == role_name(key, "app")
+    finally:
+        databases.close()
+        _drop_provisioned(database_urls.server, key)

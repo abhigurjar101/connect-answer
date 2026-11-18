@@ -1,6 +1,6 @@
 """The Google mailbox and sending against PostgreSQL: secrets are stored encrypted, one
-organization cannot touch another's mailbox or sends, and the database itself refuses a
-second real first email to the same lead."""
+organization's database holds nothing of another's mailbox or sends, and the database itself
+refuses a second real first email to the same lead."""
 
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -8,7 +8,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from connect.modules.outreach.application.desk import Actor, SalesDesk
@@ -30,7 +29,7 @@ from connect.modules.outreach.infrastructure.repository import (
 )
 from connect.modules.outreach.tests.fakes import CLIENT_ID, CLIENT_SECRET, FakeGoogle, state_of
 from connect.platform.security.secrets import SecretBox, generate_key
-from connect.platform.tenancy.context import apply_session_context
+from testsupport import TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -42,7 +41,8 @@ OWNER = Actor(user_id=USER, administrator=True)
 API = "https://api.example.test"
 
 
-def _tenants(admin_engine: Engine) -> None:
+def _tenants(admin_engine: Engine, tenant_dbs: TenantDatabases) -> None:
+    """Two organizations in the registry, each with its own database."""
     with admin_engine.begin() as connection:
         for tenant_id, slug in ((TENANT, "example"), (OTHER, "other")):
             connection.execute(
@@ -53,12 +53,7 @@ def _tenants(admin_engine: Engine) -> None:
                 ),
                 {"id": tenant_id, "name": f"{slug.title()} Co", "slug": slug, "now": NOW},
             )
-
-
-def _as_client(session: Session, tenant_id: UUID = TENANT) -> None:
-    apply_session_context(
-        session, principal_kind="client", tenant_id=tenant_id, tenant_ids=frozenset({tenant_id})
-    )
+    tenant_dbs.provision_all()
 
 
 def _sales(session: Session) -> SalesDesk:
@@ -84,10 +79,6 @@ def _mailbox(session: Session, google: FakeGoogle, secrets: SecretBox) -> Mailbo
 
 
 def _sender(session: Session, google: FakeGoogle, secrets: SecretBox) -> SendDesk:
-    def checkpoint() -> None:
-        session.commit()
-        _as_client(session)
-
     return SendDesk(
         agents=SqlAgentStore(session),
         sends=SqlSendStore(session),
@@ -98,13 +89,14 @@ def _sender(session: Session, google: FakeGoogle, secrets: SecretBox) -> SendDes
         google=google,
         secrets=secrets,
         api_public_url=API,
-        checkpoint=checkpoint,
+        checkpoint=session.commit,
         clock=lambda: NOW,
     )
 
 
 def _set_up(session: Session, google: FakeGoogle, secrets: SecretBox, *, leads: int = 2) -> None:
-    """Sam set up, a mailbox connected through the real stores, an email, and leads."""
+    """Sam set up, a mailbox connected through the real stores, an email, and leads, in
+    the session's (the first organization's) database."""
     sales = _sales(session)
     sales.hire(OWNER, TENANT, business_name="Example Co")
     sales.update_settings(
@@ -145,19 +137,18 @@ def _set_up(session: Session, google: FakeGoogle, secrets: SecretBox, *, leads: 
     url = desk.start(TENANT, administrator=True, user_id=USER)
     desk.finish(state_of(url), "code")
     session.commit()
-    _as_client(session)
 
 
 def test_the_secret_and_refresh_token_are_encrypted_in_the_database(
-    admin_engine: Engine, app_session: Session
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
+    _tenants(admin_engine, tenant_dbs)
     secrets = SecretBox(generate_key())
-    _as_client(app_session)
-    _set_up(app_session, FakeGoogle(), secrets)
+    with tenant_dbs.session(TENANT) as session:
+        _set_up(session, FakeGoogle(), secrets)
 
-    with admin_engine.connect() as connection:
-        row = connection.execute(
+    with tenant_dbs.session(TENANT, admin=True) as session:
+        row = session.execute(
             text(
                 "SELECT client_id, client_secret_sealed, refresh_token_sealed, address, state"
                 " FROM sales_mailboxes WHERE tenant_id = :t"
@@ -173,125 +164,125 @@ def test_the_secret_and_refresh_token_are_encrypted_in_the_database(
     assert secrets.decrypt(row.refresh_token_sealed) == "1//refresh"
 
 
-def test_one_organization_cannot_read_or_write_anothers_mailbox_or_sends(
-    admin_engine: Engine, app_session: Session
+def test_one_organizations_database_holds_nothing_of_anothers_mailbox_or_sends(
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
+    _tenants(admin_engine, tenant_dbs)
     secrets = SecretBox(generate_key())
-    _as_client(app_session)
-    _set_up(app_session, FakeGoogle(), secrets)
-    _sender(app_session, FakeGoogle(), secrets).send_test(TENANT)
-    app_session.commit()
+    with tenant_dbs.session(TENANT) as session:
+        _set_up(session, FakeGoogle(), secrets)
+        _sender(session, FakeGoogle(), secrets).send_test(TENANT)
+        session.commit()
+        assert SqlMailboxStore(session).get(TENANT) is not None
+        assert SqlSendStore(session).recent(TENANT, limit=10) != []
 
-    _as_client(app_session, OTHER)
-    assert SqlMailboxStore(app_session).get(TENANT) is None
-    assert SqlSendStore(app_session).recent(TENANT, limit=10) == []
-    assert _mailbox(app_session, FakeGoogle(), secrets).status(TENANT).state == "none"
-    app_session.rollback()
+    # The other organization's database has none of it, even asked by the first's id.
+    with tenant_dbs.session(OTHER) as other:
+        assert SqlMailboxStore(other).get(TENANT) is None
+        assert SqlSendStore(other).recent(TENANT, limit=10) == []
+        assert _mailbox(other, FakeGoogle(), secrets).status(TENANT).state == "none"
+        for table in ("sales_mailboxes", "sales_sends"):
+            assert other.scalar(text(f"SELECT count(*) FROM {table}")) == 0
 
-    _as_client(app_session, OTHER)
-    with pytest.raises(DBAPIError):
-        app_session.execute(
+        # A row written through the other organization's session stays in its database.
+        other.execute(
             text(
                 "INSERT INTO sales_mailboxes (tenant_id, client_id, client_secret_sealed, state,"
                 " updated_at) VALUES (:t, 'x', 'x', 'app_saved', now())"
             ),
-            {"t": TENANT},
+            {"t": OTHER},
         )
-    app_session.rollback()
+        other.commit()
 
-    # No signed-in principal sees nothing at all.
-    for table in ("sales_mailboxes", "sales_sends"):
-        assert app_session.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+    with tenant_dbs.session(TENANT) as session:
+        assert session.scalar(text("SELECT count(*) FROM sales_mailboxes")) == 1
+        assert SqlMailboxStore(session).get(OTHER) is None
 
 
 def test_a_real_run_records_each_send_and_a_second_run_sends_nothing(
-    admin_engine: Engine, app_session: Session
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
+    _tenants(admin_engine, tenant_dbs)
     secrets = SecretBox(generate_key())
     google = FakeGoogle()
-    _as_client(app_session)
-    _set_up(app_session, google, secrets, leads=3)
+    with tenant_dbs.session(TENANT) as session:
+        _set_up(session, google, secrets, leads=3)
 
-    first = _sender(app_session, google, secrets).run(TENANT, administrator=True)
-    app_session.commit()
-    assert (first.sent, first.failed) == (3, 0)
-    _as_client(app_session)
-    second = _sender(app_session, google, secrets).run(TENANT, administrator=True)
-    app_session.commit()
-    assert second.sent == 0
-    assert len(google.sent) == 3
+        first = _sender(session, google, secrets).run(TENANT, administrator=True)
+        session.commit()
+        assert (first.sent, first.failed) == (3, 0)
+        second = _sender(session, google, secrets).run(TENANT, administrator=True)
+        session.commit()
+        assert second.sent == 0
+        assert len(google.sent) == 3
 
-    _as_client(app_session)
-    overview = _sender(app_session, google, secrets).overview(TENANT)
-    assert (overview.waiting, overview.sent_today) == (0, 3)
-    assert {item.status for item in overview.recent} == {"sent"}
+        overview = _sender(session, google, secrets).overview(TENANT)
+        assert (overview.waiting, overview.sent_today) == (0, 3)
+        assert {item.status for item in overview.recent} == {"sent"}
 
 
 def test_the_database_refuses_a_second_real_first_email_to_one_lead(
-    admin_engine: Engine, app_session: Session
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
+    _tenants(admin_engine, tenant_dbs)
     secrets = SecretBox(generate_key())
-    _as_client(app_session)
-    _set_up(app_session, FakeGoogle(), secrets, leads=1)
-    sends = SqlSendStore(app_session)
-    lead = SqlLeadStore(app_session).list(TENANT, query="", status=None, limit=5, offset=0)[0]
+    with tenant_dbs.session(TENANT) as session:
+        _set_up(session, FakeGoogle(), secrets, leads=1)
+        sends = SqlSendStore(session)
+        lead = SqlLeadStore(session).list(TENANT, query="", status=None, limit=5, offset=0)[0]
 
-    def attempt(*, test: bool = False) -> Send:
-        return Send(
-            id=uuid4(),
-            tenant_id=TENANT,
-            lead_id=lead.id,
-            touch=1,
-            to_address=lead.email,
-            subject="Hi",
-            status="sending",
-            is_test=test,
-            provider_message_id="",
-            error="",
-            created_at=NOW,
-            finished_at=None,
+        def attempt(*, test: bool = False) -> Send:
+            return Send(
+                id=uuid4(),
+                tenant_id=TENANT,
+                lead_id=lead.id,
+                touch=1,
+                to_address=lead.email,
+                subject="Hi",
+                status="sending",
+                is_test=test,
+                provider_message_id="",
+                error="",
+                created_at=NOW,
+                finished_at=None,
+            )
+
+        first = attempt()
+        assert sends.begin(first) is True
+        # A second real one is refused, whether the first is still `sending` or has been sent.
+        assert sends.begin(attempt()) is False
+        sends.finish(first.id, status="sent", message_id="m1", error="", now=NOW)
+        assert sends.begin(attempt()) is False
+        # Test emails are not limited.
+        assert sends.begin(attempt(test=True)) is True
+        assert sends.begin(attempt(test=True)) is True
+        assert sends.unsent_leads(TENANT, limit=5) == []
+
+        # A failed one does not count: the lead can be tried again.
+        session.execute(
+            text("UPDATE sales_sends SET status = 'failed' WHERE id = :i"), {"i": first.id}
         )
-
-    first = attempt()
-    assert sends.begin(first) is True
-    # A second real one is refused, whether the first is still `sending` or has been sent.
-    assert sends.begin(attempt()) is False
-    sends.finish(first.id, status="sent", message_id="m1", error="", now=NOW)
-    assert sends.begin(attempt()) is False
-    # Test emails are not limited.
-    assert sends.begin(attempt(test=True)) is True
-    assert sends.begin(attempt(test=True)) is True
-    assert sends.unsent_leads(TENANT, limit=5) == []
-
-    # A failed one does not count: the lead can be tried again.
-    app_session.execute(
-        text("UPDATE sales_sends SET status = 'failed' WHERE id = :i"), {"i": first.id}
-    )
-    assert len(sends.unsent_leads(TENANT, limit=5)) == 1
-    assert sends.begin(attempt()) is True
+        assert len(sends.unsent_leads(TENANT, limit=5)) == 1
+        assert sends.begin(attempt()) is True
 
 
 def test_unsubscribing_through_the_stores_stops_the_lead_and_the_run_skips_them(
-    admin_engine: Engine, app_session: Session
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
+    _tenants(admin_engine, tenant_dbs)
     secrets = SecretBox(generate_key())
     google = FakeGoogle()
-    _as_client(app_session)
-    _set_up(app_session, google, secrets, leads=2)
-    leads = SqlLeadStore(app_session).list(TENANT, query="", status=None, limit=5, offset=0)
-    stopped = next(lead for lead in leads if lead.email == "lead0@example.com")
+    with tenant_dbs.session(TENANT) as session:
+        _set_up(session, google, secrets, leads=2)
+        leads = SqlLeadStore(session).list(TENANT, query="", status=None, limit=5, offset=0)
+        stopped = next(lead for lead in leads if lead.email == "lead0@example.com")
 
-    desk = UnsubscribeDesk(
-        agents=SqlAgentStore(app_session), leads=SqlLeadStore(app_session), clock=lambda: NOW
-    )
-    assert desk.confirm(TENANT, stopped.id) is True
-    app_session.commit()
-    _as_client(app_session)
-    result = _sender(app_session, google, secrets).run(TENANT, administrator=True)
-    assert result.sent == 1
-    assert b"lead0@example.com" not in google.sent[0]
-    assert desk.confirm(OTHER, stopped.id) is False
+        desk = UnsubscribeDesk(
+            agents=SqlAgentStore(session), leads=SqlLeadStore(session), clock=lambda: NOW
+        )
+        assert desk.confirm(TENANT, stopped.id) is True
+        session.commit()
+        result = _sender(session, google, secrets).run(TENANT, administrator=True)
+        assert result.sent == 1
+        assert b"lead0@example.com" not in google.sent[0]
+        assert desk.confirm(OTHER, stopped.id) is False

@@ -1,5 +1,5 @@
-"""Sam against PostgreSQL: what is stored, and that one tenant cannot touch another's
-leads, settings or email."""
+"""Sam against PostgreSQL: what is stored in a tenant's own database, and that one
+tenant's database holds nothing of another's (ADR-002)."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -7,7 +7,6 @@ from uuid import UUID
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from connect.modules.outreach.application.desk import Actor, SalesDesk
@@ -21,7 +20,7 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlMailboxStore,
     SqlTemplateStore,
 )
-from connect.platform.tenancy.context import apply_session_context
+from testsupport import TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -32,7 +31,7 @@ OWNER = Actor(user_id=UUID("33333333-3333-4333-8333-333333333333"), administrato
 ADA = clean_lead(email="ada@example.com", first_name="Ada", last_name="Lovelace", company="Acme")
 
 
-def _tenants(admin_engine: Engine) -> None:
+def _tenants(admin_engine: Engine, tenant_dbs: TenantDatabases) -> None:
     with admin_engine.begin() as connection:
         for tenant_id, slug in ((TENANT, "example"), (OTHER, "other")):
             connection.execute(
@@ -43,12 +42,10 @@ def _tenants(admin_engine: Engine) -> None:
                 ),
                 {"id": tenant_id, "name": f"{slug.title()} Co", "slug": slug, "now": NOW},
             )
+    tenant_dbs.provision_all()
 
 
-def _as_client(session: Session, tenant_id: UUID) -> SalesDesk:
-    apply_session_context(
-        session, principal_kind="client", tenant_id=tenant_id, tenant_ids=frozenset({tenant_id})
-    )
+def _desk(session: Session) -> SalesDesk:
     return SalesDesk(
         agents=SqlAgentStore(session),
         leads=SqlLeadStore(session),
@@ -61,68 +58,57 @@ def _as_client(session: Session, tenant_id: UUID) -> SalesDesk:
 
 
 def test_a_non_medical_tenant_in_setup_hires_sam_and_keeps_its_work(
-    admin_engine: Engine, app_session: Session
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
-    desk = _as_client(app_session, TENANT)
-    desk.hire(OWNER, TENANT, business_name="Example Co")
-    desk.add_lead(TENANT, ADA)
-    result = desk.import_leads(
-        TENANT, "Email,First Name,Company\nADA@example.com,Ada,Acme\nbo@example.com,Bo,Zed\n"
-    )
-    desk.save_template(OWNER, TENANT, clean_template(subject="Hi {{firstName}}", body="Hello."))
-    app_session.commit()
-
-    desk = _as_client(app_session, TENANT)
-    assert (result.added, result.duplicates) == (1, 1)
-    overview = desk.overview(TENANT)
-    assert overview.agent is not None
-    assert overview.agent.settings.test_mode is True
-    assert (overview.active_leads, overview.template_saved) == (2, True)
-    assert desk.leads(TENANT, query="zed", status=None, limit=25, offset=0).total == 1
-    assert desk.preview(TENANT, lead_id=None).subject == "Hi Ada"
-
-
-def test_one_tenant_sees_nothing_of_anothers_sam(
-    admin_engine: Engine, app_session: Session
-) -> None:
-    _tenants(admin_engine)
-    desk = _as_client(app_session, TENANT)
-    desk.hire(OWNER, TENANT, business_name="Example Co")
-    lead = desk.add_lead(TENANT, ADA)
-    desk.save_template(OWNER, TENANT, clean_template(subject="Hello", body="Hi."))
-    app_session.commit()
-
-    # Signed in to the other tenant, even a query that names the first tenant finds nothing.
-    other = _as_client(app_session, OTHER)
-    assert other.overview(TENANT).agent is None
-    assert SqlLeadStore(app_session).get(TENANT, lead.id) is None
-    assert SqlLeadStore(app_session).count(TENANT, query="", status=None) == 0
-    assert SqlTemplateStore(app_session).get(TENANT) is None
-    app_session.rollback()
-
-    # And it cannot write a lead into the first tenant.
-    _as_client(app_session, OTHER)
-    with pytest.raises(DBAPIError):
-        app_session.execute(
-            text(
-                "INSERT INTO sales_leads (id, tenant_id, email, status, source, created_at,"
-                " updated_at) VALUES (gen_random_uuid(), :tenant, 'x@example.com', 'active',"
-                " 'manual', now(), now())"
-            ),
-            {"tenant": TENANT},
+    _tenants(admin_engine, tenant_dbs)
+    with tenant_dbs.session(TENANT) as session:
+        desk = _desk(session)
+        desk.hire(OWNER, TENANT, business_name="Example Co")
+        desk.add_lead(TENANT, ADA)
+        result = desk.import_leads(
+            TENANT, "Email,First Name,Company\nADA@example.com,Ada,Acme\nbo@example.com,Bo,Zed\n"
         )
-    app_session.rollback()
+        desk.save_template(OWNER, TENANT, clean_template(subject="Hi {{firstName}}", body="Hello."))
+        session.commit()
+
+    with tenant_dbs.session(TENANT) as session:
+        desk = _desk(session)
+        assert (result.added, result.duplicates) == (1, 1)
+        overview = desk.overview(TENANT)
+        assert overview.agent is not None
+        assert overview.agent.settings.test_mode is True
+        assert (overview.active_leads, overview.template_saved) == (2, True)
+        assert desk.leads(TENANT, query="zed", status=None, limit=25, offset=0).total == 1
+        assert desk.preview(TENANT, lead_id=None).subject == "Hi Ada"
 
 
-def test_no_rows_are_visible_without_a_signed_in_principal(
-    admin_engine: Engine, app_session: Session
+def test_one_tenants_database_holds_nothing_of_anothers_sam(
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    _tenants(admin_engine)
-    desk = _as_client(app_session, TENANT)
-    desk.hire(OWNER, TENANT, business_name="Example Co")
-    desk.add_lead(TENANT, ADA)
-    app_session.commit()
+    _tenants(admin_engine, tenant_dbs)
+    with tenant_dbs.session(TENANT) as session:
+        desk = _desk(session)
+        desk.hire(OWNER, TENANT, business_name="Example Co")
+        lead = desk.add_lead(TENANT, ADA)
+        desk.save_template(OWNER, TENANT, clean_template(subject="Hello", body="Hi."))
+        session.commit()
 
-    for table in ("sales_agents", "sales_leads", "sales_email_templates"):
-        assert app_session.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+    # The other tenant's database has none of it, even asked by the first tenant's id.
+    with tenant_dbs.session(OTHER) as other:
+        assert _desk(other).overview(TENANT).agent is None
+        assert SqlLeadStore(other).get(TENANT, lead.id) is None
+        assert SqlLeadStore(other).count(TENANT, query="", status=None) == 0
+        assert SqlTemplateStore(other).get(TENANT) is None
+        for table in ("sales_agents", "sales_leads", "sales_email_templates"):
+            assert other.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+
+
+def test_the_control_plane_holds_no_tenant_business_data(app_session: Session) -> None:
+    """Sam's tables exist only in tenant databases."""
+    found = app_session.scalar(
+        text(
+            "SELECT count(*) FROM pg_tables"
+            " WHERE schemaname = 'public' AND tablename LIKE 'sales_%'"
+        )
+    )
+    assert found == 0

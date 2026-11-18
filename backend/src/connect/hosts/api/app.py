@@ -21,7 +21,7 @@ from connect.hosts.payments import (
     build_payments,
     has_employee,
     member_role,
-    setup_complete,
+    setup_check,
 )
 from connect.integrations.email.google import GoogleMailClient
 from connect.integrations.llm.anthropic.client import AnthropicLanguageModel
@@ -37,6 +37,7 @@ from connect.modules.identity.api.routes import router as identity_router
 from connect.modules.identity.infrastructure.authenticator import SqlSessionAuthenticator
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
 from connect.modules.identity.infrastructure.people import SqlPeopleDirectory
+from connect.modules.identity.infrastructure.token_resolver import SqlTokenPrincipalResolver
 from connect.modules.outreach.api.brain_routes import router as outreach_brain_router
 from connect.modules.outreach.api.dependencies import OutreachRuntime
 from connect.modules.outreach.api.email_routes import router as outreach_email_router
@@ -61,11 +62,13 @@ from connect.modules.tenants.infrastructure.staff_repository import (
     SqlOrganizationInvitationDesk,
     SqlTenantCatalog,
 )
+from connect.platform.auth.hydra import HydraTokenVerifier
 from connect.platform.common.ids import new_id
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
 from connect.platform.observability.telemetry import configure_telemetry
-from connect.platform.persistence.engine import get_sessionmaker
+from connect.platform.persistence.databases import get_databases
+from connect.platform.persistence.engine import get_platform_sessionmaker, get_sessionmaker
 from connect.platform.security.secrets import build_secret_box
 
 
@@ -102,10 +105,12 @@ def concierge_handlers(settings: Settings) -> ConciergeHandlers:
             to=settings.concierge_leads_to,
         ),
         voice_agent=voice_agent if voice_agent.configured else None,
-        voice_log=SqlVoiceCallLog(get_sessionmaker(settings)) if voice_agent.configured else None,
+        voice_log=SqlVoiceCallLog(get_platform_sessionmaker(settings))
+        if voice_agent.configured
+        else None,
         voice_daily_cap=settings.voice_call_daily_cap,
         voice_number_cooldown=timedelta(hours=settings.voice_call_number_cooldown_hours),
-        lead_store=SqlLeadStore(get_sessionmaker(settings)),
+        lead_store=SqlLeadStore(get_platform_sessionmaker(settings)),
     )
 
 
@@ -133,7 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tenants=SqlTenantCatalog,
         audit=audit_recorder,
         member_role=member_role,
-        setup_complete=setup_complete,
+        setup_complete=setup_check(get_databases(resolved)),
         free_hire_emails=resolved.free_hire_email_set,
     )
     app.state.outreach = OutreachRuntime(
@@ -152,6 +157,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_authenticator = SqlSessionAuthenticator(
         get_sessionmaker(resolved), policy=identity.policy, directory=identity.directory
     )
+    if resolved.hydra_public_url:
+        # Platform access tokens from the BFF (ADR-003).
+        app.state.hydra_verifier = HydraTokenVerifier(
+            issuer=resolved.hydra_public_url, audience=resolved.hydra_audience
+        )
+        app.state.token_resolver = SqlTokenPrincipalResolver(
+            get_sessionmaker(resolved), directory=identity.directory
+        )
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(
         CORSMiddleware,

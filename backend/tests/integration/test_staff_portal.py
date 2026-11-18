@@ -313,7 +313,10 @@ def test_an_invitation_from_staff_registers_a_verified_account_in_onboarding(
                 " JOIN tenants t ON t.id = m.tenant_id"
             )
         ).one()
+        operations = connection.execute(text("SELECT kind, state FROM tenant_operation")).all()
     assert tuple(row) == (True, "onboarding", True)
+    # Invited means verified, so the organization's database is queued at once (D22).
+    assert [tuple(item) for item in operations] == [("provision", "queued")]
     assert public.preview(token) is None
 
 
