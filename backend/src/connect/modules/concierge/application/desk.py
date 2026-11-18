@@ -3,6 +3,7 @@
 Logs carry the event type and a reference id. They never carry what a visitor typed.
 """
 
+import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -66,23 +67,25 @@ class LeadDesk:
         self._store = store
         self._clock = clock
 
-    def submit_lead(self, lead: Lead, source: LeadSource) -> UUID:
+    async def submit_lead(self, lead: Lead, source: LeadSource) -> UUID:
         reference = new_id()
-        saved = self._save(reference, source, lead)
+        saved = await self._save(reference, source, lead)
         try:
-            self._notifier.lead_received(reference=reference, source=source, lead=lead)
+            await asyncio.to_thread(
+                self._notifier.lead_received, reference=reference, source=source, lead=lead
+            )
         except LeadDeliveryError:
             _log.warning("concierge.lead_delivery_failed", reference=str(reference), source=source)
             if not saved:
                 raise
             return reference
-        self._mark_notified(reference, saved)
+        await self._mark_notified(reference, saved)
         _log.info("concierge.lead_delivered", reference=str(reference), source=source)
         return reference
 
-    def request_call(self, slot: Slot, details: CallDetails) -> UUID:
+    async def request_call(self, slot: Slot, details: CallDetails) -> UUID:
         reference = new_id()
-        saved = self._save(
+        saved = await self._save(
             reference,
             "call_booking",
             Lead(
@@ -95,21 +98,23 @@ class LeadDesk:
             ),
         )
         try:
-            self._notifier.call_requested(reference=reference, slot=slot, details=details)
+            await asyncio.to_thread(
+                self._notifier.call_requested, reference=reference, slot=slot, details=details
+            )
         except LeadDeliveryError:
             _log.warning("concierge.call_request_delivery_failed", reference=str(reference))
             if not saved:
                 raise
             return reference
-        self._mark_notified(reference, saved)
+        await self._mark_notified(reference, saved)
         _log.info("concierge.call_request_delivered", reference=str(reference))
         return reference
 
-    def _save(self, reference: UUID, source: LeadRecordSource, lead: Lead) -> bool:
+    async def _save(self, reference: UUID, source: LeadRecordSource, lead: Lead) -> bool:
         if self._store is None:
             return False
         try:
-            self._store.add(
+            await self._store.add(
                 LeadRecord(
                     id=reference,
                     created_at=self._clock(),
@@ -127,10 +132,10 @@ class LeadDesk:
             return False
         return True
 
-    def _mark_notified(self, reference: UUID, saved: bool) -> None:
+    async def _mark_notified(self, reference: UUID, saved: bool) -> None:
         if self._store is None or not saved:
             return
         try:
-            self._store.mark_notified(reference=reference, at=self._clock())
+            await self._store.mark_notified(reference=reference, at=self._clock())
         except LeadStorageError:
             _log.warning("concierge.lead_notice_not_recorded", reference=str(reference))

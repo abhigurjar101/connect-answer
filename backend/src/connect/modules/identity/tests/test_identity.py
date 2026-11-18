@@ -57,18 +57,18 @@ class World:
     hasher: PlainHasher = field(default_factory=PlainHasher)
     clock: Clock = field(default_factory=Clock)
 
-    def add_user(self, user: User, password: str = PASSWORD) -> User:
-        self.users.add(user)
+    async def add_user(self, user: User, password: str = PASSWORD) -> User:
+        await self.users.add(user)
         self.credentials.hashes[user.id] = self.hasher.hash(password)
         return user
 
-    def sign_in(
+    async def sign_in(
         self,
         email: str = "owner@example.test",
         password: str = PASSWORD,
         client_key: str = "203.0.113.5",
     ) -> SignInResult:
-        return SignIn(
+        return await SignIn(
             users=self.users,
             credentials=self.credentials,
             sessions=self.sessions,
@@ -78,8 +78,8 @@ class World:
             clock=self.clock,
         ).execute(SignInCommand(email=email, password=password, client_key=client_key))
 
-    def resolve(self, token: str) -> User | None:
-        resolved = ResolveSession(
+    async def resolve(self, token: str) -> User | None:
+        resolved = await ResolveSession(
             users=self.users, sessions=self.sessions, policy=POLICY, clock=self.clock
         ).execute(token)
         return None if resolved is None else resolved.user
@@ -88,166 +88,166 @@ class World:
         return SignOut(sessions=self.sessions, events=self.events, clock=self.clock)
 
 
-def test_a_verified_user_signs_in_and_gets_a_session() -> None:
+async def test_a_verified_user_signs_in_and_gets_a_session() -> None:
     world = World()
-    user = world.add_user(make_user())
-    result = world.sign_in()
+    user = await world.add_user(make_user())
+    result = await world.sign_in()
     assert result.outcome == "signed_in"
     assert result.user == user
     assert len(result.token) >= 40
-    assert world.resolve(result.token) == user
+    assert await world.resolve(result.token) == user
     assert world.events.types() == [LOGIN_SUCCEEDED]
 
 
-def test_only_the_hash_of_the_token_is_stored() -> None:
+async def test_only_the_hash_of_the_token_is_stored() -> None:
     world = World()
-    world.add_user(make_user())
-    token = world.sign_in().token
+    await world.add_user(make_user())
+    token = (await world.sign_in()).token
     assert token not in world.sessions.token_hashes
     assert hash_token(token) in world.sessions.token_hashes
 
 
-def test_email_case_and_spaces_do_not_matter() -> None:
+async def test_email_case_and_spaces_do_not_matter() -> None:
     world = World()
-    world.add_user(make_user())
-    assert world.sign_in(email="  Owner@Example.TEST ").outcome == "signed_in"
+    await world.add_user(make_user())
+    assert (await world.sign_in(email="  Owner@Example.TEST ")).outcome == "signed_in"
 
 
-def test_a_wrong_password_is_refused_and_recorded() -> None:
+async def test_a_wrong_password_is_refused_and_recorded() -> None:
     world = World()
-    user = world.add_user(make_user())
-    result = world.sign_in(password="wrong")
+    user = await world.add_user(make_user())
+    result = await world.sign_in(password="wrong")
     assert result.outcome == "invalid"
     assert result.token == ""
     assert world.sessions.rows == {}
     assert [(row[0], row[1]) for row in world.events.rows] == [(LOGIN_FAILED, user.id)]
 
 
-def test_an_unknown_email_gets_the_same_answer_and_costs_a_verification() -> None:
+async def test_an_unknown_email_gets_the_same_answer_and_costs_a_verification() -> None:
     world = World()
-    result = world.sign_in(email="nobody@example.test")
+    result = await world.sign_in(email="nobody@example.test")
     assert result.outcome == "invalid"
     assert world.hasher.burned == 1
     assert world.events.types() == [LOGIN_FAILED]
 
 
-def test_a_disabled_account_gets_the_same_answer_as_a_wrong_password() -> None:
+async def test_a_disabled_account_gets_the_same_answer_as_a_wrong_password() -> None:
     world = World()
-    world.add_user(make_user(status="disabled"))
-    assert world.sign_in().outcome == "invalid"
+    await world.add_user(make_user(status="disabled"))
+    assert (await world.sign_in()).outcome == "invalid"
     assert world.hasher.verified == 1
 
 
-def test_an_unverified_user_is_told_to_verify_only_with_the_right_password() -> None:
+async def test_an_unverified_user_is_told_to_verify_only_with_the_right_password() -> None:
     world = World()
-    world.add_user(make_user(verified=False))
-    assert world.sign_in(password="wrong").outcome == "invalid"
-    assert world.sign_in().outcome == "unverified"
+    await world.add_user(make_user(verified=False))
+    assert (await world.sign_in(password="wrong")).outcome == "invalid"
+    assert (await world.sign_in()).outcome == "unverified"
     assert world.events.types() == [LOGIN_FAILED, LOGIN_UNVERIFIED]
     assert world.sessions.rows == {}
 
 
-def test_five_failures_lock_the_account_even_for_the_right_password() -> None:
+async def test_five_failures_lock_the_account_even_for_the_right_password() -> None:
     world = World()
-    world.add_user(make_user())
+    await world.add_user(make_user())
     for _ in range(5):
-        assert world.sign_in(password="wrong").outcome == "invalid"
+        assert (await world.sign_in(password="wrong")).outcome == "invalid"
     checks_before = world.hasher.verified
-    assert world.sign_in().outcome == "throttled"
+    assert (await world.sign_in()).outcome == "throttled"
     assert world.hasher.verified == checks_before
     assert world.events.types()[-1] == LOGIN_THROTTLED
 
 
-def test_the_lock_lifts_when_the_window_passes() -> None:
+async def test_the_lock_lifts_when_the_window_passes() -> None:
     world = World()
-    world.add_user(make_user())
+    await world.add_user(make_user())
     for _ in range(5):
-        world.sign_in(password="wrong")
+        await world.sign_in(password="wrong")
     world.clock.advance(minutes=16)
-    assert world.sign_in().outcome == "signed_in"
+    assert (await world.sign_in()).outcome == "signed_in"
 
 
-def test_an_unknown_email_is_throttled_the_same_way() -> None:
+async def test_an_unknown_email_is_throttled_the_same_way() -> None:
     world = World()
     for _ in range(5):
-        world.sign_in(email="nobody@example.test")
-    assert world.sign_in(email="nobody@example.test").outcome == "throttled"
+        await world.sign_in(email="nobody@example.test")
+    assert (await world.sign_in(email="nobody@example.test")).outcome == "throttled"
 
 
-def test_one_address_trying_many_accounts_is_throttled() -> None:
+async def test_one_address_trying_many_accounts_is_throttled() -> None:
     world = World()
-    world.add_user(make_user())
+    await world.add_user(make_user())
     for index in range(20):
-        world.sign_in(email=f"guess{index}@example.test")
-    assert world.sign_in().outcome == "throttled"
-    assert world.sign_in(client_key="198.51.100.7").outcome == "signed_in"
+        await world.sign_in(email=f"guess{index}@example.test")
+    assert (await world.sign_in()).outcome == "throttled"
+    assert (await world.sign_in(client_key="198.51.100.7")).outcome == "signed_in"
 
 
-def test_an_outdated_hash_is_replaced_at_sign_in() -> None:
+async def test_an_outdated_hash_is_replaced_at_sign_in() -> None:
     world = World()
-    user = world.add_user(make_user())
+    user = await world.add_user(make_user())
     world.credentials.hashes[user.id] = f"old${PASSWORD}"
-    assert world.sign_in().outcome == "signed_in"
+    assert (await world.sign_in()).outcome == "signed_in"
     assert world.credentials.hashes[user.id] == f"plain${PASSWORD}"
 
 
-def test_a_session_ends_after_the_idle_timeout() -> None:
+async def test_a_session_ends_after_the_idle_timeout() -> None:
     world = World()
-    world.add_user(make_user())
-    token = world.sign_in().token
+    await world.add_user(make_user())
+    token = (await world.sign_in()).token
     world.clock.advance(minutes=29)
-    assert world.resolve(token) is not None
+    assert await world.resolve(token) is not None
     world.clock.advance(minutes=29)
-    assert world.resolve(token) is not None
+    assert await world.resolve(token) is not None
     world.clock.advance(minutes=31)
-    assert world.resolve(token) is None
+    assert await world.resolve(token) is None
 
 
-def test_a_session_ends_at_its_fixed_lifetime_even_when_in_use() -> None:
+async def test_a_session_ends_at_its_fixed_lifetime_even_when_in_use() -> None:
     world = World()
-    world.add_user(make_user())
-    token = world.sign_in().token
+    await world.add_user(make_user())
+    token = (await world.sign_in()).token
     for _ in range(47):
         world.clock.advance(minutes=15)
-        assert world.resolve(token) is not None
+        assert await world.resolve(token) is not None
     world.clock.advance(minutes=15)
-    assert world.resolve(token) is None
+    assert await world.resolve(token) is None
 
 
-def test_a_disabled_user_loses_their_session() -> None:
+async def test_a_disabled_user_loses_their_session() -> None:
     world = World()
-    user = world.add_user(make_user())
-    token = world.sign_in().token
+    user = await world.add_user(make_user())
+    token = (await world.sign_in()).token
     world.users.rows[user.id] = replace(user, status="disabled")
-    assert world.resolve(token) is None
+    assert await world.resolve(token) is None
 
 
-def test_an_unknown_or_empty_token_resolves_to_nobody() -> None:
+async def test_an_unknown_or_empty_token_resolves_to_nobody() -> None:
     world = World()
-    assert world.resolve("") is None
-    assert world.resolve("not-a-token") is None
+    assert await world.resolve("") is None
+    assert await world.resolve("not-a-token") is None
 
 
-def test_sign_out_ends_only_that_session() -> None:
+async def test_sign_out_ends_only_that_session() -> None:
     world = World()
-    world.add_user(make_user())
-    first = world.sign_in().token
-    second = world.sign_in().token
-    world.sign_out().execute(first)
-    assert world.resolve(first) is None
-    assert world.resolve(second) is not None
+    await world.add_user(make_user())
+    first = (await world.sign_in()).token
+    second = (await world.sign_in()).token
+    await world.sign_out().execute(first)
+    assert await world.resolve(first) is None
+    assert await world.resolve(second) is not None
     assert world.events.types()[-1] == LOGOUT
-    world.sign_out().execute(first)
-    world.sign_out().execute("unknown")
+    await world.sign_out().execute(first)
+    await world.sign_out().execute("unknown")
     assert world.events.types().count(LOGOUT) == 1
 
 
-def test_sign_out_everywhere_ends_every_session() -> None:
+async def test_sign_out_everywhere_ends_every_session() -> None:
     world = World()
-    user = world.add_user(make_user())
-    tokens = [world.sign_in().token for _ in range(3)]
-    assert world.sign_out().everywhere(user.id) == 3
-    assert [world.resolve(token) for token in tokens] == [None, None, None]
+    user = await world.add_user(make_user())
+    tokens = [(await world.sign_in()).token for _ in range(3)]
+    assert await world.sign_out().everywhere(user.id) == 3
+    assert [await world.resolve(token) for token in tokens] == [None, None, None]
     assert world.events.types()[-1] == LOGOUT_ALL
 
 

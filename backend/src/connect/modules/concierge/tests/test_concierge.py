@@ -74,9 +74,9 @@ def _handlers(
     )
 
 
-def _chat(handlers: ConciergeHandlers, client_key: str = VISITOR) -> list[ChatEvent]:
+async def _chat(handlers: ConciergeHandlers, client_key: str = VISITOR) -> list[ChatEvent]:
     command = ChatCommand(messages=(("user", "Hello"),), client_key=client_key)
-    return list(handlers.chat.open(command))
+    return [event async for event in handlers.chat.open(command)]
 
 
 def _names(events: list[ChatEvent]) -> list[str]:
@@ -215,12 +215,12 @@ def test_sse_frames() -> None:
     assert slots == 'event: slots\ndata: {"slots": [{"label": "Tue, Nov 17, 2:00 PM ET"}]}\n\n'
 
 
-def test_tool_loop_streams_text_runs_the_tool_and_finishes() -> None:
+async def test_tool_loop_streams_text_runs_the_tool_and_finishes() -> None:
     model = FakeLanguageModel(
         [LlmTextDelta(text="Sure. "), *calls("show_section", {"section": "employees"})],
         says("Sam and Jess are on screen."),
     )
-    events = _chat(_handlers(model))
+    events = await _chat(_handlers(model))
     assert events == [
         ChatEvent.delta("Sure. "),
         ChatEvent.action("employees"),
@@ -243,21 +243,21 @@ def test_tool_loop_streams_text_runs_the_tool_and_finishes() -> None:
     assert "Connect Answer" in model.system
 
 
-def test_an_unknown_section_is_an_error_result_and_no_action() -> None:
+async def test_an_unknown_section_is_an_error_result_and_no_action() -> None:
     model = FakeLanguageModel(calls("show_section", {"section": "pricing"}), says("Sorry."))
-    events = _chat(_handlers(model))
+    events = await _chat(_handlers(model))
     assert _names(events) == ["delta", "done"]
     assert model.conversation.tool_results[0].is_error is True
 
 
-def test_the_loop_stops_after_five_model_turns() -> None:
+async def test_the_loop_stops_after_five_model_turns() -> None:
     model = FakeLanguageModel(*[calls("show_section", {"section": "team"}) for _ in range(8)])
-    events = _chat(_handlers(model))
+    events = await _chat(_handlers(model))
     assert _names(events) == ["action"] * 5 + ["done"]
     assert model.conversation.turns_started == 5
 
 
-def test_save_lead_tells_the_team_and_the_page() -> None:
+async def test_save_lead_tells_the_team_and_the_page() -> None:
     notifier = MemoryNotifier()
     model = FakeLanguageModel(
         calls(
@@ -266,7 +266,7 @@ def test_save_lead_tells_the_team_and_the_page() -> None:
         ),
         says("The team has it."),
     )
-    events = _chat(_handlers(model, notifier))
+    events = await _chat(_handlers(model, notifier))
     assert _names(events) == ["lead_saved", "delta", "done"]
     assert notifier.leads == [
         (
@@ -283,21 +283,21 @@ def test_save_lead_tells_the_team_and_the_page() -> None:
     ]
 
 
-def test_save_lead_without_contact_details_is_an_error_result() -> None:
+async def test_save_lead_without_contact_details_is_an_error_result() -> None:
     notifier = MemoryNotifier()
     model = FakeLanguageModel(calls("save_lead", {"name": "Test Visitor"}), says("I need more."))
-    events = _chat(_handlers(model, notifier))
+    events = await _chat(_handlers(model, notifier))
     assert _names(events) == ["delta", "done"]
     assert model.conversation.tool_results[0].is_error is True
     assert notifier.leads == []
 
 
-def test_a_lead_that_cannot_be_delivered_is_not_reported_as_saved() -> None:
+async def test_a_lead_that_cannot_be_delivered_is_not_reported_as_saved() -> None:
     model = FakeLanguageModel(
         calls("save_lead", {"name": "Test Visitor", "email": "visitor@example.test"}),
         says("That did not go through."),
     )
-    events = _chat(_handlers(model, MemoryNotifier(fail=True)))
+    events = await _chat(_handlers(model, MemoryNotifier(fail=True)))
     assert _names(events) == ["delta", "done"]
     result = model.conversation.tool_results[0]
     assert result.is_error is True
@@ -305,9 +305,9 @@ def test_a_lead_that_cannot_be_delivered_is_not_reported_as_saved() -> None:
     assert CONTACT_PHONE in result.content
 
 
-def test_get_open_slots_shows_buttons_and_tells_the_model_the_times() -> None:
+async def test_get_open_slots_shows_buttons_and_tells_the_model_the_times() -> None:
     model = FakeLanguageModel(calls("get_open_slots", {}), says("Here are the next open times."))
-    events = _chat(_handlers(model))
+    events = await _chat(_handlers(model))
     assert _names(events) == ["slots", "delta", "done"]
     assert events[0].data == {
         "slots": [
@@ -328,15 +328,15 @@ def test_get_open_slots_shows_buttons_and_tells_the_model_the_times() -> None:
     }
 
 
-def test_get_open_slots_for_a_closed_day_shows_no_buttons() -> None:
+async def test_get_open_slots_for_a_closed_day_shows_no_buttons() -> None:
     model = FakeLanguageModel(calls("get_open_slots", {"date": "2026-11-14"}), says("None."))
-    events = _chat(_handlers(model))
+    events = await _chat(_handlers(model))
     assert _names(events) == ["delta", "done"]
     assert model.conversation.tool_results[0].is_error is False
     assert "No open times that day" in model.conversation.tool_results[0].content
 
 
-def test_book_call_requests_an_open_time() -> None:
+async def test_book_call_requests_an_open_time() -> None:
     notifier = MemoryNotifier()
     model = FakeLanguageModel(
         calls(
@@ -350,7 +350,7 @@ def test_book_call_requests_an_open_time() -> None:
         ),
         says("Requested."),
     )
-    events = _chat(_handlers(model, notifier))
+    events = await _chat(_handlers(model, notifier))
     assert events[0] == ChatEvent.booked("Tue, Nov 17, 2:00 PM ET")
     assert _names(events) == ["booked", "delta", "done"]
     slot, details = notifier.call_requests[0]
@@ -372,7 +372,7 @@ def test_book_call_requests_an_open_time() -> None:
         ("2026-11-17", "14:00", "not-an-email"),
     ],
 )
-def test_book_call_rejects_closed_times_and_bad_details(
+async def test_book_call_rejects_closed_times_and_bad_details(
     day: str,
     time_of_day: str,
     email: str,
@@ -382,38 +382,38 @@ def test_book_call_rejects_closed_times_and_bad_details(
         calls("book_call", {"date": day, "time": time_of_day, "name": "Test", "email": email}),
         says("Let me check again."),
     )
-    events = _chat(_handlers(model, notifier))
+    events = await _chat(_handlers(model, notifier))
     assert _names(events) == ["delta", "done"]
     assert model.conversation.tool_results[0].is_error is True
     assert notifier.call_requests == []
 
 
-def test_chat_without_a_configured_model_is_one_error_event() -> None:
-    events = _chat(_handlers(UnconfiguredLanguageModel()))
+async def test_chat_without_a_configured_model_is_one_error_event() -> None:
+    events = await _chat(_handlers(UnconfiguredLanguageModel()))
     assert events == [ChatEvent.error(CHAT_UNAVAILABLE)]
     assert CONTACT_EMAIL in CHAT_UNAVAILABLE
     assert CONTACT_PHONE in CHAT_UNAVAILABLE
 
 
-def test_model_failures_become_friendly_error_events() -> None:
-    busy = _chat(_handlers(FakeLanguageModel(LlmRateLimited("busy"))))
+async def test_model_failures_become_friendly_error_events() -> None:
+    busy = await _chat(_handlers(FakeLanguageModel(LlmRateLimited("busy"))))
     assert busy == [ChatEvent.error(CHAT_BUSY)]
-    down = _chat(_handlers(FakeLanguageModel(LlmError("down"))))
+    down = await _chat(_handlers(FakeLanguageModel(LlmError("down"))))
     assert down == [ChatEvent.error(CHAT_UNAVAILABLE)]
 
 
-def test_an_unparseable_turn_is_reissued_a_limited_number_of_times() -> None:
+async def test_an_unparseable_turn_is_reissued_a_limited_number_of_times() -> None:
     recovered = FakeLanguageModel(LlmMalformedOutput("bad"), says("Recovered."))
-    assert _names(_chat(_handlers(recovered))) == ["delta", "done"]
+    assert _names(await _chat(_handlers(recovered))) == ["delta", "done"]
     assert recovered.conversation.turns_started == 2
 
     stuck = FakeLanguageModel(*[LlmMalformedOutput("bad") for _ in range(3)])
-    assert _chat(_handlers(stuck)) == [ChatEvent.error(CHAT_UNAVAILABLE)]
+    assert await _chat(_handlers(stuck)) == [ChatEvent.error(CHAT_UNAVAILABLE)]
 
 
-def test_a_refusal_points_to_the_team() -> None:
+async def test_a_refusal_points_to_the_team() -> None:
     model = FakeLanguageModel([LlmTurnEnd(stop_reason="refusal")])
-    assert _chat(_handlers(model)) == [ChatEvent.delta(CHAT_DECLINED), ChatEvent.done()]
+    assert await _chat(_handlers(model)) == [ChatEvent.delta(CHAT_DECLINED), ChatEvent.done()]
 
 
 def test_chat_is_limited_per_caller_before_the_stream_starts() -> None:
@@ -435,9 +435,9 @@ def test_chat_rejects_unreadable_history_before_the_stream_starts() -> None:
         handlers.chat.open(ChatCommand(messages=(("assistant", "Hello"),), client_key=VISITOR))
 
 
-def test_contact_form_lead_is_delivered() -> None:
+async def test_contact_form_lead_is_delivered() -> None:
     notifier = MemoryNotifier()
-    _handlers(FakeLanguageModel(), notifier).submit_lead.execute(_lead_command())
+    await _handlers(FakeLanguageModel(), notifier).submit_lead.execute(_lead_command())
     assert notifier.leads == [
         (
             "contact_form",
@@ -453,37 +453,37 @@ def test_contact_form_lead_is_delivered() -> None:
     ]
 
 
-def test_contact_form_honeypot_is_accepted_and_dropped() -> None:
+async def test_contact_form_honeypot_is_accepted_and_dropped() -> None:
     notifier = MemoryNotifier()
     handlers = _handlers(FakeLanguageModel(), notifier)
-    handlers.submit_lead.execute(_lead_command(website="https://spam.example.test"))
+    await handlers.submit_lead.execute(_lead_command(website="https://spam.example.test"))
     assert notifier.leads == []
 
 
-def test_contact_form_needs_a_name_and_a_valid_email() -> None:
+async def test_contact_form_needs_a_name_and_a_valid_email() -> None:
     handlers = _handlers(FakeLanguageModel())
     with pytest.raises(ConciergeInputError):
-        handlers.submit_lead.execute(_lead_command(name=" "))
+        await handlers.submit_lead.execute(_lead_command(name=" "))
     with pytest.raises(ConciergeInputError):
-        handlers.submit_lead.execute(_lead_command(email=""))
+        await handlers.submit_lead.execute(_lead_command(email=""))
     with pytest.raises(ConciergeInputError):
-        handlers.submit_lead.execute(_lead_command(email="not-an-email"))
+        await handlers.submit_lead.execute(_lead_command(email="not-an-email"))
 
 
-def test_contact_form_reports_when_the_team_cannot_be_told() -> None:
+async def test_contact_form_reports_when_the_team_cannot_be_told() -> None:
     handlers = _handlers(FakeLanguageModel(), MemoryNotifier(fail=True))
     with pytest.raises(LeadDeliveryError) as raised:
-        handlers.submit_lead.execute(_lead_command())
+        await handlers.submit_lead.execute(_lead_command())
     assert CONTACT_EMAIL in raised.value.message
     assert CONTACT_PHONE in raised.value.message
 
 
-def test_submissions_are_limited_per_caller() -> None:
+async def test_submissions_are_limited_per_caller() -> None:
     handlers = _handlers(FakeLanguageModel())
     for _ in range(5):
-        handlers.submit_lead.execute(_lead_command())
+        await handlers.submit_lead.execute(_lead_command())
     with pytest.raises(RateLimitedError):
-        handlers.submit_lead.execute(_lead_command())
+        await handlers.submit_lead.execute(_lead_command())
 
 
 def test_email_notifier_sends_to_the_configured_recipient() -> None:

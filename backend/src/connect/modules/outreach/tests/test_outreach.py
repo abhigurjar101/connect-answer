@@ -48,44 +48,44 @@ def _settings(**changes: object) -> Settings:
 # Hiring and settings
 
 
-def test_nothing_exists_until_sam_is_hired() -> None:
-    overview = World().desk.overview(TENANT)
+async def test_nothing_exists_until_sam_is_hired() -> None:
+    overview = await World().desk.overview(TENANT)
     assert overview.agent is None
     assert overview.checklist is None
 
 
-def test_hiring_starts_in_manual_and_test_mode() -> None:
+async def test_hiring_starts_in_manual_and_test_mode() -> None:
     world = World()
-    agent = world.desk.hire(OWNER, TENANT, business_name="  Example   Supply Co ")
+    agent = await world.desk.hire(OWNER, TENANT, business_name="  Example   Supply Co ")
     assert agent.settings.business_name == "Example Supply Co"
     assert agent.settings.mode == "manual"
     assert agent.settings.test_mode is True
     assert agent.settings.daily_cap == 25
 
 
-def test_hiring_twice_keeps_the_first_settings() -> None:
+async def test_hiring_twice_keeps_the_first_settings() -> None:
     world = World()
-    desk = world.hired()
-    desk.update_settings(OWNER, TENANT, _settings(daily_cap=10))
-    again = desk.hire(OWNER, TENANT, business_name="Another Name")
+    desk = await world.hired()
+    await desk.update_settings(OWNER, TENANT, _settings(daily_cap=10))
+    again = await desk.hire(OWNER, TENANT, business_name="Another Name")
     assert again.settings.daily_cap == 10
     assert again.settings.business_name == "Example Supply Co"
 
 
-def test_only_an_administrator_hires_or_changes_settings() -> None:
+async def test_only_an_administrator_hires_or_changes_settings() -> None:
     world = World()
     with pytest.raises(PermissionDeniedError):
-        world.desk.hire(MEMBER, TENANT, business_name="")
-    desk = world.hired()
+        await world.desk.hire(MEMBER, TENANT, business_name="")
+    desk = await world.hired()
     with pytest.raises(PermissionDeniedError):
-        desk.update_settings(MEMBER, TENANT, _settings())
+        await desk.update_settings(MEMBER, TENANT, _settings())
 
 
-def test_test_mode_needs_an_address_to_send_tests_to() -> None:
-    desk = World().hired()
+async def test_test_mode_needs_an_address_to_send_tests_to() -> None:
+    desk = await World().hired()
     with pytest.raises(ValidationError, match="test emails"):
-        desk.update_settings(OWNER, TENANT, _settings(test_address=""))
-    saved = desk.update_settings(OWNER, TENANT, _settings(test_mode=False, test_address=""))
+        await desk.update_settings(OWNER, TENANT, _settings(test_address=""))
+    saved = await desk.update_settings(OWNER, TENANT, _settings(test_mode=False, test_address=""))
     assert saved.settings.test_mode is False
 
 
@@ -145,81 +145,83 @@ def test_business_step_needs_both_the_name_and_the_mailing_address() -> None:
 # Leads
 
 
-def test_leads_cannot_be_added_before_sam_is_hired() -> None:
+async def test_leads_cannot_be_added_before_sam_is_hired() -> None:
     with pytest.raises(ConflictError, match="hire Sam first"):
-        World().desk.add_lead(TENANT, ADA)
+        await World().desk.add_lead(TENANT, ADA)
 
 
-def test_a_lead_is_stored_with_a_lowercase_address() -> None:
-    desk = World().hired()
-    lead = desk.add_lead(TENANT, ADA)
+async def test_a_lead_is_stored_with_a_lowercase_address() -> None:
+    desk = await World().hired()
+    lead = await desk.add_lead(TENANT, ADA)
     assert lead.email == "ada@example.com"
     assert lead.status == "active"
     assert lead.source == "manual"
 
 
-def test_the_same_address_cannot_be_added_twice() -> None:
-    desk = World().hired()
-    desk.add_lead(TENANT, ADA)
+async def test_the_same_address_cannot_be_added_twice() -> None:
+    desk = await World().hired()
+    await desk.add_lead(TENANT, ADA)
     with pytest.raises(ConflictError, match="already in your list"):
-        desk.add_lead(
+        await desk.add_lead(
             TENANT, clean_lead(email="ADA@example.com", first_name="", last_name="", company="")
         )
 
 
-def test_do_not_contact_survives_adding_the_address_again() -> None:
-    desk = World().hired()
-    lead = desk.add_lead(TENANT, ADA)
-    stopped = desk.set_do_not_contact(TENANT, lead.id, stop=True)
+async def test_do_not_contact_survives_adding_the_address_again() -> None:
+    desk = await World().hired()
+    lead = await desk.add_lead(TENANT, ADA)
+    stopped = await desk.set_do_not_contact(TENANT, lead.id, stop=True)
     assert stopped.status == "do_not_contact"
     with pytest.raises(ConflictError, match="do not contact"):
-        desk.add_lead(TENANT, ADA)
-    result = desk.import_leads(TENANT, "email\nada@example.com\n")
+        await desk.add_lead(TENANT, ADA)
+    result = await desk.import_leads(TENANT, "email\nada@example.com\n")
     assert (result.added, result.suppressed) == (0, 1)
-    assert desk.set_do_not_contact(TENANT, lead.id, stop=False).status == "active"
+    assert (await desk.set_do_not_contact(TENANT, lead.id, stop=False)).status == "active"
 
 
-def test_an_unsubscribed_or_bounced_lead_cannot_be_switched_back_on() -> None:
+async def test_an_unsubscribed_or_bounced_lead_cannot_be_switched_back_on() -> None:
     world = World()
-    desk = world.hired()
-    lead = desk.add_lead(TENANT, ADA)
+    desk = await world.hired()
+    lead = await desk.add_lead(TENANT, ADA)
     for status in ("unsubscribed", "bounced"):
         world.leads.rows[lead.id] = replace(lead, status=status)
         with pytest.raises(ConflictError):
-            desk.set_do_not_contact(TENANT, lead.id, stop=False)
+            await desk.set_do_not_contact(TENANT, lead.id, stop=False)
 
 
-def test_one_tenant_cannot_reach_another_tenants_lead() -> None:
+async def test_one_tenant_cannot_reach_another_tenants_lead() -> None:
     world = World()
-    desk = world.hired()
-    lead = desk.add_lead(TENANT, ADA)
-    desk.hire(OWNER, OTHER, business_name="Other Co")
+    desk = await world.hired()
+    lead = await desk.add_lead(TENANT, ADA)
+    await desk.hire(OWNER, OTHER, business_name="Other Co")
     with pytest.raises(NotFoundError):
-        desk.set_do_not_contact(OTHER, lead.id, stop=True)
-    assert desk.leads(OTHER, query="", status=None, limit=25, offset=0).total == 0
+        await desk.set_do_not_contact(OTHER, lead.id, stop=True)
+    assert (await desk.leads(OTHER, query="", status=None, limit=25, offset=0)).total == 0
 
 
-def test_leads_are_searched_and_filtered_by_status() -> None:
-    desk = World().hired()
-    ada = desk.add_lead(TENANT, ADA)
-    desk.add_lead(
+async def test_leads_are_searched_and_filtered_by_status() -> None:
+    desk = await World().hired()
+    ada = await desk.add_lead(TENANT, ADA)
+    await desk.add_lead(
         TENANT, clean_lead(email="bo@other.test", first_name="Bo", last_name="", company="Zed")
     )
-    desk.set_do_not_contact(TENANT, ada.id, stop=True)
-    assert desk.leads(TENANT, query="zed", status=None, limit=25, offset=0).total == 1
-    assert desk.leads(TENANT, query="", status="do_not_contact", limit=25, offset=0).total == 1
-    overview = desk.overview(TENANT)
+    await desk.set_do_not_contact(TENANT, ada.id, stop=True)
+    assert (await desk.leads(TENANT, query="zed", status=None, limit=25, offset=0)).total == 1
+    assert (
+        await desk.leads(TENANT, query="", status="do_not_contact", limit=25, offset=0)
+    ).total == 1
+    overview = await desk.overview(TENANT)
     assert (overview.active_leads, overview.stopped_leads) == (1, 1)
     with pytest.raises(ValidationError):
-        desk.leads(TENANT, query="", status="sleeping", limit=25, offset=0)
+        await desk.leads(TENANT, query="", status="sleeping", limit=25, offset=0)
 
 
 # The CSV import
 
 
-def test_import_counts_what_it_added_and_what_it_skipped() -> None:
-    desk = World().hired()
-    desk.add_lead(TENANT, ADA)
+async def test_import_counts_what_it_added_and_what_it_skipped() -> None:
+    desk = await World().hired()
+    await desk.add_lead(TENANT, ADA)
     text = (
         "First Name,Last Name,Email Address,Company,Notes\n"
         "Ada,Lovelace,ada@example.com,Acme,already here\n"
@@ -229,11 +231,11 @@ def test_import_counts_what_it_added_and_what_it_skipped() -> None:
         "\n"
         "Cy,Young,cy@example.com,,new\n"
     )
-    result = desk.import_leads(TENANT, text)
+    result = await desk.import_leads(TENANT, text)
     assert (result.added, result.duplicates, result.repeated) == (2, 1, 1)
     assert result.invalid_total == 1
     assert result.invalid[0].line == 5
-    page = desk.leads(TENANT, query="", status=None, limit=25, offset=0)
+    page = await desk.leads(TENANT, query="", status=None, limit=25, offset=0)
     assert page.total == 3
     imported = next(lead for lead in page.items if lead.email == "bo@example.com")
     assert (imported.first_name, imported.company, imported.source) == ("Bo", "Zed", "import")
@@ -268,42 +270,42 @@ def test_bad_addresses_are_rejected(value: str) -> None:
 # The email
 
 
-def test_email_is_saved_and_previewed_for_a_lead() -> None:
-    desk = World().hired()
-    desk.update_settings(OWNER, TENANT, _settings())
-    lead = desk.add_lead(TENANT, ADA)
+async def test_email_is_saved_and_previewed_for_a_lead() -> None:
+    desk = await World().hired()
+    await desk.update_settings(OWNER, TENANT, _settings())
+    lead = await desk.add_lead(TENANT, ADA)
     template = clean_template(
         subject="Quick question for {{company}}",
         body="Hi {{ firstName }},\r\n\r\nI'm {{senderName}} from {{businessName}}.",
     )
-    desk.save_template(MEMBER, TENANT, template)
-    preview = desk.preview(TENANT, lead_id=lead.id)
+    await desk.save_template(MEMBER, TENANT, template)
+    preview = await desk.preview(TENANT, lead_id=lead.id)
     assert preview.subject == "Quick question for Acme"
     assert preview.body == "Hi Ada,\n\nI'm Pat Example from Example Supply Co."
     assert preview.missing == ()
-    assert desk.overview(TENANT).template_saved is True
+    assert (await desk.overview(TENANT)).template_saved is True
 
 
-def test_preview_names_the_fields_a_lead_has_no_value_for() -> None:
-    desk = World().hired()
-    desk.add_lead(
+async def test_preview_names_the_fields_a_lead_has_no_value_for() -> None:
+    desk = await World().hired()
+    await desk.add_lead(
         TENANT, clean_lead(email="x@example.com", first_name="", last_name="", company="")
     )
-    desk.save_template(
+    await desk.save_template(
         OWNER, TENANT, clean_template(subject="Hi {{firstName}}", body="About {{company}}.")
     )
-    preview = desk.preview(TENANT, lead_id=None)
+    preview = await desk.preview(TENANT, lead_id=None)
     assert preview.subject == "Hi "
     assert preview.missing == ("firstName", "company")
 
 
-def test_preview_needs_a_saved_email_and_a_lead() -> None:
-    desk = World().hired()
+async def test_preview_needs_a_saved_email_and_a_lead() -> None:
+    desk = await World().hired()
     with pytest.raises(NotFoundError, match="save the email"):
-        desk.preview(TENANT, lead_id=None)
-    desk.save_template(OWNER, TENANT, clean_template(subject="Hello", body="Hi."))
+        await desk.preview(TENANT, lead_id=None)
+    await desk.save_template(OWNER, TENANT, clean_template(subject="Hello", body="Hi."))
     with pytest.raises(NotFoundError, match="add a lead"):
-        desk.preview(TENANT, lead_id=None)
+        await desk.preview(TENANT, lead_id=None)
 
 
 @pytest.mark.parametrize(

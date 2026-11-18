@@ -32,10 +32,10 @@ class CreateTenant:
         self._outbox = outbox
         self._clock = clock or utcnow
 
-    def execute(self, command: CreateTenantCommand) -> Tenant:
+    async def execute(self, command: CreateTenantCommand) -> Tenant:
         name = validate_name(command.name)
         slug = validate_slug(command.slug)
-        if self._tenants.get_by_slug(slug) is not None:
+        if await self._tenants.get_by_slug(slug) is not None:
             raise ConflictError("slug already exists")
         now = self._clock()
         tenant = Tenant(
@@ -49,7 +49,7 @@ class CreateTenant:
             organization_type="other_healthcare" if command.healthcare_enabled else "business",
             lifecycle_status="active",
         )
-        self._tenants.add(tenant)
+        await self._tenants.add(tenant)
         self._outbox.append(
             tenant_id=tenant.id.value,
             event_type=TENANT_CREATED.type,
@@ -67,8 +67,8 @@ class GetTenant:
     def __init__(self, tenants: TenantRepository) -> None:
         self._tenants = tenants
 
-    def execute(self, tenant_id: UUID) -> Tenant:
-        tenant = self._tenants.get(TenantId(tenant_id))
+    async def execute(self, tenant_id: UUID) -> Tenant:
+        tenant = await self._tenants.get(TenantId(tenant_id))
         if tenant is None:
             raise NotFoundError("tenant not found")
         return tenant
@@ -78,14 +78,14 @@ class ListTenants:
     def __init__(self, tenants: TenantRepository) -> None:
         self._tenants = tenants
 
-    def execute(
+    async def execute(
         self,
         *,
         tenant_ids: frozenset[UUID] | None,
         limit: int,
         cursor: UUID | None,
     ) -> Page[Tenant]:
-        window = self._tenants.list_window(tenant_ids=tenant_ids, limit=limit, cursor=cursor)
+        window = await self._tenants.list_window(tenant_ids=tenant_ids, limit=limit, cursor=cursor)
         return page_from(window, limit=limit, cursor_of=lambda tenant: str(tenant.id.value))
 
 
@@ -102,11 +102,11 @@ class AddMembership:
         self._outbox = outbox
         self._clock = clock or utcnow
 
-    def execute(self, command: AddMembershipCommand) -> Membership:
+    async def execute(self, command: AddMembershipCommand) -> Membership:
         tenant_id = TenantId(command.tenant_id)
-        if self._tenants.get(tenant_id) is None:
+        if await self._tenants.get(tenant_id) is None:
             raise NotFoundError("tenant not found")
-        if self._memberships.get_by_user(tenant_id, command.user_id) is not None:
+        if await self._memberships.get_by_user(tenant_id, command.user_id) is not None:
             raise ConflictError("membership already exists")
         now = self._clock()
         membership = Membership.create(
@@ -115,7 +115,7 @@ class AddMembership:
             role=command.role,
             created_at=now,
         )
-        self._memberships.add(membership)
+        await self._memberships.add(membership)
         self._outbox.append(
             tenant_id=tenant_id.value,
             event_type=MEMBERSHIP_ADDED.type,

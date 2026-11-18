@@ -8,7 +8,7 @@ twice: the database allows one real email per lead for each step.
 
 from __future__ import annotations
 
-from contextlib import ExitStack
+from contextlib import AsyncExitStack
 from uuid import UUID
 
 import structlog
@@ -45,34 +45,38 @@ from connect.platform.tenancy.context import apply_session_context, role_enforce
 log = structlog.get_logger()
 
 
-def _sam_tenants(databases: Databases) -> list[UUID]:
+async def _sam_tenants(databases: Databases) -> list[UUID]:
     """Active organizations paying for Sam. Billing, in the control plane, owns the
     answer; each job then looks in the organization's own database (ADR-002)."""
     session = databases.control_plane()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             log.error("scheduler.rls_bypass")
             return []
-        apply_session_context(
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
         active = (
-            session.execute(text("SELECT id FROM tenants WHERE status = 'active'")).scalars().all()
+            (await session.execute(text("SELECT id FROM tenants WHERE status = 'active'")))
+            .scalars()
+            .all()
         )
         paying = [
-            tenant_id for tenant_id in active if has_employee(session, tenant_id, EMPLOYEE_KEY)
+            tenant_id
+            for tenant_id in active
+            if await has_employee(session, tenant_id, EMPLOYEE_KEY)
         ]
-        session.rollback()
+        await session.rollback()
         return paying
     except Exception:
-        session.rollback()
+        await session.rollback()
         log.exception("outreach.list_failed")
         return []
     finally:
-        session.close()
+        await session.close()
 
 
-def send_outreach(settings: Settings) -> int:
+async def send_outreach(settings: Settings) -> int:
     """Give every running Sam one pass. Returns how many emails went out."""
     secrets = build_secret_box(settings.secret_key if settings.api_public_url_usable else "")
     if secrets is None:
@@ -80,14 +84,14 @@ def send_outreach(settings: Settings) -> int:
     google = GoogleMailClient()
     microsoft = build_microsoft_mail(settings)
     databases = get_databases(settings)
-    tenants = _sam_tenants(databases)
+    tenants = await _sam_tenants(databases)
 
     total = 0
     for tenant_id in tenants:
-        stack = ExitStack()
+        stack = AsyncExitStack()
         try:
-            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
-            if tenant_id not in SqlAgentStore(session).running_tenants():
+            session = await stack.enter_async_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in await SqlAgentStore(session).running_tenants():
                 continue
 
             checkpoint = session.commit
@@ -105,19 +109,19 @@ def send_outreach(settings: Settings) -> int:
                 api_public_url=settings.api_public_url,
                 checkpoint=checkpoint,
             )
-            result = desk.run_automatic(tenant_id)
-            session.commit()
+            result = await desk.run_automatic(tenant_id)
+            await session.commit()
             if result is not None:
                 total += result.sent
         except Exception:
             # One organization's trouble must not stop the others.
             log.exception("outreach.pass_failed", tenant_id=str(tenant_id))
         finally:
-            stack.close()
+            await stack.aclose()
     return total
 
 
-def read_replies(settings: Settings) -> int:
+async def read_replies(settings: Settings) -> int:
     """Look at every connected mailbox for replies to Sam's emails. A reply stops that
     lead's follow-ups and, if it sounds interested, lands in Hot leads. Returns how many
     new replies were found."""
@@ -127,14 +131,14 @@ def read_replies(settings: Settings) -> int:
     google = GoogleMailClient()
     microsoft = build_microsoft_mail(settings)
     databases = get_databases(settings)
-    tenants = _sam_tenants(databases)
+    tenants = await _sam_tenants(databases)
 
     total = 0
     for tenant_id in tenants:
-        stack = ExitStack()
+        stack = AsyncExitStack()
         try:
-            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
-            if tenant_id not in SqlMailboxStore(session).readable_tenants():
+            session = await stack.enter_async_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in await SqlMailboxStore(session).readable_tenants():
                 continue
 
             checkpoint = session.commit
@@ -162,17 +166,17 @@ def read_replies(settings: Settings) -> int:
                     app_url=settings.web_base_url,
                 ),
             )
-            total += desk.check(tenant_id).found
-            session.commit()
+            total += (await desk.check(tenant_id)).found
+            await session.commit()
         except Exception:
             # One organization's trouble must not stop the others.
             log.exception("outreach.replies_failed", tenant_id=str(tenant_id))
         finally:
-            stack.close()
+            await stack.aclose()
     return total
 
 
-def send_summaries(settings: Settings) -> int:
+async def send_summaries(settings: Settings) -> int:
     """Send the summary email to each organization that asked for one, once it is due.
     Returns how many went out."""
     secrets = build_secret_box(settings.secret_key if settings.api_public_url_usable else "")
@@ -181,14 +185,14 @@ def send_summaries(settings: Settings) -> int:
     google = GoogleMailClient()
     microsoft = build_microsoft_mail(settings)
     databases = get_databases(settings)
-    tenants = _sam_tenants(databases)
+    tenants = await _sam_tenants(databases)
 
     total = 0
     for tenant_id in tenants:
-        stack = ExitStack()
+        stack = AsyncExitStack()
         try:
-            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
-            if tenant_id not in SqlAgentStore(session).summary_tenants():
+            session = await stack.enter_async_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in await SqlAgentStore(session).summary_tenants():
                 continue
 
             checkpoint = session.commit
@@ -202,16 +206,16 @@ def send_summaries(settings: Settings) -> int:
                 secrets=secrets,
                 checkpoint=checkpoint,
             )
-            total += 1 if desk.send(tenant_id, only_if_due=True) else 0
-            session.commit()
+            total += 1 if await desk.send(tenant_id, only_if_due=True) else 0
+            await session.commit()
         except Exception:
             log.exception("outreach.summary_failed", tenant_id=str(tenant_id))
         finally:
-            stack.close()
+            await stack.aclose()
     return total
 
 
-def run_crawls(settings: Settings) -> int:
+async def run_crawls(settings: Settings) -> int:
     """Start website reads that never started, and queue a fresh read of each site once a
     month so the Brain keeps up. Returns how many reads ran."""
     from datetime import timedelta
@@ -229,23 +233,25 @@ def run_crawls(settings: Settings) -> int:
 
     databases = get_databases(settings)
     now = utcnow()
-    tenants = _sam_tenants(databases)
+    tenants = await _sam_tenants(databases)
 
     writer = build_writer(settings)
     pages = SafePageReader()
     ran = 0
     for tenant_id in tenants:
-        stack = ExitStack()
+        stack = AsyncExitStack()
         try:
-            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
+            session = await stack.enter_async_context(databases.tenant(tenant_id, role="worker"))
             store = SqlCrawlStore(session)
             jobs: list[tuple[UUID | None, str]] = [
                 (crawl, "")
-                for _tenant, crawl in store.waiting(queued_before=now - timedelta(minutes=2))
+                for _tenant, crawl in await store.waiting(queued_before=now - timedelta(minutes=2))
             ]
             jobs += [
                 (None, url)
-                for _tenant, url in store.due_again(done_before=now - timedelta(days=RECRAWL_DAYS))
+                for _tenant, url in await store.due_again(
+                    done_before=now - timedelta(days=RECRAWL_DAYS)
+                )
             ]
             checkpoint = session.commit
 
@@ -261,19 +267,21 @@ def run_crawls(settings: Settings) -> int:
                 checkpoint=checkpoint,
             )
             for crawl_id, url in jobs:
-                started = crawl_id if crawl_id is not None else desk.queue(tenant_id, url).id
-                checkpoint()
-                desk.run(tenant_id, started)
-                session.commit()
+                started = (
+                    crawl_id if crawl_id is not None else (await desk.queue(tenant_id, url)).id
+                )
+                await checkpoint()
+                await desk.run(tenant_id, started)
+                await session.commit()
                 ran += 1
         except Exception:
             log.exception("outreach.crawl_failed", tenant_id=str(tenant_id))
         finally:
-            stack.close()
+            await stack.aclose()
     return ran
 
 
-def write_weekly_reports(settings: Settings) -> int:
+async def write_weekly_reports(settings: Settings) -> int:
     """On Monday from 8 in the morning, local time, keep last week's report for every
     organization and email it to those who asked. Returns how many were emailed."""
     from zoneinfo import ZoneInfo
@@ -285,17 +293,17 @@ def write_weekly_reports(settings: Settings) -> int:
     )
 
     databases = get_databases(settings)
-    tenants = _sam_tenants(databases)
+    tenants = await _sam_tenants(databases)
 
     now = utcnow()
     emailed = 0
     for tenant_id in tenants:
-        stack = ExitStack()
+        stack = AsyncExitStack()
         try:
-            session = stack.enter_context(databases.tenant(tenant_id, role="worker"))
-            if tenant_id not in SqlAgentStore(session).report_tenants():
+            session = await stack.enter_async_context(databases.tenant(tenant_id, role="worker"))
+            if tenant_id not in await SqlAgentStore(session).report_tenants():
                 continue
-            agent = SqlAgentStore(session).get(tenant_id)
+            agent = await SqlAgentStore(session).get(tenant_id)
             if agent is None:
                 continue
             local = now.astimezone(ZoneInfo(agent.settings.time_zone))
@@ -304,7 +312,7 @@ def write_weekly_reports(settings: Settings) -> int:
 
             checkpoint = session.commit
 
-            report = WeeklyDesk(
+            report = await WeeklyDesk(
                 agents=SqlAgentStore(session),
                 reports=SqlReportStore(session),
                 archive=SqlArchiveStore(session),
@@ -314,11 +322,11 @@ def write_weekly_reports(settings: Settings) -> int:
                 app_url=settings.web_base_url,
                 checkpoint=checkpoint,
             ).write_last_week(tenant_id)
-            session.commit()
+            await session.commit()
             if report is not None and report.emailed_at is not None:
                 emailed += 1
         except Exception:
             log.exception("outreach.weekly_failed", tenant_id=str(tenant_id))
         finally:
-            stack.close()
+            await stack.aclose()
     return emailed

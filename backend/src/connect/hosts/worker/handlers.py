@@ -1,6 +1,8 @@
 """Outbox handlers the worker runs, keyed by event type."""
 
-from sqlalchemy.orm import Session
+import asyncio
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.hosts.email import build_email_sender
 from connect.integrations.ports import EmailSender
@@ -13,10 +15,12 @@ from connect.platform.messaging.relay import OutboxHandler, OutboxMessage
 
 
 def email_handler(sender: EmailSender) -> OutboxHandler:
-    def handle(session: Session, message: OutboxMessage) -> None:
+    async def handle(session: AsyncSession, message: OutboxMessage) -> None:
         del session
         request = parse_email_request(message.payload)
-        sender.send(to=request.to, subject=request.subject, body=request.body)
+        await asyncio.to_thread(
+            sender.send, to=request.to, subject=request.subject, body=request.body
+        )
 
     return handle
 

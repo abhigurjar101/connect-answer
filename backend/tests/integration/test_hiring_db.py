@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.hosts.payments import has_employee, setup_check
 from connect.hosts.scheduler.billing import run_charges
@@ -48,28 +48,32 @@ def _tenants(admin_engine: Engine) -> None:
             )
 
 
-def _as_client(session: Session, tenant_id: UUID = TENANT) -> None:
-    apply_session_context(
+async def _as_client(session: AsyncSession, tenant_id: UUID = TENANT) -> None:
+    await apply_session_context(
         session, principal_kind="client", tenant_id=tenant_id, tenant_ids=frozenset({tenant_id})
     )
 
 
-def _as_billing(session: Session) -> None:
-    apply_session_context(session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset())
+async def _as_billing(session: AsyncSession) -> None:
+    await apply_session_context(
+        session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
 
 
-def _desk(session: Session, payments: FakePayments) -> EmployeeDesk:
-    def checkpoint() -> None:
-        session.commit()
-        _as_billing(session)
+async def _desk(session: AsyncSession, payments: FakePayments) -> EmployeeDesk:
+    async def checkpoint() -> None:
+        await session.commit()
+        await _as_billing(session)
 
-    _as_billing(session)
-    return employee_desk(session, payments, checkpoint)
+    await _as_billing(session)
+    return await employee_desk(session, payments, checkpoint)
 
 
-def _save_card(session: Session, payments: FakePayments, tenant_id: UUID = TENANT) -> None:
-    _as_client(session, tenant_id)
-    TenantBilling(
+async def _save_card(
+    session: AsyncSession, payments: FakePayments, tenant_id: UUID = TENANT
+) -> None:
+    await _as_client(session, tenant_id)
+    await TenantBilling(
         subscriptions=SqlSubscriptionStore(session),
         cards=SqlCardStore(session),
         invoices=SqlInvoiceStore(session),
@@ -83,65 +87,68 @@ def _save_card(session: Session, payments: FakePayments, tenant_id: UUID = TENAN
         organization="Example Co",
         token="tok_test",
     )
-    session.commit()
+    await session.commit()
 
 
-def _price(session: Session) -> int:
+async def _price(session: AsyncSession) -> int:
     """Sam's monthly price as staff have set it. The tests do not assume a figure."""
-    _as_billing(session)
-    price = session.scalar(
+    await _as_billing(session)
+    price = await session.scalar(
         text("SELECT monthly_price_cents FROM billing_plans WHERE key = :key"), {"key": KEY}
     )
-    session.rollback()
+    await session.rollback()
     assert isinstance(price, int) and price > 0
     return price
 
 
-def test_migration_adds_sams_price_with_no_trial(app_session: Session) -> None:
-    _as_billing(app_session)
-    row = app_session.execute(
-        text("SELECT kind, trial_days, active FROM billing_plans WHERE key = :key"), {"key": KEY}
+async def test_migration_adds_sams_price_with_no_trial(app_session: AsyncSession) -> None:
+    await _as_billing(app_session)
+    row = (
+        await app_session.execute(
+            text("SELECT kind, trial_days, active FROM billing_plans WHERE key = :key"),
+            {"key": KEY},
+        )
     ).one()
     assert tuple(row) == ("employee", 0, True)
 
 
-def test_hiring_is_stored_and_the_organization_can_see_it_but_not_change_it(
-    admin_engine: Engine, app_session: Session
+async def test_hiring_is_stored_and_the_organization_can_see_it_but_not_change_it(
+    admin_engine: Engine, app_session: AsyncSession
 ) -> None:
     _tenants(admin_engine)
-    price = _price(app_session)
+    price = await _price(app_session)
     payments = FakePayments()
-    _save_card(app_session, payments)
+    await _save_card(app_session, payments)
 
-    desk = _desk(app_session, payments)
-    result = desk.hire(TENANT, KEY, administrator=True, setup_complete=True)
-    app_session.commit()
+    desk = await _desk(app_session, payments)
+    result = await desk.hire(TENANT, KEY, administrator=True, setup_complete=True)
+    await app_session.commit()
     assert result.hired is True
     assert [amount for _c, amount, _k in payments.charges] == [price]
 
     # The organization's own people see that they have Sam. The other organization
     # does not have it, and sees nothing of this one's.
-    _as_client(app_session)
-    assert has_employee(app_session, TENANT, KEY) is True
-    statuses = app_session.execute(
-        text("SELECT item, status FROM billing_invoices ORDER BY item")
+    await _as_client(app_session)
+    assert await has_employee(app_session, TENANT, KEY) is True
+    statuses = (
+        await app_session.execute(text("SELECT item, status FROM billing_invoices ORDER BY item"))
     ).all()
     assert [tuple(row) for row in statuses] == [(KEY, "paid")]
-    app_session.rollback()
-    _as_client(app_session, OTHER)
-    assert has_employee(app_session, OTHER, KEY) is False
-    assert has_employee(app_session, TENANT, KEY) is False
-    app_session.rollback()
+    await app_session.rollback()
+    await _as_client(app_session, OTHER)
+    assert await has_employee(app_session, OTHER, KEY) is False
+    assert await has_employee(app_session, TENANT, KEY) is False
+    await app_session.rollback()
 
     # A browser session can never mark something paid or give itself an employee.
-    _as_client(app_session)
+    await _as_client(app_session)
     for statement in (
         "UPDATE tenant_subscriptions SET status = 'active' WHERE tenant_id = :tenant",
         "UPDATE billing_invoices SET status = 'paid' WHERE tenant_id = :tenant",
     ):
-        assert app_session.execute(text(statement), {"tenant": TENANT}).rowcount == 0  # type: ignore[attr-defined]
+        assert (await app_session.execute(text(statement), {"tenant": TENANT})).rowcount == 0  # type: ignore[attr-defined]
     with pytest.raises(DBAPIError):
-        app_session.execute(
+        await app_session.execute(
             text(
                 "INSERT INTO tenant_subscriptions (tenant_id, item, plan_id, plan_name, status,"
                 " monthly_price_cents, started_at, next_charge_at, updated_at)"
@@ -150,51 +157,57 @@ def test_hiring_is_stored_and_the_organization_can_see_it_but_not_change_it(
             ),
             {"tenant": TENANT},
         )
-    app_session.rollback()
+    await app_session.rollback()
 
 
-def test_the_hourly_run_charges_the_employee_again_a_month_later(
-    admin_engine: Engine, app_session: Session
+async def test_the_hourly_run_charges_the_employee_again_a_month_later(
+    admin_engine: Engine, app_session: AsyncSession
 ) -> None:
     _tenants(admin_engine)
-    price = _price(app_session)
+    price = await _price(app_session)
     payments = FakePayments()
-    _save_card(app_session, payments)
-    _desk(app_session, payments).hire(TENANT, KEY, administrator=True, setup_complete=True)
-    app_session.commit()
+    await _save_card(app_session, payments)
+    await (await _desk(app_session, payments)).hire(
+        TENANT, KEY, administrator=True, setup_complete=True
+    )
+    await app_session.commit()
 
     # Hiring used the real clock, so read when the next month starts.
-    _as_billing(app_session)
-    subscription = SqlSubscriptionStore(app_session).get(TENANT, KEY)
+    await _as_billing(app_session)
+    subscription = await SqlSubscriptionStore(app_session).get(TENANT, KEY)
     assert subscription is not None
     next_month = subscription.next_charge_at
     assert next_month == add_month(subscription.started_at)
-    app_session.commit()
+    await app_session.commit()
 
-    early = run_charges(app_session, payments=payments, now=next_month - timedelta(minutes=1))
+    early = await run_charges(app_session, payments=payments, now=next_month - timedelta(minutes=1))
     assert early.paid == 0
-    run = run_charges(app_session, payments=payments, now=next_month)
-    app_session.commit()
+    run = await run_charges(app_session, payments=payments, now=next_month)
+    await app_session.commit()
     assert run.paid == 1
     assert [amount for _c, amount, _k in payments.charges] == [price, price]
 
 
-def test_a_declined_hire_gives_no_access(admin_engine: Engine, app_session: Session) -> None:
+async def test_a_declined_hire_gives_no_access(
+    admin_engine: Engine, app_session: AsyncSession
+) -> None:
     _tenants(admin_engine)
     payments = FakePayments()
-    _save_card(app_session, payments)
+    await _save_card(app_session, payments)
     payments.code = 202
-    result = _desk(app_session, payments).hire(TENANT, KEY, administrator=True, setup_complete=True)
-    app_session.commit()
+    result = await (await _desk(app_session, payments)).hire(
+        TENANT, KEY, administrator=True, setup_complete=True
+    )
+    await app_session.commit()
     assert result.hired is False
     assert "insufficient funds" in result.message
-    _as_client(app_session)
-    assert has_employee(app_session, TENANT, KEY) is False
+    await _as_client(app_session)
+    assert await has_employee(app_session, TENANT, KEY) is False
 
 
-def test_setup_is_complete_only_when_every_step_is_done_or_skipped(
+async def test_setup_is_complete_only_when_every_step_is_done_or_skipped(
     admin_engine: Engine,
-    app_session: Session,
+    app_session: AsyncSession,
     database_urls: DatabaseUrls,
     tenant_dbs: TenantDatabases,
 ) -> None:
@@ -203,12 +216,12 @@ def test_setup_is_complete_only_when_every_step_is_done_or_skipped(
     try:
         setup_complete = setup_check(databases)
         # Without its own database yet, an organization cannot have finished setup.
-        _as_client(app_session)
-        assert setup_complete(app_session, TENANT) is False
-        app_session.rollback()
+        await _as_client(app_session)
+        assert await setup_complete(app_session, TENANT) is False
+        await app_session.rollback()
 
         tenant_dbs.provision(TENANT)
-        _as_client(app_session)
-        assert setup_complete(app_session, TENANT) is False
+        await _as_client(app_session)
+        assert await setup_complete(app_session, TENANT) is False
     finally:
-        databases.close()
+        await databases.close()

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.identity.application.commands import SignInCommand
 from connect.modules.identity.application.services import SignIn, SignInPolicy, SignOut
@@ -22,6 +22,7 @@ from connect.modules.identity.infrastructure.retention import purge_ended_sessio
 from connect.modules.tenants.infrastructure.directory import SqlMembershipDirectory
 from connect.platform.common.errors import ConflictError
 from connect.platform.common.ids import new_id
+from testsupport import async_sessions
 
 pytestmark = pytest.mark.integration
 
@@ -44,15 +45,15 @@ def _user(email: str = "owner@example.test") -> User:
     )
 
 
-def _add_user(session: Session, email: str = "owner@example.test") -> User:
+async def _add_user(session: AsyncSession, email: str = "owner@example.test") -> User:
     user = _user(email)
-    SqlUserRepository(session).add(user)
-    SqlCredentialStore(session).set_hash(user.id, HASHER.hash(PASSWORD), now=NOW)
+    await SqlUserRepository(session).add(user)
+    await SqlCredentialStore(session).set_hash(user.id, HASHER.hash(PASSWORD), now=NOW)
     return user
 
 
-def _sign_in(session: Session, password: str = PASSWORD) -> str:
-    result = SignIn(
+async def _sign_in(session: AsyncSession, password: str = PASSWORD) -> str:
+    result = await SignIn(
         users=SqlUserRepository(session),
         credentials=SqlCredentialStore(session),
         sessions=SqlSessionStore(session),
@@ -84,59 +85,59 @@ def _tenant_with_member(admin_engine: Engine, user: User, slug: str) -> None:
         )
 
 
-def test_a_duplicate_email_is_a_conflict(app_session: Session) -> None:
-    _add_user(app_session)
+async def test_a_duplicate_email_is_a_conflict(app_session: AsyncSession) -> None:
+    await _add_user(app_session)
     with pytest.raises(ConflictError):
-        SqlUserRepository(app_session).add(_user())
+        await SqlUserRepository(app_session).add(_user())
 
 
-def test_sign_in_stores_a_session_and_counts_failures(app_session: Session) -> None:
-    _add_user(app_session)
-    assert _sign_in(app_session, password="wrong") == "invalid"
-    token = _sign_in(app_session)
+async def test_sign_in_stores_a_session_and_counts_failures(app_session: AsyncSession) -> None:
+    await _add_user(app_session)
+    assert await _sign_in(app_session, password="wrong") == "invalid"
+    token = await _sign_in(app_session)
     assert len(token) >= 40
-    stored = app_session.execute(text("SELECT token_hash FROM user_sessions")).scalar_one()
+    stored = (await app_session.execute(text("SELECT token_hash FROM user_sessions"))).scalar_one()
     assert stored != token
     for _ in range(4):
-        _sign_in(app_session, password="wrong")
-    assert _sign_in(app_session) == "throttled"
+        await _sign_in(app_session, password="wrong")
+    assert await _sign_in(app_session) == "throttled"
 
 
-def test_the_authenticator_builds_a_principal_with_only_the_persons_tenants(
-    app_session: Session,
+async def test_the_authenticator_builds_a_principal_with_only_the_persons_tenants(
+    app_session: AsyncSession,
     app_engine: Engine,
     admin_engine: Engine,
 ) -> None:
-    mine = _add_user(app_session)
-    theirs = _add_user(app_session, "other@example.test")
-    token = _sign_in(app_session)
-    app_session.commit()
+    mine = await _add_user(app_session)
+    theirs = await _add_user(app_session, "other@example.test")
+    token = await _sign_in(app_session)
+    await app_session.commit()
     _tenant_with_member(admin_engine, mine, "mine")
     _tenant_with_member(admin_engine, theirs, "theirs")
 
     authenticator = SqlSessionAuthenticator(
-        sessionmaker(bind=app_engine), policy=POLICY, directory=SqlMembershipDirectory
+        async_sessions(app_engine), policy=POLICY, directory=SqlMembershipDirectory
     )
-    principal = authenticator.authenticate(token)
+    principal = await authenticator.authenticate(token)
     assert principal is not None
     assert principal.kind == "client"
     assert principal.user_id == mine.id
     assert len(principal.tenant_ids) == 1
-    assert [item.slug for item in SqlMembershipDirectory(app_session).tenants_for(mine.id)] == [
-        "mine"
-    ]
+    assert [
+        item.slug for item in await SqlMembershipDirectory(app_session).tenants_for(mine.id)
+    ] == ["mine"]
 
-    SignOut(sessions=SqlSessionStore(app_session), events=SqlAuthEventLog(app_session)).execute(
-        token
-    )
-    app_session.commit()
-    assert authenticator.authenticate(token) is None
-    assert authenticator.authenticate("not-a-token") is None
+    await SignOut(
+        sessions=SqlSessionStore(app_session), events=SqlAuthEventLog(app_session)
+    ).execute(token)
+    await app_session.commit()
+    assert await authenticator.authenticate(token) is None
+    assert await authenticator.authenticate("not-a-token") is None
 
 
-def test_ended_sessions_are_purged(app_session: Session) -> None:
-    _add_user(app_session)
-    _sign_in(app_session)
-    assert purge_ended_sessions(app_session, ended_before=datetime.now(UTC)) == 0
+async def test_ended_sessions_are_purged(app_session: AsyncSession) -> None:
+    await _add_user(app_session)
+    await _sign_in(app_session)
+    assert await purge_ended_sessions(app_session, ended_before=datetime.now(UTC)) == 0
     future = datetime.now(UTC) + POLICY.session_lifetime + timedelta(days=1)
-    assert purge_ended_sessions(app_session, ended_before=future) == 1
+    assert await purge_ended_sessions(app_session, ended_before=future) == 1

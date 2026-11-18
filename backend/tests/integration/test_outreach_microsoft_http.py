@@ -2,7 +2,7 @@
 the signed-in routes, Microsoft's return address, IT approval, a shared mailbox waiting for
 "Send As", and that one organization never touches another's mailbox."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -74,14 +74,17 @@ class Rig:
         assert response.headers["cache-control"] == "no-store"
         return parse_qs(urlparse(location).query)
 
-    def row(self, tenant: UUID = A) -> Any:
+    async def row(self, tenant: UUID = A) -> Any:
         """The mailbox row in the organization's own database. Each database holds at most
         its own organization's one row."""
-        with self.tenant_dbs.session(tenant) as session:
-            rows = session.execute(
-                text(
-                    "SELECT tenant_id, provider, state, address, connected_user, mailbox_type,"
-                    " client_id, pending_hash, refresh_token_sealed, can_read FROM sales_mailboxes"
+        async with self.tenant_dbs.session(tenant) as session:
+            rows = (
+                await session.execute(
+                    text(
+                        "SELECT tenant_id, provider, state, address, connected_user, mailbox_type,"
+                        " client_id, pending_hash, refresh_token_sealed, can_read"
+                        " FROM sales_mailboxes"
+                    )
                 )
             ).all()
         assert all(found.tenant_id == tenant for found in rows)
@@ -89,9 +92,9 @@ class Rig:
         return rows[0] if rows else None
 
 
-def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
-    with tenant_dbs.session(tenant) as session:
-        SalesDesk(
+async def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
+    async with tenant_dbs.session(tenant) as session:
+        await SalesDesk(
             agents=SqlAgentStore(session),
             leads=SqlLeadStore(session),
             templates=SqlTemplateStore(session),
@@ -100,16 +103,16 @@ def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
             groups=SqlGroupStore(session),
             clock=lambda: NOW,
         ).hire(Actor(user_id=USER, administrator=True), tenant, business_name="Example Co")
-        session.commit()
+        await session.commit()
 
 
 @pytest.fixture
-def rig(
+async def rig(
     database_urls: DatabaseUrls,
     admin_engine: Engine,
     tenant_dbs: TenantDatabases,
     clean_database: None,
-) -> Iterator[Rig]:
+) -> AsyncIterator[Rig]:
     with admin_engine.begin() as connection:
         for tenant, slug in ((A, "alpha"), (B, "beta")):
             connection.execute(
@@ -121,10 +124,10 @@ def rig(
                 {"id": tenant, "name": slug.title(), "slug": slug, "now": NOW},
             )
     tenant_dbs.provision_all()
-    _hire(tenant_dbs, A)
-    _hire(tenant_dbs, B)
+    await _hire(tenant_dbs, A)
+    await _hire(tenant_dbs, B)
     dispose_engine()
-    set_databases(None)
+    await set_databases(None)
     app = create_app(
         database_urls.settings(
             auth_dev_bypass=True,
@@ -136,11 +139,18 @@ def rig(
     )
     microsoft = FakeMicrosoft()
     state: dict[str, Rig] = {}
+
+    async def role(_s: Any, _t: Any, _u: Any) -> str | None:
+        return state["rig"].role
+
+    async def paid(_s: Any, _t: Any, _k: Any) -> bool:
+        return True
+
     app.state.outreach = replace(
         app.state.outreach,
         microsoft=microsoft,
-        member_role=lambda _s, _t, _u: state["rig"].role,
-        has_employee=lambda _s, _t, _k: True,
+        member_role=role,
+        has_employee=paid,
     )
     state["rig"] = Rig(TestClient(app), tenant_dbs, microsoft)
     try:
@@ -149,18 +159,18 @@ def rig(
         dispose_engine()
 
 
-def test_signing_in_with_microsoft_connects_the_mailbox(rig: Rig) -> None:
+async def test_signing_in_with_microsoft_connects_the_mailbox(rig: Rig) -> None:
     before = rig.call("GET", "/mailbox").json()
     assert before["state"] == "none" and before["microsoft_available"] is True
     state = rig.start({"mailbox_type": "own", "read_replies": True})
-    assert rig.row().state == "app_saved" and rig.row().pending_hash
+    assert (await rig.row()).state == "app_saved" and (await rig.row()).pending_hash
     query = rig.back(state=state, code="the-code")
     assert query == {
         "mailbox": ["connected"],
         "address": ["pat@contoso.example.test"],
         "provider": ["microsoft"],
     }
-    row = rig.row()
+    row = await rig.row()
     assert (row.provider, row.state, row.client_id, row.pending_hash) == (
         "microsoft",
         "connected",
@@ -184,13 +194,13 @@ def test_the_link_works_once_and_cannot_be_made_up(rig: Rig) -> None:
     assert len(rig.microsoft.connects) == 1
 
 
-def test_an_organization_that_needs_it_approval_is_sent_to_ask_it(rig: Rig) -> None:
+async def test_an_organization_that_needs_it_approval_is_sent_to_ask_it(rig: Rig) -> None:
     state = rig.start()
     query = rig.back(
         state=state, error="access_denied", error_description="AADSTS65001: needs consent"
     )
     assert query["mailbox"] == ["admin_consent"]
-    assert rig.row().pending_hash == ""
+    assert (await rig.row()).pending_hash == ""
     consent = rig.call("GET", "/mailbox/microsoft/admin-consent").json()
     assert consent["url"] in consent["body"]
     approved = rig.back(admin_consent="True", tenant="their-tenant", state=state_of(consent["url"]))
@@ -199,12 +209,12 @@ def test_an_organization_that_needs_it_approval_is_sent_to_ask_it(rig: Rig) -> N
     assert refused["mailbox"] == ["error"]
 
 
-def test_a_shared_mailbox_without_send_as_waits_and_can_be_checked_again(rig: Rig) -> None:
+async def test_a_shared_mailbox_without_send_as_waits_and_can_be_checked_again(rig: Rig) -> None:
     rig.microsoft.send_errors = [SendAsDenied('Ask IT for "Send As".')]
     state = rig.start({"mailbox_type": "shared", "shared_address": "sam@contoso.example.test"})
     query = rig.back(state=state, code="the-code")
     assert query["mailbox"] == ["needs_it_setup"] and "Send As" in query["message"][0]
-    row = rig.row()
+    row = await rig.row()
     assert (row.state, row.address, row.connected_user, row.mailbox_type) == (
         "needs_it_setup",
         "sam@contoso.example.test",
@@ -227,14 +237,14 @@ def test_bad_input_and_members_are_refused(rig: Rig) -> None:
     assert rig.call("GET", "/mailbox/microsoft/admin-consent").status_code == 403
 
 
-def test_one_organization_never_touches_anothers_mailbox(rig: Rig) -> None:
+async def test_one_organization_never_touches_anothers_mailbox(rig: Rig) -> None:
     rig.back(state=rig.start(tenant=A), code="code-a")
-    assert rig.row(B) is None
+    assert await rig.row(B) is None
     # B's own link connects only B.
     rig.back(state=rig.start(tenant=B), code="code-b")
-    assert rig.row(A).state == "connected" and rig.row(B).state == "connected"
+    assert (await rig.row(A)).state == "connected" and (await rig.row(B)).state == "connected"
     rig.call("DELETE", "/mailbox", tenant=B)
-    assert rig.row(B) is None and rig.row(A) is not None
+    assert await rig.row(B) is None and await rig.row(A) is not None
 
 
 def test_switching_off_microsoft_shows_it_and_refuses_politely(rig: Rig) -> None:

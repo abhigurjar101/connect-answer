@@ -63,6 +63,8 @@ module "key_vault" {
   sku_name                      = var.key_vault_sku_name
   allowed_ip_ranges             = var.operator_ip_ranges
   secrets_officer_principal_ids = var.secrets_officer_principal_ids
+  image_signing_key             = var.image_signing_key
+  image_signer_principal_ids    = var.image_signer_principal_ids
   private_endpoint_subnet_id    = module.network.private_endpoints_subnet_id
   private_dns_zone_id           = module.network.private_dns_zone_ids["vault"]
   log_analytics_workspace_id    = module.log_analytics.id

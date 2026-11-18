@@ -142,35 +142,37 @@ class DraftResponse(BaseModel):
 
 
 @router.get("/brain")
-def get_brain(client: Client) -> BrainResponse:
-    return BrainResponse.of(client.brain.view(client.tenant_id))
+async def get_brain(client: Client) -> BrainResponse:
+    return BrainResponse.of(await client.brain.view(client.tenant_id))
 
 
 @router.post("/brain/facts", status_code=201)
-def add_fact(body: FactBody, client: Client) -> FactResponse:
+async def add_fact(body: FactBody, client: Client) -> FactResponse:
     return FactResponse.of(
-        client.brain.add_fact(client.tenant_id, kind=body.kind, text=body.text, pinned=body.pinned)
+        await client.brain.add_fact(
+            client.tenant_id, kind=body.kind, text=body.text, pinned=body.pinned
+        )
     )
 
 
 @router.put("/brain/facts/{fact_id}")
-def edit_fact(fact_id: UUID, body: FactBody, client: Client) -> FactResponse:
+async def edit_fact(fact_id: UUID, body: FactBody, client: Client) -> FactResponse:
     return FactResponse.of(
-        client.brain.edit_fact(
+        await client.brain.edit_fact(
             client.tenant_id, fact_id, kind=body.kind, text=body.text, pinned=body.pinned
         )
     )
 
 
 @router.delete("/brain/facts/{fact_id}", status_code=204)
-def delete_fact(fact_id: UUID, client: Client) -> None:
-    client.brain.delete_fact(client.tenant_id, fact_id)
+async def delete_fact(fact_id: UUID, client: Client) -> None:
+    await client.brain.delete_fact(client.tenant_id, fact_id)
 
 
 @router.post("/brain/learn")
-def learn(body: LearnBody, client: Client) -> LearnResponse:
+async def learn(body: LearnBody, client: Client) -> LearnResponse:
     """Teach Sam from typed text, a document's text, or a public web page."""
-    result = client.brain.learn(
+    result = await client.brain.learn(
         client.tenant_id,
         source=body.source,
         text=body.text,
@@ -187,39 +189,39 @@ def learn(body: LearnBody, client: Client) -> LearnResponse:
 
 
 @router.delete("/brain/sources/{source_id}", status_code=204)
-def forget_source(source_id: UUID, client: Client) -> None:
+async def forget_source(source_id: UUID, client: Client) -> None:
     """Forget a website or document and every fact learned from it."""
-    client.brain.forget_source(client.tenant_id, source_id)
+    await client.brain.forget_source(client.tenant_id, source_id)
 
 
 @router.post("/brain/ask")
-def ask_sam(body: AskBody, client: Client) -> AskResponse:
+async def ask_sam(body: AskBody, client: Client) -> AskResponse:
     """Ask Sam a question about the business. Sam answers only from what it was taught."""
-    answer = client.brain.ask(client.tenant_id, body.question)
+    answer = await client.brain.ask(client.tenant_id, body.question)
     return AskResponse(answer=answer.text, known=answer.known)
 
 
 @router.get("/style")
-def get_style(client: Client) -> StyleResponse:
-    return StyleResponse(rules=client.brain.style(client.tenant_id))
+async def get_style(client: Client) -> StyleResponse:
+    return StyleResponse(rules=await client.brain.style(client.tenant_id))
 
 
 @router.put("/style")
-def save_style(body: StyleBody, client: Client) -> StyleResponse:
-    return StyleResponse(rules=client.brain.save_style(client.tenant_id, body.rules))
+async def save_style(body: StyleBody, client: Client) -> StyleResponse:
+    return StyleResponse(rules=await client.brain.save_style(client.tenant_id, body.rules))
 
 
 @router.post("/style/learn")
-def learn_style(body: SamplesBody, client: Client) -> StyleResponse:
+async def learn_style(body: SamplesBody, client: Client) -> StyleResponse:
     """Work out how the business writes from sample emails."""
-    return StyleResponse(rules=client.brain.learn_style(client.tenant_id, body.samples))
+    return StyleResponse(rules=await client.brain.learn_style(client.tenant_id, body.samples))
 
 
 @router.post("/email/draft")
-def draft_email(body: DraftBody, client: Client) -> DraftResponse:
+async def draft_email(body: DraftBody, client: Client) -> DraftResponse:
     """A first email written from the Brain and the writing style. It is not saved: the
     person reads it, edits it, and saves it as their own."""
-    draft, left = client.brain.draft(client.tenant_id, body.goal)
+    draft, left = await client.brain.draft(client.tenant_id, body.goal)
     return DraftResponse(subject=draft.subject, body=draft.body, left=left)
 
 
@@ -310,7 +312,7 @@ class ProfileResponse(BaseModel):
 
 
 @router.post("/brain/crawl", status_code=202)
-def read_website(
+async def read_website(
     body: CrawlBody,
     client: Client,
     background: BackgroundTasks,
@@ -319,16 +321,17 @@ def read_website(
 ) -> CrawlResponse:
     """Read every page of the website, up to 60, in the background. Ask for the profile
     to see how it is going."""
-    crawl = client.crawler.queue(client.tenant_id, body.url)
+    crawl = await client.crawler.queue(client.tenant_id, body.url)
     # The read runs in a session of its own right after the answer. Save the queued read
     # first, or that session would not find it.
-    client.commit()
+    await client.commit()
     background.add_task(run_crawl, settings, runtime, client.tenant_id, crawl.id)
     return CrawlResponse.of(crawl)
 
 
 @router.get("/brain/profile")
-def business_profile(client: Client) -> ProfileResponse:
+async def business_profile(client: Client) -> ProfileResponse:
     return ProfileResponse.of(
-        client.crawler.profile(client.tenant_id), client.crawler.recent(client.tenant_id)
+        await client.crawler.profile(client.tenant_id),
+        await client.crawler.recent(client.tenant_id),
     )

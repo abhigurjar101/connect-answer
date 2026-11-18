@@ -7,7 +7,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.outreach.application.desk import Actor, SalesDesk
 from connect.modules.outreach.domain.lead import clean_lead
@@ -45,7 +45,7 @@ def _tenants(admin_engine: Engine, tenant_dbs: TenantDatabases) -> None:
     tenant_dbs.provision_all()
 
 
-def _desk(session: Session) -> SalesDesk:
+def _desk(session: AsyncSession) -> SalesDesk:
     return SalesDesk(
         agents=SqlAgentStore(session),
         leads=SqlLeadStore(session),
@@ -57,55 +57,57 @@ def _desk(session: Session) -> SalesDesk:
     )
 
 
-def test_a_non_medical_tenant_in_setup_hires_sam_and_keeps_its_work(
+async def test_a_non_medical_tenant_in_setup_hires_sam_and_keeps_its_work(
     admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
     _tenants(admin_engine, tenant_dbs)
-    with tenant_dbs.session(TENANT) as session:
+    async with tenant_dbs.session(TENANT) as session:
         desk = _desk(session)
-        desk.hire(OWNER, TENANT, business_name="Example Co")
-        desk.add_lead(TENANT, ADA)
-        result = desk.import_leads(
+        await desk.hire(OWNER, TENANT, business_name="Example Co")
+        await desk.add_lead(TENANT, ADA)
+        result = await desk.import_leads(
             TENANT, "Email,First Name,Company\nADA@example.com,Ada,Acme\nbo@example.com,Bo,Zed\n"
         )
-        desk.save_template(OWNER, TENANT, clean_template(subject="Hi {{firstName}}", body="Hello."))
-        session.commit()
+        await desk.save_template(
+            OWNER, TENANT, clean_template(subject="Hi {{firstName}}", body="Hello.")
+        )
+        await session.commit()
 
-    with tenant_dbs.session(TENANT) as session:
+    async with tenant_dbs.session(TENANT) as session:
         desk = _desk(session)
         assert (result.added, result.duplicates) == (1, 1)
-        overview = desk.overview(TENANT)
+        overview = await desk.overview(TENANT)
         assert overview.agent is not None
         assert overview.agent.settings.test_mode is True
         assert (overview.active_leads, overview.template_saved) == (2, True)
-        assert desk.leads(TENANT, query="zed", status=None, limit=25, offset=0).total == 1
-        assert desk.preview(TENANT, lead_id=None).subject == "Hi Ada"
+        assert (await desk.leads(TENANT, query="zed", status=None, limit=25, offset=0)).total == 1
+        assert (await desk.preview(TENANT, lead_id=None)).subject == "Hi Ada"
 
 
-def test_one_tenants_database_holds_nothing_of_anothers_sam(
+async def test_one_tenants_database_holds_nothing_of_anothers_sam(
     admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
     _tenants(admin_engine, tenant_dbs)
-    with tenant_dbs.session(TENANT) as session:
+    async with tenant_dbs.session(TENANT) as session:
         desk = _desk(session)
-        desk.hire(OWNER, TENANT, business_name="Example Co")
-        lead = desk.add_lead(TENANT, ADA)
-        desk.save_template(OWNER, TENANT, clean_template(subject="Hello", body="Hi."))
-        session.commit()
+        await desk.hire(OWNER, TENANT, business_name="Example Co")
+        lead = await desk.add_lead(TENANT, ADA)
+        await desk.save_template(OWNER, TENANT, clean_template(subject="Hello", body="Hi."))
+        await session.commit()
 
     # The other tenant's database has none of it, even asked by the first tenant's id.
-    with tenant_dbs.session(OTHER) as other:
-        assert _desk(other).overview(TENANT).agent is None
-        assert SqlLeadStore(other).get(TENANT, lead.id) is None
-        assert SqlLeadStore(other).count(TENANT, query="", status=None) == 0
-        assert SqlTemplateStore(other).get(TENANT) is None
+    async with tenant_dbs.session(OTHER) as other:
+        assert (await _desk(other).overview(TENANT)).agent is None
+        assert await SqlLeadStore(other).get(TENANT, lead.id) is None
+        assert await SqlLeadStore(other).count(TENANT, query="", status=None) == 0
+        assert await SqlTemplateStore(other).get(TENANT) is None
         for table in ("sales_agents", "sales_leads", "sales_email_templates"):
-            assert other.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+            assert await other.scalar(text(f"SELECT count(*) FROM {table}")) == 0
 
 
-def test_the_control_plane_holds_no_tenant_business_data(app_session: Session) -> None:
+async def test_the_control_plane_holds_no_tenant_business_data(app_session: AsyncSession) -> None:
     """Sam's tables exist only in tenant databases."""
-    found = app_session.scalar(
+    found = await app_session.scalar(
         text(
             "SELECT count(*) FROM pg_tables"
             " WHERE schemaname = 'public' AND tablename LIKE 'sales_%'"

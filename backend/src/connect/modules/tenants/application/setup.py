@@ -99,31 +99,31 @@ class OrganizationSetup:
         self._outbox = outbox
         self._clock = clock or utcnow
 
-    def _tenant(self, tenant_id: UUID) -> Tenant:
-        tenant = self._tenants.get(tenant_id)
+    async def _tenant(self, tenant_id: UUID) -> Tenant:
+        tenant = await self._tenants.get(tenant_id)
         if tenant is None:
             raise NotFoundError("tenant not found")
         return tenant
 
-    def checklist(self, actor: Actor, tenant_id: UUID) -> tuple[Tenant, Checklist]:
+    async def checklist(self, actor: Actor, tenant_id: UUID) -> tuple[Tenant, Checklist]:
         actor.require_member()
-        tenant = self._tenant(tenant_id)
-        profile = self._kind(self._profiles.get(tenant_id), tenant)
+        tenant = await self._tenant(tenant_id)
+        profile = self._kind(await self._profiles.get(tenant_id), tenant)
         facts = OnboardingFacts(
             organization_type=tenant.organization_type,
             lifecycle_status=tenant.lifecycle_status,
             profile_complete=profile is not None and profile.is_complete,
-            branch_count=len(self._branches.list(tenant_id)),
-            member_count=len(self._members.list(tenant_id)),
-            invitation_count=len(self._invitations.list(tenant_id)),
-            skipped=self._skips.list(tenant_id),
+            branch_count=len(await self._branches.list(tenant_id)),
+            member_count=len(await self._members.list(tenant_id)),
+            invitation_count=len(await self._invitations.list(tenant_id)),
+            skipped=await self._skips.list(tenant_id),
         )
         return tenant, build_checklist(facts)
 
-    def profile(self, actor: Actor, tenant_id: UUID) -> TenantProfile:
+    async def profile(self, actor: Actor, tenant_id: UUID) -> TenantProfile:
         actor.require_member()
-        tenant = self._tenant(tenant_id)
-        found = self._profiles.get(tenant_id) or TenantProfile(tenant_id=tenant_id)
+        tenant = await self._tenant(tenant_id)
+        found = await self._profiles.get(tenant_id) or TenantProfile(tenant_id=tenant_id)
         return replace(found, medical=is_medical(tenant.organization_type))
 
     @staticmethod
@@ -132,10 +132,12 @@ class OrganizationSetup:
             return None
         return replace(profile, medical=is_medical(tenant.organization_type))
 
-    def save_profile(self, actor: Actor, tenant_id: UUID, data: ProfileInput) -> TenantProfile:
+    async def save_profile(
+        self, actor: Actor, tenant_id: UUID, data: ProfileInput
+    ) -> TenantProfile:
         """Saves a draft: any field may be empty, but a filled field must be valid."""
         actor.require_administrator()
-        tenant = self._tenant(tenant_id)
+        tenant = await self._tenant(tenant_id)
         medical = is_medical(tenant.organization_type)
         now = self._clock()
         profile = TenantProfile(
@@ -149,16 +151,16 @@ class OrganizationSetup:
             updated_at=now,
             medical=medical,
         )
-        self._profiles.save(profile, updated_by=actor.user_id, now=now)
+        await self._profiles.save(profile, updated_by=actor.user_id, now=now)
         return profile
 
-    def branches(self, actor: Actor, tenant_id: UUID) -> list[Branch]:
+    async def branches(self, actor: Actor, tenant_id: UUID) -> list[Branch]:
         actor.require_member()
-        return self._branches.list(tenant_id)
+        return await self._branches.list(tenant_id)
 
-    def add_branch(self, actor: Actor, tenant_id: UUID, data: BranchInput) -> Branch:
+    async def add_branch(self, actor: Actor, tenant_id: UUID, data: BranchInput) -> Branch:
         actor.require_administrator()
-        self._tenant(tenant_id)
+        await self._tenant(tenant_id)
         now = self._clock()
         branch = Branch(
             id=new_id(),
@@ -170,15 +172,15 @@ class OrganizationSetup:
             created_at=now,
             updated_at=now,
         )
-        self._branches.add(branch)
-        self._skips.remove(tenant_id, "branches")
+        await self._branches.add(branch)
+        await self._skips.remove(tenant_id, "branches")
         return branch
 
-    def update_branch(
+    async def update_branch(
         self, actor: Actor, tenant_id: UUID, branch_id: UUID, data: BranchInput
     ) -> Branch:
         actor.require_administrator()
-        existing = self._branches.get(tenant_id, branch_id)
+        existing = await self._branches.get(tenant_id, branch_id)
         if existing is None:
             raise NotFoundError("branch not found")
         branch = Branch(
@@ -191,32 +193,32 @@ class OrganizationSetup:
             created_at=existing.created_at,
             updated_at=self._clock(),
         )
-        self._branches.update(branch)
+        await self._branches.update(branch)
         return branch
 
-    def delete_branch(self, actor: Actor, tenant_id: UUID, branch_id: UUID) -> None:
+    async def delete_branch(self, actor: Actor, tenant_id: UUID, branch_id: UUID) -> None:
         actor.require_administrator()
-        if not self._branches.delete(tenant_id, branch_id):
+        if not await self._branches.delete(tenant_id, branch_id):
             raise NotFoundError("branch not found")
 
-    def skip(self, actor: Actor, tenant_id: UUID, section: str) -> None:
+    async def skip(self, actor: Actor, tenant_id: UUID, section: str) -> None:
         actor.require_administrator()
         key = parse_skippable(section)
-        _tenant, checklist = self.checklist(actor, tenant_id)
+        _tenant, checklist = await self.checklist(actor, tenant_id)
         target = next(item for item in checklist.sections if item.key == key)
         if not target.skippable:
             raise ConflictError("this section is required for your organization type")
-        self._skips.add(tenant_id, key, now=self._clock())
+        await self._skips.add(tenant_id, key, now=self._clock())
 
-    def request_go_live(self, actor: Actor, tenant_id: UUID) -> None:
+    async def request_go_live(self, actor: Actor, tenant_id: UUID) -> None:
         """Send the tenant to staff for approval. It does not activate anything."""
         actor.require_administrator()
-        tenant, checklist = self.checklist(actor, tenant_id)
+        tenant, checklist = await self.checklist(actor, tenant_id)
         if tenant.lifecycle_status != "onboarding":
             raise ConflictError("this organization is not in setup")
         if not checklist.can_request_go_live:
             raise ConflictError("finish the required setup sections first")
-        if not self._tenants.request_go_live(tenant_id):
+        if not await self._tenants.request_go_live(tenant_id):
             raise ConflictError("this organization is not in setup")
         self._outbox.append(
             tenant_id=tenant_id,

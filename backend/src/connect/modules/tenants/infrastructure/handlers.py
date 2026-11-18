@@ -5,9 +5,10 @@ so a stored token always belongs to an email that left. Sending again replaces t
 which makes the earlier link stop working.
 """
 
+import asyncio
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.ports import EmailSender
 from connect.modules.tenants.domain.invitation import (
@@ -63,41 +64,41 @@ def organization_invitation_email(
 
 
 def build_tenant_handlers(sender: EmailSender, *, web_base_url: str) -> dict[str, OutboxHandler]:
-    def invite(session: Session, message: OutboxMessage) -> None:
+    async def invite(session: AsyncSession, message: OutboxMessage) -> None:
         raw = message.payload.get("invitation_id")
         if not isinstance(raw, str):
             raise ValueError("invitation event has no invitation id")
-        row = session.get(InvitationRow, UUID(raw))
+        row = await session.get(InvitationRow, UUID(raw))
         # It may have been accepted or revoked since the event was queued.
         if row is None or row.accepted_at is not None or row.revoked_at is not None:
             return
-        tenant = session.get(TenantRow, row.tenant_id)
+        tenant = await session.get(TenantRow, row.tenant_id)
         if tenant is None:
             return
         token = new_invitation_token()
         row.token_hash = hash_invitation_token(token)
         row.expires_at = utcnow() + INVITATION_LIFETIME
-        session.flush()
+        await session.flush()
         subject, body = invitation_email(
             organization=tenant.name, role=row.role, web_base_url=web_base_url, token=token
         )
-        sender.send(to=row.email, subject=subject, body=body)
+        await asyncio.to_thread(sender.send, to=row.email, subject=subject, body=body)
 
-    def invite_organization(session: Session, message: OutboxMessage) -> None:
+    async def invite_organization(session: AsyncSession, message: OutboxMessage) -> None:
         raw = message.payload.get("invitation_id")
         if not isinstance(raw, str):
             raise ValueError("invitation event has no invitation id")
-        row = session.get(OrganizationInvitationRow, UUID(raw))
+        row = await session.get(OrganizationInvitationRow, UUID(raw))
         if row is None or row.accepted_at is not None or row.revoked_at is not None:
             return
         token = new_invitation_token()
         row.token_hash = hash_invitation_token(token)
         row.expires_at = utcnow() + ORGANIZATION_INVITATION_LIFETIME
-        session.flush()
+        await session.flush()
         subject, body = organization_invitation_email(
             organization=row.organization_name, web_base_url=web_base_url, token=token
         )
-        sender.send(to=row.email, subject=subject, body=body)
+        await asyncio.to_thread(sender.send, to=row.email, subject=subject, body=body)
 
     return {
         INVITATION_REQUESTED.type: invite,

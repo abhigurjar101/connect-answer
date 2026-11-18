@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import (
     API,
     NOW,
@@ -40,7 +40,9 @@ from testsupport import TenantDatabases
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
 
-def _sender(session: Session, google: FakeGoogle, secrets: SecretBox, now: datetime) -> SendDesk:
+def _sender(
+    session: AsyncSession, google: FakeGoogle, secrets: SecretBox, now: datetime
+) -> SendDesk:
     return SendDesk(
         agents=SqlAgentStore(session),
         sends=SqlSendStore(session),
@@ -56,7 +58,9 @@ def _sender(session: Session, google: FakeGoogle, secrets: SecretBox, now: datet
     )
 
 
-def _reader(session: Session, google: FakeGoogle, secrets: SecretBox, now: datetime) -> ReplyDesk:
+def _reader(
+    session: AsyncSession, google: FakeGoogle, secrets: SecretBox, now: datetime
+) -> ReplyDesk:
     return ReplyDesk(
         agents=SqlAgentStore(session),
         leads=SqlLeadStore(session),
@@ -71,34 +75,33 @@ def _reader(session: Session, google: FakeGoogle, secrets: SecretBox, now: datet
     )
 
 
-def test_follow_ups_replies_and_hot_leads_work_against_the_real_database(
+async def test_follow_ups_replies_and_hot_leads_work_against_the_real_database(
     admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
     _tenants(admin_engine, tenant_dbs)
     google = FakeGoogle()
     secrets = SecretBox(generate_key())
-    with tenant_dbs.session(TENANT) as session:
-        _set_up(session, google, secrets, leads=2)
-        _sales(session).save_follow_up(
+    async with tenant_dbs.session(TENANT) as session:
+        await _set_up(session, google, secrets, leads=2)
+        await _sales(session).save_follow_up(
             TENANT, 2, clean_template(subject="Following up", body="Hi {{firstName}}.")
         )
-        session.commit()
+        await session.commit()
 
-        first = _sender(session, google, secrets, NOW).run(TENANT, administrator=True)
+        first = await _sender(session, google, secrets, NOW).run(TENANT, administrator=True)
         assert first.sent == 2
         # The conversation id is stored, which is how a reply is matched.
         sends = SqlSendStore(session)
-        assert sends.by_thread(TENANT, "thread-1") is not None
-        assert sends.by_thread(OTHER, "thread-1") is None
+        assert await sends.by_thread(TENANT, "thread-1") is not None
+        assert await sends.by_thread(OTHER, "thread-1") is None
 
         # Not due until the gap has passed.
         later = NOW + timedelta(days=3, minutes=1)
         assert (
-            _sender(session, google, secrets, NOW + timedelta(days=1))
-            .run(TENANT, administrator=True)
-            .sent
-            == 0
-        )
+            await _sender(session, google, secrets, NOW + timedelta(days=1)).run(
+                TENANT, administrator=True
+            )
+        ).sent == 0
 
         reader = _reader(session, google, secrets, later)
         google.inbox.append(
@@ -112,28 +115,30 @@ def test_follow_ups_replies_and_hot_leads_work_against_the_real_database(
                 automatic=False,
             )
         )
-        result = reader.check(TENANT)
+        result = await reader.check(TENANT)
         assert (result.found, result.stopped, result.hot) == (1, 1, 1)
-        assert reader.check(TENANT).found == 0
+        assert (await reader.check(TENANT)).found == 0
 
-        [hot] = reader.handoffs(TENANT, include_returned=False)
+        [hot] = await reader.handoffs(TENANT, include_returned=False)
         assert hot.lead_email == "lead0@example.com"
         assert hot.lead_name == "Lead0"
         assert hot.what_they_said.startswith("Yes, interested")
-        [reply] = reader.replies(TENANT, kind=None)
+        [reply] = await reader.replies(TENANT, kind=None)
         assert reply.lead_email == "lead0@example.com"
         assert reply.kind == "interested"
 
         # The lead who answered gets no follow-up. The other one does.
-        follow = _sender(session, google, secrets, later).run(TENANT, administrator=True)
+        follow = await _sender(session, google, secrets, later).run(TENANT, administrator=True)
         assert follow.sent == 1
-        assert [item.to_address for item in sends.recent(TENANT, limit=1)] == ["lead1@example.com"]
-        session.commit()
+        assert [item.to_address for item in await sends.recent(TENANT, limit=1)] == [
+            "lead1@example.com"
+        ]
+        await session.commit()
 
     # Another organization's database holds none of it.
-    with tenant_dbs.session(OTHER) as other:
-        assert SqlReplyStore(other).list(OTHER, kind=None, limit=10) == []
-        assert SqlHandoffStore(other).list(OTHER, include_returned=True, limit=10) == []
-        assert SqlReplyStore(other).list(TENANT, kind=None, limit=10) == []
+    async with tenant_dbs.session(OTHER) as other:
+        assert await SqlReplyStore(other).list(OTHER, kind=None, limit=10) == []
+        assert await SqlHandoffStore(other).list(OTHER, include_returned=True, limit=10) == []
+        assert await SqlReplyStore(other).list(TENANT, kind=None, limit=10) == []
         for table in ("sales_replies", "sales_handoffs", "sales_sends"):
-            assert other.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+            assert await other.scalar(text(f"SELECT count(*) FROM {table}")) == 0

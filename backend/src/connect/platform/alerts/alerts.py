@@ -64,13 +64,13 @@ class Alert:
 
 
 class AlertStore(Protocol):
-    def open_keys(self, rule: str) -> set[str]: ...
+    async def open_keys(self, rule: str) -> set[str]: ...
 
-    def raise_(self, finding: Finding, *, now: datetime) -> None:
+    async def raise_(self, finding: Finding, *, now: datetime) -> None:
         """Open an alert for this finding, or refresh the one already open."""
         ...
 
-    def resolve(self, rule: str, keys: set[str], *, now: datetime) -> None: ...
+    async def resolve(self, rule: str, keys: set[str], *, now: datetime) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +79,7 @@ class Outcome:
     resolved: int
 
 
-def reconcile(
+async def reconcile(
     store: AlertStore, *, rules: Iterable[str], findings: Iterable[Finding], now: datetime
 ) -> Outcome:
     """Bring the open alerts of `rules` in line with `findings`.
@@ -94,12 +94,12 @@ def reconcile(
         by_rule[finding.rule][finding.key] = finding
     opened = resolved = 0
     for rule, found in by_rule.items():
-        before = store.open_keys(rule)
+        before = await store.open_keys(rule)
         for finding in found.values():
-            store.raise_(finding, now=now)
+            await store.raise_(finding, now=now)
         gone = before - set(found)
         if gone:
-            store.resolve(rule, gone, now=now)
+            await store.resolve(rule, gone, now=now)
         opened += len(set(found) - before)
         resolved += len(gone)
     return Outcome(opened=opened, resolved=resolved)

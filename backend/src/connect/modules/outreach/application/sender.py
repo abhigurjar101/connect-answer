@@ -11,7 +11,7 @@ is never sent to again by this code, because the email may have gone.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -130,7 +130,7 @@ class SendDesk:
         google: GoogleMail,
         secrets: Secrets | None,
         api_public_url: str,
-        checkpoint: Callable[[], None],
+        checkpoint: Callable[[], Awaitable[None]],
         clock: Callable[[], datetime] | None = None,
         microsoft: MicrosoftMail | None = None,
     ) -> None:
@@ -157,8 +157,8 @@ class SendDesk:
 
     # What is in the way
 
-    def _agent(self, tenant_id: UUID) -> SalesAgent:
-        agent = self._agents.get(tenant_id)
+    async def _agent(self, tenant_id: UUID) -> SalesAgent:
+        agent = await self._agents.get(tenant_id)
         if agent is None:
             raise ConflictError("set Sam up first")
         return agent
@@ -205,17 +205,17 @@ class SendDesk:
                 found.append("Add your mailing address in Settings. Every email must show it.")
         return tuple(found)
 
-    def overview(self, tenant_id: UUID) -> SendOverview:
-        agent = self._agent(tenant_id)
+    async def overview(self, tenant_id: UUID) -> SendOverview:
+        agent = await self._agent(tenant_id)
         settings = agent.settings
-        template = self._templates.get(tenant_id)
-        stored = self._mailboxes.get(tenant_id)
+        template = await self._templates.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         start, end = local_day(self._clock(), settings.time_zone)
-        sent_today = self._sends.real_between(tenant_id, start, end)
+        sent_today = await self._sends.real_between(tenant_id, start, end)
         cap = self._cap(settings, stored)
         remaining = max(cap - sent_today, 0)
-        waiting = self._sends.count_unsent(tenant_id)
-        due = 0 if settings.test_mode else self._follow_up_due(tenant_id, settings)
+        waiting = await self._sends.count_unsent(tenant_id)
+        due = 0 if settings.test_mode else await self._follow_up_due(tenant_id, settings)
         return SendOverview(
             blockers=self._blockers(agent, template, stored, for_test=False),
             test_mode=settings.test_mode,
@@ -230,7 +230,7 @@ class SendDesk:
             next_run=min(waiting, TEST_BATCH)
             if settings.test_mode
             else min(waiting + due, remaining),
-            recent=tuple(self._sends.recent(tenant_id, limit=RECENT)),
+            recent=tuple(await self._sends.recent(tenant_id, limit=RECENT)),
             test_blockers=self._blockers(agent, template, stored, for_test=True),
         )
 
@@ -240,42 +240,42 @@ class SendDesk:
     def _cap(settings: Settings, stored: StoredMailbox | None) -> int:
         return daily_cap_for(settings.daily_cap, personal=stored is not None and stored.personal)
 
-    def _call(self, stored: StoredMailbox, raw: bytes) -> SentMail:
+    async def _call(self, stored: StoredMailbox, raw: bytes) -> SentMail:
         assert self._mail is not None
-        return self._mail.send(stored, raw)
+        return await self._mail.send(stored, raw)
 
-    def _attempt(self, tenant_id: UUID, stored: StoredMailbox, send: Send, raw: bytes) -> str:
+    async def _attempt(self, tenant_id: UUID, stored: StoredMailbox, send: Send, raw: bytes) -> str:
         """Send one saved message. Returns `sent`, `failed`, or a sentence saying why the
         whole run must stop. The result is committed either way."""
         try:
-            sent = self._call(stored, raw)
+            sent = await self._call(stored, raw)
         except SendAsDenied as error:
-            self._sends.finish(
+            await self._sends.finish(
                 send.id, status="failed", message_id="", error=str(error), now=self._clock()
             )
-            self._mailboxes.set_state(tenant_id, "needs_it_setup", now=self._clock())
-            self._checkpoint()
+            await self._mailboxes.set_state(tenant_id, "needs_it_setup", now=self._clock())
+            await self._checkpoint()
             return str(error)
         except MailboxAuthError as error:
-            self._sends.finish(
+            await self._sends.finish(
                 send.id, status="failed", message_id="", error=str(error), now=self._clock()
             )
-            self._mailboxes.mark_needs_reconnect(tenant_id, now=self._clock())
-            self._checkpoint()
+            await self._mailboxes.mark_needs_reconnect(tenant_id, now=self._clock())
+            await self._checkpoint()
             return str(error)
         except ServiceUnavailableError as error:
-            self._sends.finish(
+            await self._sends.finish(
                 send.id, status="failed", message_id="", error=error.message, now=self._clock()
             )
-            self._checkpoint()
+            await self._checkpoint()
             return error.message
         except MailRejected as error:
-            self._sends.finish(
+            await self._sends.finish(
                 send.id, status="failed", message_id="", error=str(error), now=self._clock()
             )
-            self._checkpoint()
+            await self._checkpoint()
             return "failed"
-        self._sends.finish(
+        await self._sends.finish(
             send.id,
             status="sent",
             message_id=sent.message_id,
@@ -283,7 +283,7 @@ class SendDesk:
             error="",
             now=self._clock(),
         )
-        self._checkpoint()
+        await self._checkpoint()
         return "sent"
 
     def _pending(
@@ -313,16 +313,16 @@ class SendDesk:
             template_id=template_id,
         )
 
-    def _firsts(
+    async def _firsts(
         self, tenant_id: UUID, leads: list[Lead], *, override: UUID | None = None
     ) -> list[tuple[int, EmailTemplate, Lead]]:
         """The first email each lead gets: the one asked for, else the lead's own, else its
         group's, else the default."""
         if not leads:
             return []
-        saved = {item.id: item for item in self._templates.all(tenant_id)}
+        saved = {item.id: item for item in await self._templates.all(tenant_id)}
         default = next((item.id for item in saved.values() if item.is_default), None)
-        by_group = self._groups.templates_for(tenant_id, [lead.id for lead in leads])
+        by_group = await self._groups.templates_for(tenant_id, [lead.id for lead in leads])
         work: list[tuple[int, EmailTemplate, Lead]] = []
         for lead in leads:
             chosen = (
@@ -343,20 +343,20 @@ class SendDesk:
             )
         return work
 
-    def send_test(self, tenant_id: UUID, *, template_id: UUID | None = None) -> TestResult:
+    async def send_test(self, tenant_id: UUID, *, template_id: UUID | None = None) -> TestResult:
         """Send the saved email to the test address, as it would look for the first lead.
         Anyone in the organization can do this."""
-        agent = self._agent(tenant_id)
+        agent = await self._agent(tenant_id)
         settings = agent.settings
-        template = self._templates.get(tenant_id)
-        stored = self._mailboxes.get(tenant_id)
+        template = await self._templates.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         problems = self._blockers(agent, template, stored, for_test=True)
         if problems or template is None or stored is None:
             raise ConflictError(" ".join(problems))
-        first = self._sends.unsent_leads(tenant_id, limit=1)
+        first = await self._sends.unsent_leads(tenant_id, limit=1)
         lead = first[0] if first else self._sample(tenant_id)
         if template_id is not None:
-            chosen = self._templates.by_id(tenant_id, template_id)
+            chosen = await self._templates.by_id(tenant_id, template_id)
             if chosen is None:
                 raise NotFoundError("that email was not found")
             template = EmailTemplate(
@@ -384,9 +384,9 @@ class SendDesk:
             subject=f"{TEST_SUBJECT}{rendered.subject}",
             is_test=True,
         )
-        self._sends.begin(send)
-        self._checkpoint()
-        outcome = self._attempt(tenant_id, stored, send, raw)
+        await self._sends.begin(send)
+        await self._checkpoint()
+        outcome = await self._attempt(tenant_id, stored, send, raw)
         if outcome != "sent":
             raise ServiceUnavailableError(
                 "The test email did not go." if outcome == "failed" else outcome
@@ -412,17 +412,17 @@ class SendDesk:
     def _due_cutoff(self, settings: Settings) -> datetime:
         return self._clock() - timedelta(days=settings.follow_up_gap_days)
 
-    def _follow_up_due(self, tenant_id: UUID, settings: Settings) -> int:
+    async def _follow_up_due(self, tenant_id: UUID, settings: Settings) -> int:
         cutoff = self._due_cutoff(settings)
         total = 0
-        steps = self._follow_ups.all(tenant_id)
+        steps = await self._follow_ups.all(tenant_id)
         for touch in range(2, settings.max_touches + 1):
             if touch not in steps:
                 break
-            total += self._sends.count_due_follow_ups(tenant_id, touch, sent_before=cutoff)
+            total += await self._sends.count_due_follow_ups(tenant_id, touch, sent_before=cutoff)
         return total
 
-    def _work(
+    async def _work(
         self,
         tenant_id: UUID,
         settings: Settings,
@@ -440,32 +440,32 @@ class SendDesk:
         del template
         chosen = group_id is not None or lead_ids is not None
         if test:
-            return self._firsts(
+            return await self._firsts(
                 tenant_id,
-                self._sends.unsent_leads(
+                await self._sends.unsent_leads(
                     tenant_id, limit=limit, group_id=group_id, lead_ids=lead_ids
                 ),
                 override=override,
             )
         work: list[tuple[int, EmailTemplate, Lead]] = []
-        steps = self._follow_ups.all(tenant_id)
+        steps = await self._follow_ups.all(tenant_id)
         cutoff = self._due_cutoff(settings)
         for touch in range(2, settings.max_touches + 1):
             step = steps.get(touch)
             if chosen or step is None or len(work) >= limit:
                 break
-            due = self._sends.due_follow_ups(
+            due = await self._sends.due_follow_ups(
                 tenant_id, touch, sent_before=cutoff, limit=limit - len(work)
             )
             work.extend((touch, step, lead) for lead in due)
         if len(work) < limit:
-            fresh = self._sends.unsent_leads(
+            fresh = await self._sends.unsent_leads(
                 tenant_id, limit=limit - len(work), group_id=group_id, lead_ids=lead_ids
             )
-            work.extend(self._firsts(tenant_id, fresh, override=override))
+            work.extend(await self._firsts(tenant_id, fresh, override=override))
         return work
 
-    def _leave_out(
+    async def _leave_out(
         self,
         tenant_id: UUID,
         lead: Lead,
@@ -483,17 +483,17 @@ class SendDesk:
             ),
             status="skipped",
         )
-        if self._sends.begin(left_out):
-            self._sends.finish(
+        if await self._sends.begin(left_out):
+            await self._sends.finish(
                 left_out.id,
                 status="skipped",
                 message_id="",
                 error=f"Left out: no value for {', '.join(missing)}.",
                 now=self._clock(),
             )
-            self._checkpoint()
+            await self._checkpoint()
 
-    def _deliver(
+    async def _deliver(
         self,
         tenant_id: UUID,
         stored: StoredMailbox,
@@ -512,7 +512,7 @@ class SendDesk:
             subject = f"{TEST_SUBJECT}{rendered.subject}" if test else rendered.subject
             if rendered.missing:
                 if not test:
-                    self._leave_out(
+                    await self._leave_out(
                         tenant_id,
                         lead,
                         touch=touch,
@@ -563,11 +563,11 @@ class SendDesk:
                 unsubscribe_url=link,
                 html=html,
             )
-            if not self._sends.begin(send):
+            if not await self._sends.begin(send):
                 skipped += 1
                 continue
-            self._checkpoint()
-            outcome = self._attempt(tenant_id, stored, send, raw)
+            await self._checkpoint()
+            outcome = await self._attempt(tenant_id, stored, send, raw)
             if outcome == "sent":
                 sent += 1
             elif outcome == "failed":
@@ -587,12 +587,12 @@ class SendDesk:
 
         return wrap
 
-    def _remaining(self, tenant_id: UUID, settings: Settings) -> int:
+    async def _remaining(self, tenant_id: UUID, settings: Settings) -> int:
         start, end = local_day(self._clock(), settings.time_zone)
-        cap = self._cap(settings, self._mailboxes.get(tenant_id))
-        return max(cap - self._sends.real_between(tenant_id, start, end), 0)
+        cap = self._cap(settings, await self._mailboxes.get(tenant_id))
+        return max(cap - await self._sends.real_between(tenant_id, start, end), 0)
 
-    def run(
+    async def run(
         self,
         tenant_id: UUID,
         *,
@@ -606,26 +606,26 @@ class SendDesk:
         an administrator can start a run."""
         if not administrator:
             raise PermissionDeniedError("only a tenant administrator can send to leads")
-        agent = self._agent(tenant_id)
+        agent = await self._agent(tenant_id)
         settings = agent.settings
-        template = self._templates.get(tenant_id)
-        stored = self._mailboxes.get(tenant_id)
+        template = await self._templates.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         problems = self._blockers(agent, template, stored, for_test=False)
         if problems or template is None or stored is None or self._secrets is None:
             raise ConflictError(" ".join(problems))
 
         test = settings.test_mode
-        remaining = self._remaining(tenant_id, settings)
+        remaining = await self._remaining(tenant_id, settings)
         if not test and remaining == 0:
             raise ConflictError(
                 f"Today's limit of {self._cap(settings, stored)} emails is used up. Sam can send "
                 "more tomorrow, or raise the limit in Settings."
             )
-        if template_id is not None and self._templates.by_id(tenant_id, template_id) is None:
+        if template_id is not None and await self._templates.by_id(tenant_id, template_id) is None:
             raise NotFoundError("that email was not found")
-        if group_id is not None and self._groups.by_id(tenant_id, group_id) is None:
+        if group_id is not None and await self._groups.by_id(tenant_id, group_id) is None:
             raise NotFoundError("that group was not found")
-        work = self._work(
+        work = await self._work(
             tenant_id,
             settings,
             template,
@@ -635,7 +635,9 @@ class SendDesk:
             lead_ids=lead_ids,
             override=template_id,
         )
-        sent, failed, skipped, stopped = self._deliver(tenant_id, stored, settings, work, test=test)
+        sent, failed, skipped, stopped = await self._deliver(
+            tenant_id, stored, settings, work, test=test
+        )
         _log.info("outreach.run", tenant_id=str(tenant_id), sent=sent, failed=failed, test=test)
         return RunResult(
             sent=sent,
@@ -648,21 +650,21 @@ class SendDesk:
 
     # Start, pause, and the background pass
 
-    def _with(self, agent: SalesAgent, **changes: object) -> SalesAgent:
+    async def _with(self, agent: SalesAgent, **changes: object) -> SalesAgent:
         changed = SalesAgent(
             tenant_id=agent.tenant_id,
             hired_at=agent.hired_at,
             hired_by=agent.hired_by,
             settings=replace(agent.settings, **changes),  # type: ignore[arg-type]
         )
-        self._agents.save(changed, now=self._clock())
+        await self._agents.save(changed, now=self._clock())
         return changed
 
-    def start(self, tenant_id: UUID, *, administrator: bool) -> SalesAgent:
+    async def start(self, tenant_id: UUID, *, administrator: bool) -> SalesAgent:
         """Let Sam send by itself, inside the sending hours and under the daily limit."""
         if not administrator:
             raise PermissionDeniedError("only a tenant administrator can start Sam")
-        agent = self._agent(tenant_id)
+        agent = await self._agent(tenant_id)
         if agent.settings.test_mode:
             raise ConflictError(
                 "Test mode is on, so Sam would only send samples. Turn test mode off in "
@@ -670,25 +672,25 @@ class SendDesk:
             )
         problems = self._blockers(
             agent,
-            self._templates.get(tenant_id),
-            self._mailboxes.get(tenant_id),
+            await self._templates.get(tenant_id),
+            await self._mailboxes.get(tenant_id),
             for_test=False,
         )
         if problems:
             raise ConflictError(" ".join(problems))
-        return self._with(agent, running=True, mode="automatic")
+        return await self._with(agent, running=True, mode="automatic")
 
-    def pause(self, tenant_id: UUID, *, administrator: bool) -> SalesAgent:
+    async def pause(self, tenant_id: UUID, *, administrator: bool) -> SalesAgent:
         """Stop sending by itself. Settings, leads and history are kept."""
         if not administrator:
             raise PermissionDeniedError("only a tenant administrator can pause Sam")
-        return self._with(self._agent(tenant_id), running=False)
+        return await self._with(await self._agent(tenant_id), running=False)
 
-    def run_automatic(self, tenant_id: UUID) -> RunResult | None:
+    async def run_automatic(self, tenant_id: UUID) -> RunResult | None:
         """One background pass for one organization. Sends nothing, quietly, unless Sam is
         running, test mode is off, nothing is blocking, it is inside the sending hours and
         today's limit has room. Sends at most `PER_PASS` emails."""
-        agent = self._agents.get(tenant_id)
+        agent = await self._agents.get(tenant_id)
         if agent is None:
             return None
         settings = agent.settings
@@ -696,8 +698,8 @@ class SendDesk:
             return None
         if not in_window(self._clock(), settings):
             return None
-        template = self._templates.get(tenant_id)
-        stored = self._mailboxes.get(tenant_id)
+        template = await self._templates.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         if (
             self._blockers(agent, template, stored, for_test=False)
             or template is None
@@ -705,13 +707,15 @@ class SendDesk:
             or self._secrets is None
         ):
             return None
-        remaining = self._remaining(tenant_id, settings)
+        remaining = await self._remaining(tenant_id, settings)
         if remaining == 0:
             return None
-        work = self._work(tenant_id, settings, template, limit=min(remaining, PER_PASS), test=False)
+        work = await self._work(
+            tenant_id, settings, template, limit=min(remaining, PER_PASS), test=False
+        )
         if not work:
             return None
-        sent, failed, skipped, stopped = self._deliver(
+        sent, failed, skipped, stopped = await self._deliver(
             tenant_id, stored, settings, work, test=False
         )
         _log.info(

@@ -8,7 +8,8 @@ from uuid import UUID
 from sqlalchemy import DateTime, Text, Uuid, func, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.elements import ColumnElement
 
 from connect.modules.tenants.application.roles import MemberRecord
@@ -78,14 +79,14 @@ def to_organization_invitation(row: OrganizationInvitationRow) -> OrganizationIn
 
 
 class SqlTenantRegistry:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> Tenant | None:
-        row = self._session.get(TenantRow, tenant_id)
+    async def get(self, tenant_id: UUID) -> Tenant | None:
+        row = await self._session.get(TenantRow, tenant_id)
         return None if row is None else to_tenant(row)
 
-    def search(
+    async def search(
         self,
         *,
         status: str | None,
@@ -99,14 +100,14 @@ class SqlTenantRegistry:
         order = column.desc() if descending else column.asc()
         statement = select(TenantRow).where(*self._filters(status, query))
         # The id breaks ties, so a row never appears on two pages.
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             statement.order_by(order, TenantRow.id).limit(limit).offset(offset)
         )
         return [to_tenant(row) for row in rows]
 
-    def count(self, *, status: str | None, query: str) -> int:
+    async def count(self, *, status: str | None, query: str) -> int:
         statement = select(func.count()).select_from(TenantRow).where(*self._filters(status, query))
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
     @staticmethod
     def _filters(status: str | None, query: str) -> list[ColumnElement[bool]]:
@@ -125,35 +126,39 @@ class SqlTenantRegistry:
             )
         return filters
 
-    def counts(self) -> dict[str, int]:
-        rows = self._session.execute(
+    async def counts(self) -> dict[str, int]:
+        rows = await self._session.execute(
             select(TenantRow.lifecycle_status, func.count()).group_by(TenantRow.lifecycle_status)
         )
         return {status: int(count) for status, count in rows}
 
-    def set_status(
+    async def set_status(
         self, tenant_id: UUID, status: LifecycleStatus, *, approved_at: datetime | None
     ) -> None:
         values: dict[str, object] = {"lifecycle_status": status}
         if approved_at is not None:
             values["approved_at"] = approved_at
-        self._session.execute(update(TenantRow).where(TenantRow.id == tenant_id).values(**values))
+        await self._session.execute(
+            update(TenantRow).where(TenantRow.id == tenant_id).values(**values)
+        )
         self._session.expire_all()
 
 
 class SqlMembershipRegister:
     """Every membership in every tenant, for the staff roles screen."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self, *, role: MembershipRole | None, limit: int, offset: int) -> list[MemberRecord]:
+    async def list(
+        self, *, role: MembershipRole | None, limit: int, offset: int
+    ) -> list[MemberRecord]:
         statement = select(MembershipRow, TenantRow.name, TenantRow.code).join(
             TenantRow, TenantRow.id == MembershipRow.tenant_id
         )
         if role is not None:
             statement = statement.where(MembershipRow.role == role)
-        rows = self._session.execute(
+        rows = await self._session.execute(
             statement.order_by(TenantRow.name, MembershipRow.created_at, MembershipRow.id)
             .limit(limit)
             .offset(offset)
@@ -170,17 +175,17 @@ class SqlMembershipRegister:
             for membership, name, code in rows
         ]
 
-    def count(self, *, role: MembershipRole | None) -> int:
+    async def count(self, *, role: MembershipRole | None) -> int:
         statement = select(func.count()).select_from(MembershipRow)
         if role is not None:
             statement = statement.where(MembershipRow.role == role)
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
 
 class SqlTenantCatalog:
     """Tenant names and states for other modules. This is `TenantCatalog`."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._registry = SqlTenantRegistry(session)
         self._session = session
 
@@ -193,24 +198,26 @@ class SqlTenantCatalog:
             lifecycle_status=tenant.lifecycle_status,
         )
 
-    def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
+    async def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
         if not tenant_ids:
             return {}
-        rows = self._session.scalars(select(TenantRow).where(TenantRow.id.in_(tenant_ids)))
+        rows = await self._session.scalars(select(TenantRow).where(TenantRow.id.in_(tenant_ids)))
         return {row.id: self._label(to_tenant(row)) for row in rows}
 
-    def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
-        found = self._registry.search(
+    async def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
+        found = await self._registry.search(
             status=None, query=query, limit=limit, offset=offset, sort="name", descending=False
         )
-        return [self._label(item) for item in found], self._registry.count(status=None, query=query)
+        return [self._label(item) for item in found], await self._registry.count(
+            status=None, query=query
+        )
 
 
 class SqlAuditLog:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def record(self, entry: AuditEntry) -> None:
+    async def record(self, entry: AuditEntry) -> None:
         self._session.add(
             AuditRow(
                 id=entry.id,
@@ -224,9 +231,9 @@ class SqlAuditLog:
                 details={},
             )
         )
-        self._session.flush()
+        await self._session.flush()
 
-    def record_action(
+    async def record_action(
         self,
         *,
         actor_id: UUID,
@@ -238,7 +245,7 @@ class SqlAuditLog:
         now: datetime,
     ) -> None:
         """For other modules, which do not know `AuditEntry`."""
-        self.record(
+        await self.record(
             AuditEntry(
                 id=new_id(),
                 occurred_at=now,
@@ -251,13 +258,15 @@ class SqlAuditLog:
             )
         )
 
-    def count(self, *, tenant_id: UUID | None) -> int:
+    async def count(self, *, tenant_id: UUID | None) -> int:
         statement = select(func.count()).select_from(AuditRow)
         if tenant_id is not None:
             statement = statement.where(AuditRow.tenant_id == tenant_id)
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
-    def list(self, *, tenant_id: UUID | None, limit: int, offset: int = 0) -> list[AuditEntry]:
+    async def list(
+        self, *, tenant_id: UUID | None, limit: int, offset: int = 0
+    ) -> list[AuditEntry]:
         statement = select(AuditRow).order_by(AuditRow.occurred_at.desc(), AuditRow.id)
         if tenant_id is not None:
             statement = statement.where(AuditRow.tenant_id == tenant_id)
@@ -272,16 +281,16 @@ class SqlAuditLog:
                 subject=row.subject,
                 reason=row.reason,
             )
-            for row in self._session.scalars(statement.limit(limit).offset(offset))
+            for row in await self._session.scalars(statement.limit(limit).offset(offset))
         ]
 
 
 class SqlOrganizationInvitationStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]:
-        rows = self._session.scalars(
+    async def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]:
+        rows = await self._session.scalars(
             select(OrganizationInvitationRow)
             .order_by(OrganizationInvitationRow.created_at.desc(), OrganizationInvitationRow.id)
             .limit(limit)
@@ -289,13 +298,14 @@ class SqlOrganizationInvitationStore:
         )
         return [to_organization_invitation(row) for row in rows]
 
-    def count(self) -> int:
+    async def count(self) -> int:
         return int(
-            self._session.scalar(select(func.count()).select_from(OrganizationInvitationRow)) or 0
+            await self._session.scalar(select(func.count()).select_from(OrganizationInvitationRow))
+            or 0
         )
 
-    def has_open(self, email: str) -> bool:
-        found = self._session.scalar(
+    async def has_open(self, email: str) -> bool:
+        found = await self._session.scalar(
             select(OrganizationInvitationRow.id)
             .where(
                 OrganizationInvitationRow.email == email,
@@ -306,11 +316,11 @@ class SqlOrganizationInvitationStore:
         )
         return found is not None
 
-    def get(self, invitation_id: UUID) -> OrganizationInvitation | None:
-        row = self._session.get(OrganizationInvitationRow, invitation_id)
+    async def get(self, invitation_id: UUID) -> OrganizationInvitation | None:
+        row = await self._session.get(OrganizationInvitationRow, invitation_id)
         return None if row is None else to_organization_invitation(row)
 
-    def add(self, invitation: OrganizationInvitation) -> None:
+    async def add(self, invitation: OrganizationInvitation) -> None:
         self._session.add(
             OrganizationInvitationRow(
                 id=invitation.id,
@@ -326,12 +336,12 @@ class SqlOrganizationInvitationStore:
             )
         )
         try:
-            self._session.flush()
+            await self._session.flush()
         except IntegrityError as exc:
             raise ConflictError("an invitation is already open for this address") from exc
 
-    def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
-        self._session.execute(
+    async def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
+        await self._session.execute(
             update(OrganizationInvitationRow)
             .where(
                 OrganizationInvitationRow.id == invitation_id,
@@ -349,11 +359,11 @@ class SqlOrganizationInvitationDesk:
     security context, so use it on a session that serves one registration.
     """
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def preview(self, token: str) -> OrganizationInvitationPreview | None:
-        row = self._open(token, now=utcnow())
+    async def preview(self, token: str) -> OrganizationInvitationPreview | None:
+        row = await self._open(token, now=utcnow())
         if row is None:
             return None
         return OrganizationInvitationPreview(
@@ -362,11 +372,11 @@ class SqlOrganizationInvitationDesk:
             organization_type=row.organization_type,
         )
 
-    def close(self, token: str, *, now: datetime) -> bool:
-        row = self._open(token, now=now)
+    async def close(self, token: str, *, now: datetime) -> bool:
+        row = await self._open(token, now=now)
         if row is None:
             return False
-        closed = self._session.execute(
+        closed = await self._session.execute(
             update(OrganizationInvitationRow)
             .where(
                 OrganizationInvitationRow.id == row.id,
@@ -376,18 +386,18 @@ class SqlOrganizationInvitationDesk:
         )
         return getattr(closed, "rowcount", 0) == 1
 
-    def _open(self, token: str, *, now: datetime) -> OrganizationInvitationRow | None:
+    async def _open(self, token: str, *, now: datetime) -> OrganizationInvitationRow | None:
         if not token:
             return None
         token_hash = hash_invitation_token(token)
-        apply_session_context(
+        await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=None,
             tenant_ids=frozenset(),
             invitation_hash=token_hash,
         )
-        row = self._session.scalar(
+        row = await self._session.scalar(
             select(OrganizationInvitationRow).where(
                 OrganizationInvitationRow.token_hash == token_hash
             )

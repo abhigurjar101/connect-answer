@@ -56,17 +56,17 @@ def _settings(**changes: object):  # type: ignore[no-untyped-def]
     return clean_settings(**values)  # type: ignore[arg-type]
 
 
-def _ready(world: World, *, leads: int = 3, **settings: object) -> None:
+async def _ready(world: World, *, leads: int = 3, **settings: object) -> None:
     """Sam set up, a mailbox connected, an email saved, and some leads."""
-    desk = world.hired()
-    desk.update_settings(OWNER, TENANT, _settings(**settings))
-    desk.save_template(
+    desk = await world.hired()
+    await desk.update_settings(OWNER, TENANT, _settings(**settings))
+    await desk.save_template(
         OWNER,
         TENANT,
         clean_template(subject="Quick question, {{firstName}}", body="Hi {{firstName}},\n\nHello."),
     )
     for number in range(leads):
-        desk.add_lead(
+        await desk.add_lead(
             TENANT,
             clean_lead(
                 email=f"lead{number}@example.com",
@@ -75,7 +75,7 @@ def _ready(world: World, *, leads: int = 3, **settings: object) -> None:
                 company="Acme",
             ),
         )
-    world.connect_mailbox()
+    await world.connect_mailbox()
 
 
 def _message(raw: bytes) -> EmailMessage:
@@ -152,19 +152,21 @@ def test_the_daily_limit_counts_from_midnight_where_the_business_is() -> None:
 # What is in the way
 
 
-def test_the_overview_says_what_is_missing() -> None:
+async def test_the_overview_says_what_is_missing() -> None:
     world = World()
-    world.hired().update_settings(OWNER, TENANT, _settings(mailing_address="", business_name=""))
-    blockers = world.sender.overview(TENANT).blockers
+    await (await world.hired()).update_settings(
+        OWNER, TENANT, _settings(mailing_address="", business_name="")
+    )
+    blockers = (await world.sender.overview(TENANT)).blockers
     assert "Write the email first." in blockers
     assert "Connect your mailbox first." in blockers
     assert any("business name" in item for item in blockers)
     assert any("mailing address" in item for item in blockers)
 
 
-def test_test_mode_asks_for_a_test_address_and_skips_the_mailing_address() -> None:
+async def test_test_mode_asks_for_a_test_address_and_skips_the_mailing_address() -> None:
     world = World()
-    world.hired()
+    await world.hired()
     # Test mode with no address cannot even be saved, so make it blank another way.
     world.agents.rows[TENANT] = world.agents.rows[TENANT].__class__(
         tenant_id=TENANT,
@@ -172,28 +174,28 @@ def test_test_mode_asks_for_a_test_address_and_skips_the_mailing_address() -> No
         hired_by=OWNER.user_id,
         settings=_settings(test_mode=True, test_address="", mailing_address=""),
     )
-    blockers = world.sender.overview(TENANT).blockers
+    blockers = (await world.sender.overview(TENANT)).blockers
     assert any("test emails go to" in item for item in blockers)
     assert not any("mailing address" in item for item in blockers)
 
 
-def test_nothing_sends_until_the_checks_pass() -> None:
+async def test_nothing_sends_until_the_checks_pass() -> None:
     world = World()
-    world.hired()
+    await world.hired()
     with pytest.raises(ConflictError, match="Write the email first"):
-        world.sender.run(TENANT, administrator=True)
+        await world.sender.run(TENANT, administrator=True)
     with pytest.raises(ConflictError):
-        world.sender.send_test(TENANT)
+        await world.sender.send_test(TENANT)
     assert world.google.sent == []
 
 
 # The test email
 
 
-def test_a_test_email_goes_to_the_test_address_with_no_way_to_unsubscribe_a_lead() -> None:
+async def test_a_test_email_goes_to_the_test_address_with_no_way_to_unsubscribe_a_lead() -> None:
     world = World()
-    _ready(world, test_mode=True)
-    result = world.sender.send_test(TENANT)
+    await _ready(world, test_mode=True)
+    result = await world.sender.send_test(TENANT)
     assert result.to_address == "tests@example.com"
     message = _message(world.google.sent[0])
     assert message["To"].addresses[0].addr_spec == "tests@example.com"
@@ -201,47 +203,47 @@ def test_a_test_email_goes_to_the_test_address_with_no_way_to_unsubscribe_a_lead
     assert message["List-Unsubscribe"] is None
     assert "Nothing was sent to your leads" in _body(world.google.sent[0])
     # Nobody was contacted: every lead is still waiting, and the test was recorded.
-    assert world.sender.overview(TENANT).waiting == 3
+    assert (await world.sender.overview(TENANT)).waiting == 3
     (record,) = world.sends.rows.values()
     assert (record.is_test, record.status, record.lead_id) == (True, "sent", None)
 
 
-def test_a_test_email_works_before_there_are_any_leads() -> None:
+async def test_a_test_email_works_before_there_are_any_leads() -> None:
     world = World()
-    _ready(world, leads=0, test_mode=True)
-    world.sender.send_test(TENANT)
+    await _ready(world, leads=0, test_mode=True)
+    await world.sender.send_test(TENANT)
     assert "Alex" in _message(world.google.sent[0])["Subject"]
 
 
-def test_a_member_can_send_a_test_but_only_an_administrator_can_send_to_leads() -> None:
+async def test_a_member_can_send_a_test_but_only_an_administrator_can_send_to_leads() -> None:
     world = World()
-    _ready(world, test_mode=True)
-    world.sender.send_test(TENANT)
+    await _ready(world, test_mode=True)
+    await world.sender.send_test(TENANT)
     with pytest.raises(PermissionDeniedError):
-        world.sender.run(TENANT, administrator=MEMBER.administrator)
+        await world.sender.run(TENANT, administrator=MEMBER.administrator)
 
 
 # Running to leads
 
 
-def test_test_mode_sends_a_few_samples_to_the_test_address_and_contacts_nobody() -> None:
+async def test_test_mode_sends_a_few_samples_to_the_test_address_and_contacts_nobody() -> None:
     world = World()
-    _ready(world, leads=5, test_mode=True)
-    result = world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=5, test_mode=True)
+    result = await world.sender.run(TENANT, administrator=True)
     assert (result.sent, result.test) == (3, True)
     for raw in world.google.sent:
         message = _message(raw)
         assert message["To"].addresses[0].addr_spec == "tests@example.com"
         assert message["List-Unsubscribe"] is None
         assert "lead0@example.com" not in raw.decode()
-    overview = world.sender.overview(TENANT)
+    overview = await world.sender.overview(TENANT)
     assert (overview.waiting, overview.sent_today) == (5, 0)
 
 
-def test_a_real_run_sends_each_lead_one_email_with_the_address_and_a_working_unsubscribe() -> None:
+async def test_a_real_run_sends_each_lead_one_email_with_address_and_working_unsubscribe() -> None:
     world = World()
-    _ready(world, leads=2)
-    result = world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=2)
+    result = await world.sender.run(TENANT, administrator=True)
     assert (result.sent, result.failed, result.skipped, result.stopped) == (2, 0, 0, "")
     first = _message(world.google.sent[0])
     assert first["From"].addresses[0].addr_spec == "pat@mailbox.example.test"
@@ -257,49 +259,49 @@ def test_a_real_run_sends_each_lead_one_email_with_the_address_and_a_working_uns
     named = parse_token(world.secrets, link.group(0).rsplit("/", 1)[1])
     assert named is not None and named[0] == TENANT
     assert world.leads.rows[named[1]].email == "lead0@example.com"
-    overview = world.sender.overview(TENANT)
+    overview = await world.sender.overview(TENANT)
     assert (overview.waiting, overview.sent_today, overview.remaining_today) == (0, 2, 23)
 
 
-def test_running_again_does_not_email_the_same_lead_twice() -> None:
+async def test_running_again_does_not_email_the_same_lead_twice() -> None:
     world = World()
-    _ready(world, leads=2)
-    world.sender.run(TENANT, administrator=True)
-    again = world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=2)
+    await world.sender.run(TENANT, administrator=True)
+    again = await world.sender.run(TENANT, administrator=True)
     assert (again.sent, again.skipped) == (0, 0)
     assert len(world.google.sent) == 2
 
 
-def test_the_daily_limit_holds_until_the_next_day() -> None:
+async def test_the_daily_limit_holds_until_the_next_day() -> None:
     world = World()
-    _ready(world, leads=3, daily_cap=2)
-    assert world.sender.run(TENANT, administrator=True).sent == 2
-    assert world.sender.overview(TENANT).remaining_today == 0
+    await _ready(world, leads=3, daily_cap=2)
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 2
+    assert (await world.sender.overview(TENANT)).remaining_today == 0
     with pytest.raises(ConflictError, match="Today's limit of 2"):
-        world.sender.run(TENANT, administrator=True)
+        await world.sender.run(TENANT, administrator=True)
     world.advance(days=1)
-    assert world.sender.run(TENANT, administrator=True).sent == 1
-    assert world.sender.overview(TENANT).waiting == 0
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 1
+    assert (await world.sender.overview(TENANT)).waiting == 0
 
 
-def test_a_lead_is_saved_as_sending_and_committed_before_google_is_called() -> None:
+async def test_a_lead_is_saved_as_sending_and_committed_before_google_is_called() -> None:
     world = World()
-    _ready(world, leads=1)
-    world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=1)
+    await world.sender.run(TENANT, administrator=True)
     # The first commit holds the send as `sending`, before Google was called; the next
     # holds the result.
     assert world.saved_states[-2] == ["sending"]
     assert world.saved_states[-1] == ["sent"]
 
 
-def test_a_send_that_may_have_gone_is_never_repeated() -> None:
+async def test_a_send_that_may_have_gone_is_never_repeated() -> None:
     world = World()
-    _ready(world, leads=1)
+    await _ready(world, leads=1)
     lead = next(iter(world.leads.rows.values()))
     # The process stopped after saving the send and before it heard back from Google.
     from connect.modules.outreach.domain.sending import Send
 
-    world.sends.begin(
+    await world.sends.begin(
         Send(
             id=UUID(int=1),
             tenant_id=TENANT,
@@ -315,29 +317,29 @@ def test_a_send_that_may_have_gone_is_never_repeated() -> None:
             finished_at=None,
         )
     )
-    assert world.sender.run(TENANT, administrator=True).sent == 0
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 0
     assert world.google.sent == []
-    assert world.sender.overview(TENANT).sent_today == 1
+    assert (await world.sender.overview(TENANT)).sent_today == 1
 
 
-def test_a_lead_who_unsubscribed_or_asked_not_to_be_contacted_is_never_emailed() -> None:
+async def test_a_lead_who_unsubscribed_or_asked_not_to_be_contacted_is_never_emailed() -> None:
     world = World()
-    _ready(world, leads=3)
+    await _ready(world, leads=3)
     ids = list(world.leads.rows)
-    world.desk.set_do_not_contact(TENANT, ids[0], stop=True)
-    assert world.unsubscribe.confirm(TENANT, ids[1]) is True
-    result = world.sender.run(TENANT, administrator=True)
+    await world.desk.set_do_not_contact(TENANT, ids[0], stop=True)
+    assert await world.unsubscribe.confirm(TENANT, ids[1]) is True
+    result = await world.sender.run(TENANT, administrator=True)
     assert result.sent == 1
     assert _message(world.google.sent[0])["To"].addresses[0].addr_spec == "lead2@example.com"
 
 
-def test_a_lead_with_a_blank_the_email_needs_is_left_out_and_counted() -> None:
+async def test_a_lead_with_a_blank_the_email_needs_is_left_out_and_counted() -> None:
     world = World()
-    _ready(world, leads=1)
-    world.desk.add_lead(
+    await _ready(world, leads=1)
+    await world.desk.add_lead(
         TENANT, clean_lead(email="nameless@example.com", first_name="", last_name="", company="")
     )
-    result = world.sender.run(TENANT, administrator=True)
+    result = await world.sender.run(TENANT, administrator=True)
     assert (result.sent, result.skipped) == (1, 1)
     assert all("nameless" not in raw.decode() for raw in world.google.sent)
 
@@ -345,56 +347,57 @@ def test_a_lead_with_a_blank_the_email_needs_is_left_out_and_counted() -> None:
 # When Google says no
 
 
-def test_one_refused_message_does_not_stop_the_others() -> None:
+async def test_one_refused_message_does_not_stop_the_others() -> None:
     world = World()
-    _ready(world, leads=3)
+    await _ready(world, leads=3)
     world.google.send_errors = [None, MailRejected("no"), None]
-    result = world.sender.run(TENANT, administrator=True)
+    result = await world.sender.run(TENANT, administrator=True)
     assert (result.sent, result.failed, result.stopped) == (2, 1, "")
     failed = [item for item in world.sends.rows.values() if item.status == "failed"]
     assert len(failed) == 1
     # A failed email does not count against the limit, and the lead can be tried again.
-    assert world.sender.overview(TENANT).sent_today == 2
-    assert world.sender.overview(TENANT).waiting == 1
-    assert world.sender.run(TENANT, administrator=True).sent == 1
+    assert (await world.sender.overview(TENANT)).sent_today == 2
+    assert (await world.sender.overview(TENANT)).waiting == 1
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 1
 
 
-def test_google_being_unavailable_stops_the_run_and_leaves_the_rest_waiting() -> None:
+async def test_google_being_unavailable_stops_the_run_and_leaves_the_rest_waiting() -> None:
     world = World()
-    _ready(world, leads=3)
+    await _ready(world, leads=3)
     world.google.send_errors = [None, ServiceUnavailableError("Google is limiting sending.")]
-    result = world.sender.run(TENANT, administrator=True)
+    result = await world.sender.run(TENANT, administrator=True)
     assert (result.sent, result.stopped) == (1, "Google is limiting sending.")
     assert len(world.google.sent) == 1
-    assert world.sender.overview(TENANT).waiting == 2
-    assert world.mailbox.status(TENANT).state == "connected"
+    assert (await world.sender.overview(TENANT)).waiting == 2
+    assert (await world.mailbox.status(TENANT)).state == "connected"
 
 
-def test_a_revoked_connection_stops_sending_until_someone_connects_again() -> None:
+async def test_a_revoked_connection_stops_sending_until_someone_connects_again() -> None:
     world = World()
-    _ready(world, leads=3)
+    await _ready(world, leads=3)
     world.google.send_errors = [MailboxAuthError("Connect your Google account again.")]
-    result = world.sender.run(TENANT, administrator=True)
+    result = await world.sender.run(TENANT, administrator=True)
     assert (result.sent, result.stopped) == (0, "Connect your Google account again.")
-    assert world.mailbox.status(TENANT).state == "needs_reconnect"
+    assert (await world.mailbox.status(TENANT)).state == "needs_reconnect"
     assert any(
-        "Connect your mailbox again" in item for item in world.sender.overview(TENANT).blockers
+        "Connect your mailbox again" in item
+        for item in (await world.sender.overview(TENANT)).blockers
     )
     with pytest.raises(ConflictError, match="Connect your mailbox again"):
-        world.sender.run(TENANT, administrator=True)
+        await world.sender.run(TENANT, administrator=True)
     # Connecting again brings it back.
-    world.connect_mailbox()
-    assert world.sender.run(TENANT, administrator=True).sent == 3
+    await world.connect_mailbox()
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 3
 
 
 # Unsubscribing
 
 
-def test_an_unsubscribe_token_cannot_be_made_up_or_moved_to_another_lead() -> None:
+async def test_an_unsubscribe_token_cannot_be_made_up_or_moved_to_another_lead() -> None:
     world = World()
-    _ready(world, leads=2)
+    await _ready(world, leads=2)
     one, two = list(world.leads.rows)
-    world.sender.run(TENANT, administrator=True)
+    await world.sender.run(TENANT, administrator=True)
     link = re.search(r"https://\S+", _body(world.google.sent[0]))
     assert link is not None
     token = link.group(0).rsplit("/", 1)[1]
@@ -405,39 +408,39 @@ def test_an_unsubscribe_token_cannot_be_made_up_or_moved_to_another_lead() -> No
     assert parse_token(world.secrets, "nonsense") is None
 
 
-def test_unsubscribing_stops_that_lead_for_good_and_twice_is_harmless() -> None:
+async def test_unsubscribing_stops_that_lead_for_good_and_twice_is_harmless() -> None:
     world = World()
-    _ready(world, leads=2)
+    await _ready(world, leads=2)
     one, two = list(world.leads.rows)
-    found = world.unsubscribe.lookup(TENANT, one)
+    found = await world.unsubscribe.lookup(TENANT, one)
     assert found is not None
     assert (found.masked_address, found.business_name) == (
         "l****@example.com",
         "Example Supply Co",
     )
-    assert world.unsubscribe.confirm(TENANT, one) is True
-    assert world.unsubscribe.confirm(TENANT, one) is True
+    assert await world.unsubscribe.confirm(TENANT, one) is True
+    assert await world.unsubscribe.confirm(TENANT, one) is True
     assert world.leads.rows[one].status == "unsubscribed"
     assert world.leads.rows[two].status == "active"
     # Adding the address again does not bring them back.
     with pytest.raises(ConflictError):
-        world.desk.add_lead(
+        await world.desk.add_lead(
             TENANT,
             clean_lead(email="lead0@example.com", first_name="Lead0", last_name="", company=""),
         )
-    again = world.unsubscribe.lookup(TENANT, one)
+    again = await world.unsubscribe.lookup(TENANT, one)
     assert again is not None and again.already_stopped is True
 
 
-def test_a_lead_stopped_for_another_reason_stays_stopped_and_other_tenants_are_untouched() -> None:
+async def test_a_lead_stopped_for_another_reason_stays_stopped_other_tenants_untouched() -> None:
     world = World()
-    _ready(world, leads=1)
+    await _ready(world, leads=1)
     lead = next(iter(world.leads.rows))
-    world.desk.set_do_not_contact(TENANT, lead, stop=True)
-    world.unsubscribe.confirm(TENANT, lead)
+    await world.desk.set_do_not_contact(TENANT, lead, stop=True)
+    await world.unsubscribe.confirm(TENANT, lead)
     assert world.leads.rows[lead].status == "do_not_contact"
-    assert world.unsubscribe.confirm(OTHER, lead) is False
-    assert world.unsubscribe.lookup(OTHER, lead) is None
+    assert await world.unsubscribe.confirm(OTHER, lead) is False
+    assert await world.unsubscribe.lookup(OTHER, lead) is None
 
 
 def test_the_address_on_the_page_is_hidden() -> None:

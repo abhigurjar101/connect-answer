@@ -37,7 +37,7 @@ class TokenClaims:
 
 
 class TokenPrincipalResolver(Protocol):
-    def resolve(self, claims: TokenClaims) -> Principal | None:
+    async def resolve(self, claims: TokenClaims) -> Principal | None:
         """The principal for a verified token, or None when the person is not (or no
         longer) a member of the tenant the token names."""
         ...

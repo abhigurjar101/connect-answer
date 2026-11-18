@@ -36,21 +36,21 @@ def test_the_plain_summary_and_suggestions_use_only_the_numbers() -> None:
     assert plain_summary(WeekNumbers()) == "Sam sent no emails this week."
 
 
-def _world(**settings: object) -> World:
+async def _world(**settings: object) -> World:
     world = World()
     world.writer = None
     world.now = datetime(2026, 11, 17, 15, 0, tzinfo=UTC)
     values: dict[str, object] = {"report_emails": ["boss@example.com"]}
     values.update(settings)
-    _ready(world, leads=3, **values)
-    world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=3, **values)
+    await world.sender.run(TENANT, administrator=True)
     world.now = MONDAY_MORNING
     return world
 
 
-def test_last_weeks_report_is_kept_and_emailed_once() -> None:
-    world = _world()
-    report = world.weekly.write_last_week(TENANT)
+async def test_last_weeks_report_is_kept_and_emailed_once() -> None:
+    world = await _world()
+    report = await world.weekly.write_last_week(TENANT)
     assert report is not None
     assert report.period_start == date(2026, 11, 16)
     assert report.numbers.sent == 3
@@ -61,58 +61,58 @@ def test_last_weeks_report_is_kept_and_emailed_once() -> None:
     assert "Emails sent: 3" in body
     assert "/app/sam?tab=results" in body
     # Running again changes nothing and sends nothing.
-    world.weekly.write_last_week(TENANT)
+    await world.weekly.write_last_week(TENANT)
     assert len(world.notifier.sent) == 1
-    assert len(world.weekly.recent(TENANT)) == 1
+    assert len(await world.weekly.recent(TENANT)) == 1
 
 
-def test_the_report_is_kept_even_when_nobody_gets_the_email() -> None:
-    world = _world(report_emails=[], weekly_report=False)
-    report = world.weekly.write_last_week(TENANT)
+async def test_the_report_is_kept_even_when_nobody_gets_the_email() -> None:
+    world = await _world(report_emails=[], weekly_report=False)
+    report = await world.weekly.write_last_week(TENANT)
     assert report is not None and report.emailed_at is None
     assert world.notifier.sent == []
-    assert world.weekly.get(TENANT, report.id).numbers.sent == 3
+    assert (await world.weekly.get(TENANT, report.id)).numbers.sent == 3
 
 
-def test_the_week_so_far_can_be_seen_any_time() -> None:
-    world = _world()
+async def test_the_week_so_far_can_be_seen_any_time() -> None:
+    world = await _world()
     world.now = datetime(2026, 11, 19, 15, 0, tzinfo=UTC)
-    report = world.weekly.this_week(TENANT)
+    report = await world.weekly.this_week(TENANT)
     assert report.period_start == date(2026, 11, 16)
     assert report.numbers.sent == 3
-    assert world.weekly.recent(TENANT) == []
+    assert await world.weekly.recent(TENANT) == []
 
 
-def test_a_model_writes_the_summary_when_there_is_one() -> None:
+async def test_a_model_writes_the_summary_when_there_is_one() -> None:
     from connect.modules.outreach.tests.fakes import FakeWriter
 
-    world = _world()
+    world = await _world()
     world.writer = FakeWriter(
         answers=["A steady week.\n- Reply to waiting leads.\n- Add more leads."]
     )
-    report = world.weekly.write_last_week(TENANT)
+    report = await world.weekly.write_last_week(TENANT)
     assert report is not None
     assert report.summary == "A steady week."
     assert report.suggestions == ("Reply to waiting leads.", "Add more leads.")
     assert world.writer.asked[0][1].startswith("Emails sent: 3")
 
 
-def test_a_week_before_sam_was_hired_has_no_report() -> None:
-    world = _world()
+async def test_a_week_before_sam_was_hired_has_no_report() -> None:
+    world = await _world()
     # Hired on the 17th: the week of the 9th to the 15th is not Sam's.
     world.now = datetime(2026, 11, 16, 14, 0, tzinfo=UTC)
-    assert world.weekly.write_last_week(TENANT) is None
-    assert world.weekly.recent(TENANT) == []
+    assert await world.weekly.write_last_week(TENANT) is None
+    assert await world.weekly.recent(TENANT) == []
 
 
-def test_a_quiet_week_is_kept_but_not_emailed() -> None:
+async def test_a_quiet_week_is_kept_but_not_emailed() -> None:
     world = World()
     world.writer = None
     world.now = datetime(2026, 11, 3, 15, 0, tzinfo=UTC)
-    _ready(world, leads=0, report_emails=["boss@example.com"])
+    await _ready(world, leads=0, report_emails=["boss@example.com"])
     world.now = MONDAY_MORNING
-    report = world.weekly.write_last_week(TENANT)
+    report = await world.weekly.write_last_week(TENANT)
     assert report is not None and report.numbers.sent == 0
     assert report.emailed_at is None
     assert world.notifier.sent == []
-    assert len(world.weekly.recent(TENANT)) == 1
+    assert len(await world.weekly.recent(TENANT)) == 1

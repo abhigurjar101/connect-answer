@@ -8,6 +8,6 @@ from connect.hosts.api.app import create_app
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_openapi_snapshot() -> None:
+async def test_openapi_snapshot() -> None:
     document = json.loads((ROOT / "contracts" / "openapi.json").read_text(encoding="utf-8"))
-    assert create_app().openapi() == document
+    assert (create_app()).openapi() == document

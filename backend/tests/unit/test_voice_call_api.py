@@ -26,7 +26,7 @@ BODY = {
 }
 
 
-def _client(*, configured: bool = True) -> tuple[TestClient, FakeVoiceAgent]:
+async def _client(*, configured: bool = True) -> tuple[TestClient, FakeVoiceAgent]:
     app = create_app(Settings(env="local"))
     agent = FakeVoiceAgent()
     handlers = build_handlers(
@@ -40,43 +40,43 @@ def _client(*, configured: bool = True) -> tuple[TestClient, FakeVoiceAgent]:
     return TestClient(app), agent
 
 
-def test_consent_text_is_published_with_its_version() -> None:
-    response = _client()[0].get(CONSENT)
+async def test_consent_text_is_published_with_its_version() -> None:
+    response = (await _client())[0].get(CONSENT)
     assert response.status_code == 200
     assert response.json() == {"version": CONSENT_VERSION, "text": CONSENT_TEXT}
 
 
-def test_a_valid_request_places_a_call() -> None:
-    client, agent = _client()
+async def test_a_valid_request_places_a_call() -> None:
+    client, agent = await _client()
     response = client.post(CALL, json=BODY)
     assert response.status_code == 202
     assert response.json() == {"ok": True}
     assert [to for to, _, _ in agent.placed] == ["+17036297311"]
 
 
-def test_consent_is_required() -> None:
-    client, agent = _client()
+async def test_consent_is_required() -> None:
+    client, agent = await _client()
     response = client.post(CALL, json={**BODY, "consent": False})
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "invalid_request"
     assert agent.placed == []
 
 
-def test_an_invalid_number_is_explained() -> None:
-    response = _client()[0].post(CALL, json={**BODY, "phone": "12345"})
+async def test_an_invalid_number_is_explained() -> None:
+    response = (await _client())[0].post(CALL, json={**BODY, "phone": "12345"})
     assert response.status_code == 400
     assert "10-digit" in response.json()["error"]["message"]
 
 
-def test_a_second_request_for_the_same_number_is_limited() -> None:
-    client, agent = _client()
+async def test_a_second_request_for_the_same_number_is_limited() -> None:
+    client, agent = await _client()
     assert client.post(CALL, json=BODY).status_code == 202
     response = client.post(CALL, json=BODY)
     assert response.status_code == 429
     assert len(agent.placed) == 1
 
 
-def test_without_a_configured_voice_agent_the_visitor_gets_the_fallback() -> None:
-    response = _client(configured=False)[0].post(CALL, json=BODY)
+async def test_without_a_configured_voice_agent_the_visitor_gets_the_fallback() -> None:
+    response = (await _client(configured=False))[0].post(CALL, json=BODY)
     assert response.status_code == 503
     assert CONTACT_EMAIL in response.json()["error"]["message"]

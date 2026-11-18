@@ -5,15 +5,15 @@ Needs `CONNECT_TEST_DATABASE_URL` (a superuser on a throwaway server, e.g. the o
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.platform.persistence.databases import set_databases
+from connect.platform.persistence.databases import set_databases, shared_engine
 from testsupport import (
     APP_PASSWORD,
     APP_ROLE,
@@ -122,22 +122,24 @@ def platform_engine(database_urls: DatabaseUrls) -> Iterator[Engine]:
 
 
 @pytest.fixture
-def tenant_dbs(database_urls: DatabaseUrls) -> Iterator[TenantDatabases]:
+async def tenant_dbs(database_urls: DatabaseUrls) -> AsyncIterator[TenantDatabases]:
     databases = TenantDatabases(urls=database_urls, template=f"{database_urls.prefix}_template")
     try:
         yield databases
     finally:
         # Close the process's cached engines first, so the databases can be dropped.
-        set_databases(None)
+        await set_databases(None)
         databases.drop_all()
 
 
 @pytest.fixture
-def clean_database(database_urls: DatabaseUrls, tenant_dbs: TenantDatabases) -> Iterator[None]:
+async def clean_database(
+    database_urls: DatabaseUrls, tenant_dbs: TenantDatabases
+) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        set_databases(None)
+        await set_databases(None)
         tenant_dbs.drop_all()
         for url, tables in (
             (database_urls.admin, _CONTROL_TABLES),
@@ -150,10 +152,15 @@ def clean_database(database_urls: DatabaseUrls, tenant_dbs: TenantDatabases) -> 
 
 
 @pytest.fixture
-def app_session(app_engine: Engine, clean_database: None) -> Iterator[Session]:
-    session = Session(app_engine)
+async def app_session(
+    database_urls: DatabaseUrls, clean_database: None
+) -> AsyncIterator[AsyncSession]:
+    """The control plane as the application role, through the async driver."""
+    engine = shared_engine(database_urls.app, null_pool=True)
+    session = AsyncSession(engine)
     try:
         yield session
     finally:
-        session.rollback()
-        session.close()
+        await session.rollback()
+        await session.close()
+        await engine.dispose()

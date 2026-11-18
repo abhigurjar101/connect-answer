@@ -9,6 +9,7 @@ sets the password. Otherwise someone could register another person's address fir
 wait for them to be invited, and sign in with the password they chose.
 """
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -73,12 +74,12 @@ class Invitations:
         self._organizations = organizations
         self._clock = clock or utcnow
 
-    def preview(self, token: str) -> InvitationView | None:
+    async def preview(self, token: str) -> InvitationView | None:
         """What the invitation offers, and whether the person must create an account."""
-        found = self._desk.preview(token)
+        found = await self._desk.preview(token)
         if found is None:
             return None
-        user = self._users.get_by_email(found.email)
+        user = await self._users.get_by_email(found.email)
         if user is not None and not user.is_active:
             return None
         return InvitationView(
@@ -88,21 +89,21 @@ class Invitations:
             needs_account=user is None or not user.is_verified,
         )
 
-    def accept(self, command: AcceptCommand) -> bool:
+    async def accept(self, command: AcceptCommand) -> bool:
         """False for an invitation that is not open. A bad name or password raises
         `ValidationError` and leaves the invitation open."""
-        found = self._desk.preview(command.token)
+        found = await self._desk.preview(command.token)
         if found is None:
             return False
         now = self._clock()
-        user = self._users.get_by_email(found.email)
+        user = await self._users.get_by_email(found.email)
         if user is not None and not user.is_active:
             return False
         if user is None or not user.is_verified:
-            user = self._create_or_claim(user, found.email, command, now)
-        if not self._desk.accept(command.token, user.id, now=now):
+            user = await self._create_or_claim(user, found.email, command, now)
+        if not await self._desk.accept(command.token, user.id, now=now):
             return False
-        self._events.record(
+        await self._events.record(
             event_type=INVITATION_ACCEPTED,
             user_id=user.id,
             subject_hash=hash_key(user.email),
@@ -111,13 +112,13 @@ class Invitations:
         )
         return True
 
-    def _create_or_claim(
+    async def _create_or_claim(
         self, existing: User | None, email: str, command: AcceptCommand, now: datetime
     ) -> User:
         full_name = validate_full_name(command.full_name)
         validate_password(command.password, email=email)
         terms_version = require_terms(command.accept_terms, command.terms_version)
-        password_hash = self._hasher.hash(command.password)
+        password_hash = await asyncio.to_thread(self._hasher.hash, command.password)
         if existing is None:
             user = User(
                 id=new_id(),
@@ -131,14 +132,14 @@ class Invitations:
                 terms_version=terms_version,
                 terms_accepted_at=now,
             )
-            self._users.add(user)
-            self._credentials.set_hash(user.id, password_hash, now=now)
+            await self._users.add(user)
+            await self._credentials.set_hash(user.id, password_hash, now=now)
             return user
         # Unverified account: the invited person takes it over with their own password.
-        self._credentials.set_hash(existing.id, password_hash, now=now)
-        self._sessions.revoke_all(existing.id, now=now)
-        self._users.rename(existing.id, full_name, now=now)
-        self._users.mark_verified(existing.id, now=now)
+        await self._credentials.set_hash(existing.id, password_hash, now=now)
+        await self._sessions.revoke_all(existing.id, now=now)
+        await self._users.rename(existing.id, full_name, now=now)
+        await self._users.mark_verified(existing.id, now=now)
         # If they had registered an organization of their own, it can move on now.
-        self._organizations.start_onboarding(existing.id)
+        await self._organizations.start_onboarding(existing.id)
         return existing

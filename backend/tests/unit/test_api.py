@@ -22,7 +22,7 @@ STAFF_ID = UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 CLIENT_ID = UUID("33333333-3333-4333-8333-333333333333")
 
 
-def _client(principal: Principal | None) -> tuple[TestClient, MemoryTenants]:
+async def _client(principal: Principal | None) -> tuple[TestClient, MemoryTenants]:
     settings = Settings(env="local", auth_dev_bypass=principal is None)
     app = create_app(settings)
     tenants = MemoryTenants()
@@ -43,19 +43,19 @@ def _client(principal: Principal | None) -> tuple[TestClient, MemoryTenants]:
     return TestClient(app), tenants
 
 
-def test_health_sets_a_request_id() -> None:
-    client, _tenants = _client(None)
+async def test_health_sets_a_request_id() -> None:
+    client, _tenants = await _client(None)
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
     assert response.headers["x-request-id"]
 
 
-def test_staff_can_create_a_tenant_and_a_client_cannot() -> None:
+async def test_staff_can_create_a_tenant_and_a_client_cannot() -> None:
     staff = Principal(
         user_id=STAFF_ID, email="staff@example.test", kind="staff", tenant_ids=frozenset()
     )
-    client, _tenants = _client(staff)
+    client, _tenants = await _client(staff)
     created = client.post(
         "/api/v1/tenants",
         json={"name": "Example Medical", "slug": "Example-Medical", "healthcare_enabled": True},
@@ -71,7 +71,7 @@ def test_staff_can_create_a_tenant_and_a_client_cannot() -> None:
         kind="client",
         tenant_ids=frozenset({UUID(tenant_id)}),
     )
-    member_client, _same = _client(member)
+    member_client, _same = await _client(member)
     denied = member_client.post(
         "/api/v1/tenants",
         json={"name": "Other", "slug": "other", "healthcare_enabled": False},
@@ -80,15 +80,15 @@ def test_staff_can_create_a_tenant_and_a_client_cannot() -> None:
     assert denied.json()["error"]["code"] == "permission_denied"
 
 
-def test_missing_credentials_are_unauthorized() -> None:
+async def test_missing_credentials_are_unauthorized() -> None:
     settings = Settings(env="local", auth_dev_bypass=False)
     app = create_app(settings)
     response = TestClient(app).get("/api/v1/tenants")
     assert response.status_code == 401
 
 
-def test_dev_bypass_accepts_local_headers() -> None:
-    client, _tenants = _client(None)
+async def test_dev_bypass_accepts_local_headers() -> None:
+    client, _tenants = await _client(None)
     response = client.get(
         "/api/v1/tenants",
         headers={

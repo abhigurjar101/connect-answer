@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.common.errors import ServiceUnavailableError
 from connect.platform.config.settings import Settings
@@ -28,19 +28,19 @@ def live() -> dict[str, str]:
     return {"status": "live"}
 
 
-def readiness(settings: Settings) -> dict[str, str]:
+async def readiness(settings: Settings) -> dict[str, str]:
     """The control plane and the platform database answer. Never a tenant database: one
     broken tenant must not take the pod out of service (blueprint 01 §10, 20 §5.1)."""
     databases = get_databases(settings)
-    session: Session = databases.control_plane()
+    session: AsyncSession = databases.control_plane()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
     finally:
-        session.close()
+        await session.close()
     platform = databases.platform()
     try:
-        platform.execute(text("SELECT 1"))
+        await platform.execute(text("SELECT 1"))
     finally:
-        platform.close()
+        await platform.close()
     return {"status": "ready"}

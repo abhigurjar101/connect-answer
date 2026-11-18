@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import structlog
@@ -67,7 +68,7 @@ from connect.platform.common.ids import new_id
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
 from connect.platform.observability.telemetry import configure_telemetry
-from connect.platform.persistence.databases import get_databases
+from connect.platform.persistence.databases import get_databases, set_databases
 from connect.platform.persistence.engine import get_platform_sessionmaker, get_sessionmaker
 from connect.platform.security.secrets import build_secret_box
 
@@ -118,7 +119,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings or load_settings()
     configure_logging(resolved)
     configure_telemetry(resolved)
-    app = FastAPI(title="Connect Answer AI", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        yield
+        # Engines belong to this event loop: close them with it.
+        await set_databases(None)
+
+    app = FastAPI(title="Connect Answer AI", version="0.1.0", lifespan=lifespan)
     app.state.settings = resolved
     app.state.concierge = concierge_handlers(resolved)
     identity = IdentityRuntime(
@@ -178,8 +186,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
 
     @app.get("/health/ready", tags=["health"])
-    def ready() -> dict[str, str]:
-        return readiness(resolved)
+    async def ready() -> dict[str, str]:
+        return await readiness(resolved)
 
     app.include_router(identity_router, prefix="/api/v1")
     app.include_router(tenant_router, prefix="/api/v1")

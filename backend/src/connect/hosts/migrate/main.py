@@ -27,7 +27,7 @@ from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
 from connect.platform.persistence import migrations
 from connect.platform.persistence.databases import build_secret_store
-from connect.platform.tenancy.context import apply_session_context
+from connect.platform.tenancy.context import apply_session_context_sync
 
 
 def _base(url: str) -> str:
@@ -76,8 +76,8 @@ def bootstrap_local(settings: Settings) -> None:
     with engine.connect() as connection:
         for url, options in roles.items():
             name, password = url.username, url.password
-            exists = connection.execute(
-                text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": name}
+            exists = (
+                connection.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": name})
             ).scalar()
             verb = "ALTER" if exists else "CREATE"
             connection.exec_driver_sql(
@@ -86,8 +86,10 @@ def bootstrap_local(settings: Settings) -> None:
         owner = make_url(settings.control_plane_migration_url).username
         for url in (settings.control_plane_migration_url, settings.platform_migration_url):
             name = make_url(url).database
-            exists = connection.execute(
-                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}
+            exists = (
+                connection.execute(
+                    text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}
+                )
             ).scalar()
             if not exists:
                 connection.exec_driver_sql(f"CREATE DATABASE {name} OWNER {owner} ENCODING 'UTF8'")
@@ -129,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         cluster = cluster_for(settings, runner)
         session = runner.staff_session()
         try:
-            apply_session_context(
+            apply_session_context_sync(
                 session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
             )
             query = (
@@ -139,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.tenant:
                 query = "SELECT id, key FROM tenants WHERE key = :key"
                 params = {"key": args.tenant}
-            waiting = session.execute(text(query), params).all()
+            waiting = (session.execute(text(query), params)).all()
             session.rollback()
         finally:
             session.close()

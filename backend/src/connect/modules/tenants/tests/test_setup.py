@@ -41,16 +41,16 @@ PROFILE = ProfileInput(
 BRANCH = BranchInput(name="Main Office", address=ADDRESS, phone="(703) 555-0142", npi="")
 
 
-def _statuses(world: SetupWorld) -> dict[str, str]:
-    _tenant, checklist = world.setup.checklist(world.actor(), world.tenant_id)
+async def _statuses(world: SetupWorld) -> dict[str, str]:
+    _tenant, checklist = await world.setup.checklist(await world.actor(), world.tenant_id)
     return {item.key: item.status for item in checklist.sections}
 
 
-def test_a_new_medical_tenant_starts_with_nothing_done() -> None:
+async def test_a_new_medical_tenant_starts_with_nothing_done() -> None:
     world = SetupWorld()
-    tenant, checklist = world.setup.checklist(world.actor(), world.tenant_id)
+    tenant, checklist = await world.setup.checklist(await world.actor(), world.tenant_id)
     assert tenant.code == "CA-7KQ2M9XA"
-    assert _statuses(world) == {
+    assert await _statuses(world) == {
         "organization_profile": "pending",
         "branches": "pending",
         "users": "pending",
@@ -62,74 +62,76 @@ def test_a_new_medical_tenant_starts_with_nothing_done() -> None:
     assert checklist.can_request_go_live is False
 
 
-def test_a_business_has_no_compliance_section_and_may_skip_branches() -> None:
+async def test_a_business_has_no_compliance_section_and_may_skip_branches() -> None:
     world = SetupWorld(organization_type="business")
-    _tenant, checklist = world.setup.checklist(world.actor(), world.tenant_id)
+    _tenant, checklist = await world.setup.checklist(await world.actor(), world.tenant_id)
     sections = {item.key: item for item in checklist.sections}
     assert "compliance" not in sections
     assert "NPI" not in sections["organization_profile"].description
     assert sections["branches"].required is False
     assert sections["branches"].skippable is True
 
-    world.setup.skip(world.actor(), world.tenant_id, "branches")
-    world.setup.skip(world.actor(), world.tenant_id, "users")
-    assert _statuses(world)["branches"] == "skipped"
-    _tenant, checklist = world.setup.checklist(world.actor(), world.tenant_id)
+    await world.setup.skip(await world.actor(), world.tenant_id, "branches")
+    await world.setup.skip(await world.actor(), world.tenant_id, "users")
+    assert (await _statuses(world))["branches"] == "skipped"
+    _tenant, checklist = await world.setup.checklist(await world.actor(), world.tenant_id)
     assert (checklist.completed, checklist.total, checklist.percent) == (2, 3, 67)
 
 
-def test_a_medical_tenant_cannot_skip_branches_and_nobody_skips_the_profile() -> None:
+async def test_a_medical_tenant_cannot_skip_branches_and_nobody_skips_the_profile() -> None:
     world = SetupWorld()
     with pytest.raises(ConflictError):
-        world.setup.skip(world.actor(), world.tenant_id, "branches")
+        await world.setup.skip(await world.actor(), world.tenant_id, "branches")
     with pytest.raises(ValidationError):
-        world.setup.skip(world.actor(), world.tenant_id, "organization_profile")
+        await world.setup.skip(await world.actor(), world.tenant_id, "organization_profile")
 
 
-def test_a_business_is_not_asked_for_a_tax_id_or_npi() -> None:
+async def test_a_business_is_not_asked_for_a_tax_id_or_npi() -> None:
     world = SetupWorld(organization_type="business")
     no_ids = ProfileInput(
         legal_name=PROFILE.legal_name, tax_id="", npi="", address=ADDRESS, go_live_date=None
     )
-    saved = world.setup.save_profile(world.actor(), world.tenant_id, no_ids)
+    saved = await world.setup.save_profile(await world.actor(), world.tenant_id, no_ids)
     assert saved.medical is False
     assert saved.is_complete
-    assert _statuses(world)["organization_profile"] == "completed"
+    assert (await _statuses(world))["organization_profile"] == "completed"
     # One sent anyway, by an old page say, is not kept.
-    kept = world.setup.save_profile(world.actor(), world.tenant_id, PROFILE)
+    kept = await world.setup.save_profile(await world.actor(), world.tenant_id, PROFILE)
     assert (kept.tax_id, kept.npi) == ("", "")
 
 
-def test_a_medical_organization_still_needs_its_tax_id() -> None:
+async def test_a_medical_organization_still_needs_its_tax_id() -> None:
     world = SetupWorld()
     no_tax_id = ProfileInput(
         legal_name=PROFILE.legal_name, tax_id="", npi="", address=ADDRESS, go_live_date=None
     )
-    saved = world.setup.save_profile(world.actor(), world.tenant_id, no_tax_id)
+    saved = await world.setup.save_profile(await world.actor(), world.tenant_id, no_tax_id)
     assert saved.is_complete is False
-    assert _statuses(world)["organization_profile"] == "pending"
+    assert (await _statuses(world))["organization_profile"] == "pending"
 
 
-def test_saving_the_profile_cleans_it_and_completes_the_section() -> None:
+async def test_saving_the_profile_cleans_it_and_completes_the_section() -> None:
     world = SetupWorld()
-    saved = world.setup.save_profile(world.actor(), world.tenant_id, PROFILE)
+    saved = await world.setup.save_profile(await world.actor(), world.tenant_id, PROFILE)
     assert saved.tax_id == "12-3456789"
     assert saved.address.state == "VA"
     assert saved.is_complete
     assert world.profiles.saved_by[world.tenant_id] == world.owner_id
-    assert _statuses(world)["organization_profile"] == "completed"
+    assert (await _statuses(world))["organization_profile"] == "completed"
 
 
-def test_a_partial_profile_is_saved_as_a_draft() -> None:
+async def test_a_partial_profile_is_saved_as_a_draft() -> None:
     world = SetupWorld()
     draft = ProfileInput(
         legal_name="Example Clinic LLC", tax_id="", npi="", address=Address(), go_live_date=None
     )
-    saved = world.setup.save_profile(world.actor(), world.tenant_id, draft)
+    saved = await world.setup.save_profile(await world.actor(), world.tenant_id, draft)
     assert saved.legal_name == "Example Clinic LLC"
     assert saved.is_complete is False
-    assert _statuses(world)["organization_profile"] == "pending"
-    assert world.setup.profile(world.actor(), world.tenant_id).legal_name == "Example Clinic LLC"
+    assert (await _statuses(world))["organization_profile"] == "pending"
+    assert (
+        await world.setup.profile(await world.actor(), world.tenant_id)
+    ).legal_name == "Example Clinic LLC"
 
 
 @pytest.mark.parametrize(
@@ -143,7 +145,7 @@ def test_a_partial_profile_is_saved_as_a_draft() -> None:
         {"go_live_date": NOW.date() - timedelta(days=1)},
     ],
 )
-def test_a_filled_field_must_be_valid(change: dict[str, object]) -> None:
+async def test_a_filled_field_must_be_valid(change: dict[str, object]) -> None:
     world = SetupWorld()
     values = {
         "legal_name": PROFILE.legal_name,
@@ -154,7 +156,11 @@ def test_a_filled_field_must_be_valid(change: dict[str, object]) -> None:
         **change,
     }
     with pytest.raises(ValidationError):
-        world.setup.save_profile(world.actor(), world.tenant_id, ProfileInput(**values))  # pyright: ignore[reportArgumentType]
+        await world.setup.save_profile(
+            await world.actor(),
+            world.tenant_id,
+            ProfileInput(**values),  # pyright: ignore[reportArgumentType]
+        )
     assert world.profiles.rows == {}
 
 
@@ -166,73 +172,77 @@ def test_identifier_formats() -> None:
     assert clean_address(Address(postal_code="22030-1234")).postal_code == "22030-1234"
 
 
-def test_branches_can_be_added_changed_and_removed() -> None:
+async def test_branches_can_be_added_changed_and_removed() -> None:
     world = SetupWorld()
-    branch = world.setup.add_branch(world.actor(), world.tenant_id, BRANCH)
+    branch = await world.setup.add_branch(await world.actor(), world.tenant_id, BRANCH)
     assert branch.phone == "+17035550142"
-    assert _statuses(world)["branches"] == "completed"
+    assert (await _statuses(world))["branches"] == "completed"
 
     renamed = BranchInput(name="North Office", address=ADDRESS, phone="", npi=VALID_NPI)
-    updated = world.setup.update_branch(world.actor(), world.tenant_id, branch.id, renamed)
+    updated = await world.setup.update_branch(
+        await world.actor(), world.tenant_id, branch.id, renamed
+    )
     assert (updated.name, updated.npi, updated.created_at) == ("North Office", VALID_NPI, NOW)
-    assert [item.name for item in world.setup.branches(world.actor(), world.tenant_id)] == [
-        "North Office"
-    ]
+    assert [
+        item.name for item in await world.setup.branches(await world.actor(), world.tenant_id)
+    ] == ["North Office"]
 
-    world.setup.delete_branch(world.actor(), world.tenant_id, branch.id)
-    assert _statuses(world)["branches"] == "pending"
+    await world.setup.delete_branch(await world.actor(), world.tenant_id, branch.id)
+    assert (await _statuses(world))["branches"] == "pending"
     with pytest.raises(NotFoundError):
-        world.setup.delete_branch(world.actor(), world.tenant_id, branch.id)
+        await world.setup.delete_branch(await world.actor(), world.tenant_id, branch.id)
     with pytest.raises(ValidationError):
-        world.setup.add_branch(
-            world.actor(), world.tenant_id, BranchInput(name=" ", address=ADDRESS, phone="", npi="")
+        await world.setup.add_branch(
+            await world.actor(),
+            world.tenant_id,
+            BranchInput(name=" ", address=ADDRESS, phone="", npi=""),
         )
 
 
-def test_a_branch_of_another_tenant_cannot_be_changed() -> None:
+async def test_a_branch_of_another_tenant_cannot_be_changed() -> None:
     world = SetupWorld()
-    branch = world.setup.add_branch(world.actor(), world.tenant_id, BRANCH)
+    branch = await world.setup.add_branch(await world.actor(), world.tenant_id, BRANCH)
     other_tenant = uuid4()
     with pytest.raises(NotFoundError):
-        world.setup.update_branch(world.actor(), other_tenant, branch.id, BRANCH)
+        await world.setup.update_branch(await world.actor(), other_tenant, branch.id, BRANCH)
     with pytest.raises(NotFoundError):
-        world.setup.delete_branch(world.actor(), other_tenant, branch.id)
+        await world.setup.delete_branch(await world.actor(), other_tenant, branch.id)
 
 
-def test_adding_a_branch_clears_an_earlier_skip() -> None:
+async def test_adding_a_branch_clears_an_earlier_skip() -> None:
     world = SetupWorld(organization_type="business")
-    world.setup.skip(world.actor(), world.tenant_id, "branches")
-    world.setup.add_branch(world.actor(), world.tenant_id, BRANCH)
-    world.setup.delete_branch(
-        world.actor(),
+    await world.setup.skip(await world.actor(), world.tenant_id, "branches")
+    await world.setup.add_branch(await world.actor(), world.tenant_id, BRANCH)
+    await world.setup.delete_branch(
+        await world.actor(),
         world.tenant_id,
-        world.setup.branches(world.actor(), world.tenant_id)[0].id,
+        (await world.setup.branches(await world.actor(), world.tenant_id))[0].id,
     )
-    assert _statuses(world)["branches"] == "pending"
+    assert (await _statuses(world))["branches"] == "pending"
 
 
-def test_go_live_needs_the_required_sections_and_sends_the_tenant_for_approval() -> None:
+async def test_go_live_needs_the_required_sections_and_sends_the_tenant_for_approval() -> None:
     world = SetupWorld()
     with pytest.raises(ConflictError, match="required setup sections"):
-        world.setup.request_go_live(world.actor(), world.tenant_id)
+        await world.setup.request_go_live(await world.actor(), world.tenant_id)
 
-    world.setup.save_profile(world.actor(), world.tenant_id, PROFILE)
-    world.setup.add_branch(world.actor(), world.tenant_id, BRANCH)
-    _tenant, checklist = world.setup.checklist(world.actor(), world.tenant_id)
+    await world.setup.save_profile(await world.actor(), world.tenant_id, PROFILE)
+    await world.setup.add_branch(await world.actor(), world.tenant_id, BRANCH)
+    _tenant, checklist = await world.setup.checklist(await world.actor(), world.tenant_id)
     assert checklist.can_request_go_live is True
 
-    world.setup.request_go_live(world.actor(), world.tenant_id)
+    await world.setup.request_go_live(await world.actor(), world.tenant_id)
     assert world.tenants.rows[world.tenant_id].lifecycle_status == "pending_approval"
     assert world.outbox.events[-1][1] == GO_LIVE_REQUESTED.type
     with pytest.raises(ConflictError, match="not in setup"):
-        world.setup.request_go_live(world.actor(), world.tenant_id)
+        await world.setup.request_go_live(await world.actor(), world.tenant_id)
 
 
-def test_only_an_administrator_changes_setup_but_a_member_can_read_it() -> None:
+async def test_only_an_administrator_changes_setup_but_a_member_can_read_it() -> None:
     world = SetupWorld()
-    member = world.actor(world.join("member@example.test", "member"))
-    assert world.setup.checklist(member, world.tenant_id)[1].total == 3
-    assert world.setup.profile(member, world.tenant_id).legal_name == ""
+    member = await world.actor(world.join("member@example.test", "member"))
+    assert (await world.setup.checklist(member, world.tenant_id))[1].total == 3
+    assert (await world.setup.profile(member, world.tenant_id)).legal_name == ""
     for attempt in (
         lambda: world.setup.save_profile(member, world.tenant_id, PROFILE),
         lambda: world.setup.add_branch(member, world.tenant_id, BRANCH),
@@ -242,23 +252,23 @@ def test_only_an_administrator_changes_setup_but_a_member_can_read_it() -> None:
         lambda: world.people.invite(member, world.tenant_id, email="x@example.test", role="member"),
     ):
         with pytest.raises(PermissionDeniedError):
-            attempt()
+            await attempt()
 
 
-def test_someone_with_no_membership_is_refused_and_staff_are_allowed() -> None:
+async def test_someone_with_no_membership_is_refused_and_staff_are_allowed() -> None:
     world = SetupWorld()
     stranger = Actor(user_id=uuid4(), is_staff=False, role=None)
     with pytest.raises(PermissionDeniedError):
-        world.setup.checklist(stranger, world.tenant_id)
+        await world.setup.checklist(stranger, world.tenant_id)
     staff = Actor(user_id=uuid4(), is_staff=True, role=None)
-    assert world.setup.checklist(staff, world.tenant_id)[0].name == "Example Clinic"
-    world.setup.save_profile(staff, world.tenant_id, PROFILE)
+    assert (await world.setup.checklist(staff, world.tenant_id))[0].name == "Example Clinic"
+    await world.setup.save_profile(staff, world.tenant_id, PROFILE)
 
 
-def test_inviting_queues_an_event_that_names_the_invitation_and_no_token() -> None:
+async def test_inviting_queues_an_event_that_names_the_invitation_and_no_token() -> None:
     world = SetupWorld()
-    invitation = world.people.invite(
-        world.actor(), world.tenant_id, email="  New.Person@Example.TEST ", role="member"
+    invitation = await world.people.invite(
+        await world.actor(), world.tenant_id, email="  New.Person@Example.TEST ", role="member"
     )
     assert invitation.email == "new.person@example.test"
     assert invitation.invited_by == world.owner_id
@@ -266,35 +276,37 @@ def test_inviting_queues_an_event_that_names_the_invitation_and_no_token() -> No
     tenant_id, event_type, payload = world.outbox.events[-1]
     assert (tenant_id, event_type) == (world.tenant_id, INVITATION_REQUESTED.type)
     assert payload == {"invitation_id": str(invitation.id)}
-    assert _statuses(world)["users"] == "completed"
+    assert (await _statuses(world))["users"] == "completed"
 
 
-def test_invitation_rules() -> None:
+async def test_invitation_rules() -> None:
     world = SetupWorld()
-    owner = world.actor()
+    owner = await world.actor()
     world.join("already@example.test", "member")
     with pytest.raises(ConflictError, match="already a member"):
-        world.people.invite(owner, world.tenant_id, email="already@example.test", role="member")
+        await world.people.invite(
+            owner, world.tenant_id, email="already@example.test", role="member"
+        )
     with pytest.raises(ValidationError):
-        world.people.invite(owner, world.tenant_id, email="not-an-email", role="member")
+        await world.people.invite(owner, world.tenant_id, email="not-an-email", role="member")
     with pytest.raises(ValidationError):
-        world.people.invite(owner, world.tenant_id, email="a@example.test", role="owner")
+        await world.people.invite(owner, world.tenant_id, email="a@example.test", role="owner")
 
-    first = world.people.invite(owner, world.tenant_id, email="a@example.test", role="admin")
+    first = await world.people.invite(owner, world.tenant_id, email="a@example.test", role="admin")
     with pytest.raises(ConflictError, match="already open"):
-        world.people.invite(owner, world.tenant_id, email="A@example.test", role="member")
+        await world.people.invite(owner, world.tenant_id, email="A@example.test", role="member")
 
     events_before = len(world.outbox.events)
-    world.people.resend(owner, world.tenant_id, first.id)
+    await world.people.resend(owner, world.tenant_id, first.id)
     assert len(world.outbox.events) == events_before + 1
 
-    world.people.revoke(owner, world.tenant_id, first.id)
+    await world.people.revoke(owner, world.tenant_id, first.id)
     assert world.invitations.rows[first.id].state(now=NOW) == "revoked"
     with pytest.raises(ConflictError, match="already closed"):
-        world.people.resend(owner, world.tenant_id, first.id)
-    world.people.invite(owner, world.tenant_id, email="a@example.test", role="member")
+        await world.people.resend(owner, world.tenant_id, first.id)
+    await world.people.invite(owner, world.tenant_id, email="a@example.test", role="member")
     with pytest.raises(NotFoundError):
-        world.people.revoke(owner, uuid4(), first.id)
+        await world.people.revoke(owner, uuid4(), first.id)
 
 
 def test_an_invitation_expires_but_stays_open_for_a_resend() -> None:
@@ -314,66 +326,68 @@ def test_an_invitation_expires_but_stays_open_for_a_resend() -> None:
     assert invitation.is_open is True
 
 
-def test_members_are_listed_with_names_and_roles() -> None:
+async def test_members_are_listed_with_names_and_roles() -> None:
     world = SetupWorld()
     world.join("member@example.test", "member")
-    listed = world.people.members(world.actor(), world.tenant_id)
+    listed = await world.people.members(await world.actor(), world.tenant_id)
     assert [(item.email, item.role) for item in listed] == [
         ("owner@example.test", "owner"),
         ("member@example.test", "member"),
     ]
 
 
-def test_roles_can_change_but_the_tenant_always_keeps_an_administrator() -> None:
+async def test_roles_can_change_but_the_tenant_always_keeps_an_administrator() -> None:
     world = SetupWorld()
-    owner = world.actor()
+    owner = await world.actor()
     member_id = world.join("member@example.test", "member")
     admin_id = world.join("admin@example.test", "admin")
 
-    world.people.change_role(owner, world.tenant_id, member_id, "admin")
-    assert world.members.get(world.tenant_id, member_id).role == "admin"  # pyright: ignore[reportOptionalMemberAccess]
-    world.people.change_role(owner, world.tenant_id, member_id, "member")
+    await world.people.change_role(owner, world.tenant_id, member_id, "admin")
+    assert (await world.members.get(world.tenant_id, member_id)).role == "admin"  # pyright: ignore[reportOptionalMemberAccess]
+    await world.people.change_role(owner, world.tenant_id, member_id, "member")
 
     with pytest.raises(ConflictError, match="owner cannot be changed"):
-        world.people.change_role(world.actor(admin_id), world.tenant_id, world.owner_id, "member")
+        await world.people.change_role(
+            await world.actor(admin_id), world.tenant_id, world.owner_id, "member"
+        )
     with pytest.raises(ConflictError, match="owner cannot be changed"):
-        world.people.remove(world.actor(admin_id), world.tenant_id, world.owner_id)
+        await world.people.remove(await world.actor(admin_id), world.tenant_id, world.owner_id)
     with pytest.raises(ValidationError):
-        world.people.change_role(owner, world.tenant_id, member_id, "owner")
+        await world.people.change_role(owner, world.tenant_id, member_id, "owner")
     with pytest.raises(NotFoundError):
-        world.people.remove(owner, world.tenant_id, uuid4())
+        await world.people.remove(owner, world.tenant_id, uuid4())
 
-    world.people.remove(owner, world.tenant_id, admin_id)
-    assert world.members.get(world.tenant_id, admin_id) is None
+    await world.people.remove(owner, world.tenant_id, admin_id)
+    assert await world.members.get(world.tenant_id, admin_id) is None
 
 
-def test_the_last_administrator_cannot_be_removed_or_demoted() -> None:
+async def test_the_last_administrator_cannot_be_removed_or_demoted() -> None:
     # A tenant whose only administrator is an admin, as after a future ownership change.
     world = SetupWorld()
     world.members.rows = [item for item in world.members.rows if item.user_id != world.owner_id]
     only_admin = world.join("admin@example.test", "admin")
     world.join("member@example.test", "member")
-    actor = world.actor(only_admin)
+    actor = await world.actor(only_admin)
 
     with pytest.raises(ConflictError, match="at least one administrator"):
-        world.people.remove(actor, world.tenant_id, only_admin)
+        await world.people.remove(actor, world.tenant_id, only_admin)
     with pytest.raises(ConflictError, match="at least one administrator"):
-        world.people.change_role(actor, world.tenant_id, only_admin, "member")
+        await world.people.change_role(actor, world.tenant_id, only_admin, "member")
 
     second = world.join("second@example.test", "admin")
-    world.people.change_role(actor, world.tenant_id, only_admin, "member")
-    assert world.members.get(world.tenant_id, second).role == "admin"  # pyright: ignore[reportOptionalMemberAccess]
+    await world.people.change_role(actor, world.tenant_id, only_admin, "member")
+    assert (await world.members.get(world.tenant_id, second)).role == "admin"  # pyright: ignore[reportOptionalMemberAccess]
 
 
-def test_people_in_another_tenant_are_not_reachable_through_this_one() -> None:
+async def test_people_in_another_tenant_are_not_reachable_through_this_one() -> None:
     world = SetupWorld()
     other_tenant = uuid4()
     outsider = world.join("outsider@example.test", "member", tenant_id=other_tenant)
     with pytest.raises(NotFoundError):
-        world.people.remove(world.actor(), world.tenant_id, outsider)
-    assert world.members.get(other_tenant, outsider) is not None
+        await world.people.remove(await world.actor(), world.tenant_id, outsider)
+    assert await world.members.get(other_tenant, outsider) is not None
     assert outsider not in {
-        item.user_id for item in world.people.members(world.actor(), world.tenant_id)
+        item.user_id for item in await world.people.members(await world.actor(), world.tenant_id)
     }
 
 

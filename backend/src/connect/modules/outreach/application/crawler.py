@@ -16,11 +16,12 @@ and what it returns is checked before it is kept.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import heapq
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -114,7 +115,7 @@ class CrawlDesk:
         usage: UsageStore,
         writer: Writer | None,
         pages: PageReader | None,
-        checkpoint: Callable[[], None],
+        checkpoint: Callable[[], Awaitable[None]],
         clock: Callable[[], datetime] | None = None,
         pause: Callable[[float], None] | None = None,
     ) -> None:
@@ -132,13 +133,13 @@ class CrawlDesk:
 
     # Asking for a read
 
-    def queue(self, tenant_id: UUID, url: str) -> Crawl:
-        if self._agents.get(tenant_id) is None:
+    async def queue(self, tenant_id: UUID, url: str) -> Crawl:
+        if await self._agents.get(tenant_id) is None:
             raise ConflictError("hire Sam first")
         if self._pages is None:
             raise ConflictError("Reading websites is not switched on yet.")
         address = start_url(url)
-        running = self._crawls.active(tenant_id)
+        running = await self._crawls.active(tenant_id)
         if running is not None:
             raise ConflictError("Sam is already reading a website. Wait until it finishes.")
         now = self._clock()
@@ -155,32 +156,32 @@ class CrawlDesk:
             started_at=None,
             finished_at=None,
         )
-        self._crawls.add(crawl)
+        await self._crawls.add(crawl)
         return crawl
 
-    def recent(self, tenant_id: UUID) -> list[Crawl]:
-        return self._crawls.recent(tenant_id, limit=5)
+    async def recent(self, tenant_id: UUID) -> list[Crawl]:
+        return await self._crawls.recent(tenant_id, limit=5)
 
-    def profile(self, tenant_id: UUID) -> Profile | None:
-        return self._profiles.get(tenant_id)
+    async def profile(self, tenant_id: UUID) -> Profile | None:
+        return await self._profiles.get(tenant_id)
 
     # Doing the read
 
-    def run(self, tenant_id: UUID, crawl_id: UUID) -> Crawl:
+    async def run(self, tenant_id: UUID, crawl_id: UUID) -> Crawl:
         """Read the site. Safe to call twice: only one caller gets to run it."""
         now = self._clock()
-        if not self._crawls.claim(tenant_id, crawl_id, now=now):
-            found = self._crawls.get(tenant_id, crawl_id)
+        if not await self._crawls.claim(tenant_id, crawl_id, now=now):
+            found = await self._crawls.get(tenant_id, crawl_id)
             if found is None:
                 raise NotFoundError("that website read was not found")
             return found
-        self._checkpoint()
-        crawl = self._crawls.get(tenant_id, crawl_id)
+        await self._checkpoint()
+        crawl = await self._crawls.get(tenant_id, crawl_id)
         assert crawl is not None
         try:
-            added, notice = self._read(crawl)
+            added, notice = await self._read(crawl)
         except (ValidationError, ConflictError) as error:
-            self._crawls.finish(
+            await self._crawls.finish(
                 tenant_id,
                 crawl_id,
                 status="failed",
@@ -188,10 +189,10 @@ class CrawlDesk:
                 error=error.message,
                 now=self._clock(),
             )
-            self._checkpoint()
+            await self._checkpoint()
             _log.info("outreach.crawl_failed", tenant_id=str(tenant_id), reason=error.message)
         else:
-            self._crawls.finish(
+            await self._crawls.finish(
                 tenant_id,
                 crawl_id,
                 status="done",
@@ -199,19 +200,21 @@ class CrawlDesk:
                 error=notice,
                 now=self._clock(),
             )
-            self._checkpoint()
-        finished = self._crawls.get(tenant_id, crawl_id)
+            await self._checkpoint()
+        finished = await self._crawls.get(tenant_id, crawl_id)
         assert finished is not None
         return finished
 
-    def _read(self, crawl: Crawl) -> tuple[int, str]:
+    async def _read(self, crawl: Crawl) -> tuple[int, str]:
         assert self._pages is not None
         tenant_id = crawl.tenant_id
         site = site_of(crawl.url)
         root = f"{crawl.url.split('://')[0]}://{crawl.url.split('://')[1].split('/')[0]}"
         blocked: tuple[str, ...] = ()
         with contextlib.suppress(PageError):
-            blocked = blocked_paths(self._pages.read(f"{root}/robots.txt", raw=True).text)
+            blocked = blocked_paths(
+                (await asyncio.to_thread(self._pages.read, f"{root}/robots.txt", raw=True)).text
+            )
         found: list[tuple[int, str]] = []
         queued: set[str] = set()
 
@@ -228,7 +231,9 @@ class CrawlDesk:
 
         offer(crawl.url)
         try:
-            for url in sitemap_urls(self._pages.read(f"{root}/sitemap.xml", raw=True).text):
+            for url in sitemap_urls(
+                (await asyncio.to_thread(self._pages.read, f"{root}/sitemap.xml", raw=True)).text
+            ):
                 offer(url)
         except PageError:
             pass
@@ -239,7 +244,7 @@ class CrawlDesk:
         while found and len(read) < MAX_PAGES:
             _, url = heapq.heappop(found)
             try:
-                page = self._pages.read(url)
+                page = await asyncio.to_thread(self._pages.read, url)
             except PageError:
                 if url == normalize(crawl.url) and not read:
                     raise ValidationError(
@@ -251,17 +256,21 @@ class CrawlDesk:
             read.append((page.url, page.title, page.text))
             all_text.append(page.text)
             digest = hashlib.sha256(page.text.encode()).hexdigest()
-            if self._seen.hash_of(tenant_id, url) != digest:
+            if await self._seen.hash_of(tenant_id, url) != digest:
                 changed.append((priority(url), page.url, page.title, page.text))
-                self._seen.save(tenant_id, url, digest=digest, title=page.title, now=self._clock())
+                await self._seen.save(
+                    tenant_id, url, digest=digest, title=page.title, now=self._clock()
+                )
             if len(read) % 5 == 0:
-                self._crawls.progress(
+                await self._crawls.progress(
                     tenant_id, crawl.id, pages_found=len(queued), pages_read=len(read)
                 )
-                self._checkpoint()
+                await self._checkpoint()
             self._pause(PAUSE_SECONDS)
-        self._crawls.progress(tenant_id, crawl.id, pages_found=len(queued), pages_read=len(read))
-        self._checkpoint()
+        await self._crawls.progress(
+            tenant_id, crawl.id, pages_found=len(queued), pages_read=len(read)
+        )
+        await self._checkpoint()
         if not read:
             raise ValidationError("Sam found no readable pages on that website.")
 
@@ -274,15 +283,15 @@ class CrawlDesk:
                 "JavaScript, which Sam cannot read. Type in what matters, or add a "
                 "document."
             )
-        self._crawls.heartbeat(tenant_id, crawl.id, now=self._clock())
-        self._checkpoint()
-        old = self._profiles.get(tenant_id)
+        await self._crawls.heartbeat(tenant_id, crawl.id, now=self._clock())
+        await self._checkpoint()
+        old = await self._profiles.get(tenant_id)
         learned: list[tuple[str, str]] = []
         profile = Profile()
         if (
             changed
             and self._writer is not None
-            and self._usage.use(
+            and await self._usage.use(
                 tenant_id, self._clock().strftime("%Y-%m"), "crawl", LIMITS["crawl"]
             )
         ):
@@ -293,17 +302,25 @@ class CrawlDesk:
                     break
                 best += f'<page url="{url}" title="{title[:120]}">\n{text[:8000]}\n</page>\n'
             try:
-                profile = parse_profile(self._writer.complete(system=_PROFILE_PROMPT, user=best))
+                profile = parse_profile(
+                    await asyncio.to_thread(
+                        self._writer.complete, system=_PROFILE_PROMPT, user=best
+                    )
+                )
             except WriterError, ValidationError:
                 profile = Profile()
             for piece in chunks([(url, title, text) for _, url, title, text in ordered])[
                 :MAX_CHUNKS
             ]:
                 try:
-                    self._crawls.heartbeat(tenant_id, crawl.id, now=self._clock())
-                    self._checkpoint()
+                    await self._crawls.heartbeat(tenant_id, crawl.id, now=self._clock())
+                    await self._checkpoint()
                     learned.extend(
-                        parse_facts(self._writer.complete(system=_FACTS_PROMPT, user=piece))
+                        parse_facts(
+                            await asyncio.to_thread(
+                                self._writer.complete, system=_FACTS_PROMPT, user=piece
+                            )
+                        )
                     )
                 except WriterError, ValidationError:
                     continue
@@ -314,16 +331,16 @@ class CrawlDesk:
                     learned.extend(("about", item) for item in paragraphs(text)[:6])
 
         merged = merge(old, profile, emails=emails, phones=phones)
-        self._profiles.save(tenant_id, merged, source_url=crawl.url, now=self._clock())
+        await self._profiles.save(tenant_id, merged, source_url=crawl.url, now=self._clock())
         # A page that did not change teaches nothing new. Facts a person deleted from an
         # earlier read stay deleted, unless this is the first read or something changed.
         fresh = [*profile_facts(merged), *learned] if (changed or old is None) else []
-        return self._keep(tenant_id, crawl, fresh), notice
+        return await self._keep(tenant_id, crawl, fresh), notice
 
-    def _keep(self, tenant_id: UUID, crawl: Crawl, found: list[tuple[str, str]]) -> int:
+    async def _keep(self, tenant_id: UUID, crawl: Crawl, found: list[tuple[str, str]]) -> int:
         """Store new facts under one source for this read. Facts already known are left
         out, and nothing goes past the Brain's limit."""
-        existing = self._brain.facts(tenant_id)
+        existing = await self._brain.facts(tenant_id)
         known = {fact.text.lower() for fact in existing}
         room = BRAIN_BUDGET - used(existing)
         now = self._clock()
@@ -353,8 +370,8 @@ class CrawlDesk:
                 )
             )
         if facts:
-            self._brain.add_source(source)
-            self._brain.add_facts(facts)
+            await self._brain.add_source(source)
+            await self._brain.add_facts(facts)
         return len(facts)
 
 

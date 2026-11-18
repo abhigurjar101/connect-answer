@@ -17,14 +17,15 @@ a job needs to leave this process (decision D24).
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable, Sequence
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import IntEnum
 
 import structlog
-from sqlalchemy import Engine, text
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
@@ -45,7 +46,7 @@ class Job:
     code: str
     module: str
     every: timedelta
-    run: Callable[[], object]
+    run: Callable[[], Awaitable[object]]
     misfire: Misfire = Misfire.SKIP
     # The first fire, relative to when the job is first scheduled.
     first_after: timedelta = timedelta(0)
@@ -54,7 +55,7 @@ class Job:
 class JobScheduler:
     def __init__(
         self,
-        engine: Engine,
+        engine: AsyncEngine,
         jobs: Sequence[Job],
         *,
         misfire_after: timedelta = timedelta(seconds=60),
@@ -68,31 +69,37 @@ class JobScheduler:
 
     # Definitions and triggers
 
-    def sync(self) -> None:
+    async def sync(self) -> None:
         """Make the store match the code: one active definition and one recurring trigger
         per job; definitions no longer in code become inactive."""
         now = self._clock()
-        with self._engine.begin() as connection:
+        async with self._engine.begin() as connection:
             for job in self._jobs.values():
-                definition = connection.execute(
-                    text(
-                        "INSERT INTO job_definition (id, code, module, handler_key, is_active)"
-                        " VALUES (:id, :code, :module, :code, true) ON CONFLICT (code) DO UPDATE"
-                        " SET module = excluded.module, is_active = true, modified_at = now()"
-                        " RETURNING id"
-                    ),
-                    {"id": new_id(), "code": job.code, "module": job.module},
+                definition = (
+                    await connection.execute(
+                        text(
+                            "INSERT INTO job_definition (id, code, module, handler_key, is_active)"
+                            " VALUES (:id, :code, :module, :code, true)"
+                            " ON CONFLICT (code) DO UPDATE"
+                            " SET module = excluded.module, is_active = true, modified_at = now()"
+                            " RETURNING id"
+                        ),
+                        {"id": new_id(), "code": job.code, "module": job.module},
+                    )
                 ).scalar_one()
-                trigger = connection.execute(
-                    text(
-                        "SELECT id, interval_seconds FROM job_trigger WHERE job_definition_id = :d"
-                        " AND kind = 2 AND state <> 'unscheduled'"
-                    ),
-                    {"d": definition},
+                trigger = (
+                    await connection.execute(
+                        text(
+                            "SELECT id, interval_seconds FROM job_trigger"
+                            " WHERE job_definition_id = :d"
+                            " AND kind = 2 AND state <> 'unscheduled'"
+                        ),
+                        {"d": definition},
+                    )
                 ).one_or_none()
                 seconds = int(job.every.total_seconds())
                 if trigger is None:
-                    connection.execute(
+                    await connection.execute(
                         text(
                             "INSERT INTO job_trigger (id, job_definition_id, kind,"
                             " interval_seconds,"
@@ -107,21 +114,21 @@ class JobScheduler:
                         },
                     )
                 elif trigger.interval_seconds != seconds:
-                    connection.execute(
+                    await connection.execute(
                         text(
                             "UPDATE job_trigger SET interval_seconds = :s, misfire_policy ="
                             " :m WHERE id = :id"
                         ),
                         {"id": trigger.id, "s": seconds, "m": int(job.misfire)},
                     )
-            connection.execute(
+            await connection.execute(
                 text("UPDATE job_definition SET is_active = false WHERE NOT (code = ANY(:codes))"),
                 {"codes": list(self._jobs)},
             )
 
-    def unschedule(self, code: str) -> None:
-        with self._engine.begin() as connection:
-            connection.execute(
+    async def unschedule(self, code: str) -> None:
+        async with self._engine.begin() as connection:
+            await connection.execute(
                 text(
                     "UPDATE job_trigger SET state = 'unscheduled', modified_at = now() WHERE"
                     " job_definition_id = (SELECT id FROM job_definition WHERE code = :code)"
@@ -131,30 +138,32 @@ class JobScheduler:
 
     # Firing
 
-    def _due(self, connection: object) -> list[object]:
+    async def _due(self, connection: AsyncConnection) -> list[object]:
         return list(
-            connection.execute(  # type: ignore[attr-defined]
-                text(
-                    "SELECT t.id, t.interval_seconds, t.misfire_policy, t.next_fire_at, d.code"
-                    " FROM job_trigger t JOIN job_definition d ON d.id = t.job_definition_id"
-                    " WHERE t.state = 'scheduled' AND d.is_active AND t.next_fire_at <= :now"
-                    " ORDER BY t.next_fire_at"
-                ),
-                {"now": self._clock()},
+            (
+                await connection.execute(
+                    text(
+                        "SELECT t.id, t.interval_seconds, t.misfire_policy, t.next_fire_at, d.code"
+                        " FROM job_trigger t JOIN job_definition d ON d.id = t.job_definition_id"
+                        " WHERE t.state = 'scheduled' AND d.is_active AND t.next_fire_at <= :now"
+                        " ORDER BY t.next_fire_at"
+                    ),
+                    {"now": self._clock()},
+                )
             ).all()
         )
 
-    def run_due(self) -> int:
+    async def run_due(self) -> int:
         """Fire every trigger that is due. Returns how many handler runs happened."""
         ran = 0
-        with self._engine.connect() as connection:
-            due = self._due(connection)
-            connection.rollback()
+        async with self._engine.connect() as connection:
+            due = await self._due(connection)
+            await connection.rollback()
         for row in due:
-            ran += self._fire(row)
+            ran += await self._fire(row)
         return ran
 
-    def _fire(self, row: object) -> int:
+    async def _fire(self, row: object) -> int:
         job = self._jobs.get(row.code)  # type: ignore[attr-defined]
         if job is None:
             return 0
@@ -175,18 +184,20 @@ class JobScheduler:
             runs = [slots[-1]]
         else:
             runs = slots
-        with self._engine.begin() as connection:
-            moved = connection.execute(
-                text(
-                    "UPDATE job_trigger SET next_fire_at = :next, modified_at = now()"
-                    " WHERE id = :id AND next_fire_at = :was"
-                ),
-                {"id": row.id, "next": slot, "was": row.next_fire_at},  # type: ignore[attr-defined]
+        async with self._engine.begin() as connection:
+            moved = (
+                await connection.execute(
+                    text(
+                        "UPDATE job_trigger SET next_fire_at = :next, modified_at = now()"
+                        " WHERE id = :id AND next_fire_at = :was"
+                    ),
+                    {"id": row.id, "next": slot, "was": row.next_fire_at},  # type: ignore[attr-defined]
+                )
             ).rowcount
             if not moved:
                 return 0  # someone else fired it
             if late and policy is Misfire.SKIP:
-                connection.execute(
+                await connection.execute(
                     text(
                         "INSERT INTO job_fire (id, trigger_id, scheduled_for, fired_at,"
                         " completed_at, state)"
@@ -195,13 +206,13 @@ class JobScheduler:
                     {"id": new_id(), "t": row.id, "at": slots[0], "now": now},  # type: ignore[attr-defined]
                 )
         for scheduled_for in runs:
-            self._run(job, row.id, scheduled_for)  # type: ignore[attr-defined]
+            await self._run(job, row.id, scheduled_for)  # type: ignore[attr-defined]
         return len(runs)
 
-    def _run(self, job: Job, trigger_id: object, scheduled_for: datetime) -> None:
+    async def _run(self, job: Job, trigger_id: object, scheduled_for: datetime) -> None:
         fire_id = new_id()
-        with self._engine.begin() as connection:
-            connection.execute(
+        async with self._engine.begin() as connection:
+            await connection.execute(
                 text(
                     "INSERT INTO job_fire (id, trigger_id, scheduled_for, fired_at, state)"
                     " VALUES (:id, :t, :at, :now, 'running')"
@@ -210,12 +221,12 @@ class JobScheduler:
             )
         state, error = "succeeded", None
         try:
-            job.run()
+            await job.run()
         except Exception as exc:
             state, error = "failed", f"{type(exc).__name__}"[:1024]
             log.exception("job.failed", job=job.code)
-        with self._engine.begin() as connection:
-            connection.execute(
+        async with self._engine.begin() as connection:
+            await connection.execute(
                 text(
                     "UPDATE job_fire SET state = :state, error = :error, completed_at = :now"
                     " WHERE id = :id"
@@ -225,28 +236,30 @@ class JobScheduler:
 
     # Leadership
 
-    def run_forever(
+    async def run_forever(
         self, *, tick_seconds: float = 5.0, stop: Callable[[], bool] = lambda: False
     ) -> None:
         """Sync, then fire due jobs every tick while holding leadership."""
-        self.sync()
+        await self.sync()
         while not stop():
-            with self._engine.connect() as leader:
-                held = leader.execute(
-                    text("SELECT pg_try_advisory_lock(:k)"), {"k": _LEADER_LOCK}
+            async with self._engine.connect() as leader:
+                held = (
+                    await leader.execute(
+                        text("SELECT pg_try_advisory_lock(:k)"), {"k": _LEADER_LOCK}
+                    )
                 ).scalar()
-                leader.commit()
+                await leader.commit()
                 if not held:
-                    time.sleep(tick_seconds)
+                    await asyncio.sleep(tick_seconds)
                     continue
                 log.info("scheduler.leader")
                 try:
                     while not stop():
                         try:
-                            self.run_due()
+                            await self.run_due()
                         except Exception:
                             log.exception("scheduler.tick_failed")
-                        time.sleep(tick_seconds)
+                        await asyncio.sleep(tick_seconds)
                 finally:
-                    leader.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _LEADER_LOCK})
-                    leader.commit()
+                    await leader.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _LEADER_LOCK})
+                    await leader.commit()

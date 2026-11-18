@@ -3,17 +3,17 @@
 from datetime import datetime
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.infrastructure.models import TenantRow
 from connect.modules.tenants.infrastructure.staff_repository import OrganizationInvitationRow
 from connect.platform.alerts.alerts import Finding
 
 
-def waiting_approvals(session: Session, *, asked_before: datetime) -> list[Finding]:
+async def waiting_approvals(session: AsyncSession, *, asked_before: datetime) -> list[Finding]:
     """Organizations that asked to go live before `asked_before` and still wait."""
     asked_at = func.coalesce(TenantRow.go_live_requested_at, TenantRow.updated_at)
-    rows = session.execute(
+    rows = await session.execute(
         select(TenantRow.id, TenantRow.name, TenantRow.code, asked_at.label("asked_at")).where(
             TenantRow.lifecycle_status == "pending_approval", asked_at < asked_before
         )
@@ -32,9 +32,9 @@ def waiting_approvals(session: Session, *, asked_before: datetime) -> list[Findi
     ]
 
 
-def expired_invitations(session: Session, *, now: datetime) -> list[Finding]:
+async def expired_invitations(session: AsyncSession, *, now: datetime) -> list[Finding]:
     """Invitations to register that ran out before the organization used them."""
-    rows = session.execute(
+    rows = await session.execute(
         select(OrganizationInvitationRow.id, OrganizationInvitationRow.organization_name).where(
             OrganizationInvitationRow.accepted_at.is_(None),
             OrganizationInvitationRow.revoked_at.is_(None),

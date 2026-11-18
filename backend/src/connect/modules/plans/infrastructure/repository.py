@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from connect.modules.plans.domain.billing import (
@@ -90,25 +90,25 @@ def _invoice(row: InvoiceRow) -> Invoice:
 
 
 class SqlPlanStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self) -> list[Plan]:
-        rows = self._session.scalars(select(PlanRow).order_by(PlanRow.sort, PlanRow.name))
+    async def list(self) -> list[Plan]:
+        rows = await self._session.scalars(select(PlanRow).order_by(PlanRow.sort, PlanRow.name))
         return [_plan(row) for row in rows]
 
-    def get(self, plan_id: UUID) -> Plan | None:
-        row = self._session.get(PlanRow, plan_id)
+    async def get(self, plan_id: UUID) -> Plan | None:
+        row = await self._session.get(PlanRow, plan_id)
         return None if row is None else _plan(row)
 
-    def by_key(self, key: str) -> Plan | None:
-        row = self._session.scalar(
+    async def by_key(self, key: str) -> Plan | None:
+        row = await self._session.scalar(
             select(PlanRow).where(PlanRow.key == key).execution_options(populate_existing=True)
         )
         return None if row is None else _plan(row)
 
-    def save(self, plan: Plan, *, now: datetime) -> None:
-        row = self._session.get(PlanRow, plan.id)
+    async def save(self, plan: Plan, *, now: datetime) -> None:
+        row = await self._session.get(PlanRow, plan.id)
         if row is None:
             self._session.add(
                 PlanRow(
@@ -131,33 +131,33 @@ class SqlPlanStore:
             row.trial_days = plan.trial_days
             row.active = plan.active
             row.updated_at = now
-        self._session.flush()
+        await self._session.flush()
 
 
 class SqlSubscriptionStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID, item: str = "") -> Subscription | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, item: str = "") -> Subscription | None:
+        row = await self._session.scalar(
             select(SubscriptionRow)
             .where(SubscriptionRow.tenant_id == tenant_id, SubscriptionRow.item == item)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _subscription(row)
 
-    def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Subscription]:
+    async def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Subscription]:
         if not tenant_ids:
             return {}
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(SubscriptionRow)
             .where(SubscriptionRow.tenant_id.in_(tenant_ids), SubscriptionRow.item == "")
             .execution_options(populate_existing=True)
         )
         return {row.tenant_id: _subscription(row) for row in rows}
 
-    def employees(self, tenant_id: UUID) -> list[Subscription]:
-        rows = self._session.scalars(
+    async def employees(self, tenant_id: UUID) -> list[Subscription]:
+        rows = await self._session.scalars(
             select(SubscriptionRow)
             .where(SubscriptionRow.tenant_id == tenant_id, SubscriptionRow.item != "")
             .order_by(SubscriptionRow.item)
@@ -165,7 +165,7 @@ class SqlSubscriptionStore:
         )
         return [_subscription(row) for row in rows]
 
-    def save(self, subscription: Subscription, *, now: datetime) -> None:
+    async def save(self, subscription: Subscription, *, now: datetime) -> None:
         values = {
             "plan_id": subscription.plan_id,
             "plan_name": subscription.plan_name,
@@ -180,7 +180,7 @@ class SqlSubscriptionStore:
             "canceled_at": subscription.canceled_at,
             "updated_at": now,
         }
-        self._session.execute(
+        await self._session.execute(
             insert(SubscriptionRow)
             .values(tenant_id=subscription.tenant_id, item=subscription.item, **values)
             .on_conflict_do_update(
@@ -188,7 +188,7 @@ class SqlSubscriptionStore:
             )
         )
 
-    def due(self, *, now: datetime, limit: int) -> list[Subscription]:
+    async def due(self, *, now: datetime, limit: int) -> list[Subscription]:
         card_is_newer = and_(
             SubscriptionRow.retry_at.is_(None),
             PaymentMethodRow.updated_at.is_not(None),
@@ -197,7 +197,7 @@ class SqlSubscriptionStore:
                 PaymentMethodRow.updated_at > SubscriptionRow.last_attempt_at,
             ),
         )
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(SubscriptionRow)
             .outerjoin(PaymentMethodRow, PaymentMethodRow.tenant_id == SubscriptionRow.tenant_id)
             .where(
@@ -222,23 +222,23 @@ class SqlSubscriptionStore:
 
 
 class SqlCardStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> Card | None:
-        return self.for_tenants([tenant_id]).get(tenant_id)
+    async def get(self, tenant_id: UUID) -> Card | None:
+        return (await self.for_tenants([tenant_id])).get(tenant_id)
 
-    def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Card]:
+    async def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Card]:
         if not tenant_ids:
             return {}
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(PaymentMethodRow)
             .where(PaymentMethodRow.tenant_id.in_(tenant_ids))
             .execution_options(populate_existing=True)
         )
         return {row.tenant_id: _card(row) for row in rows}
 
-    def save(self, card: Card, *, by: UUID) -> None:
+    async def save(self, card: Card, *, by: UUID) -> None:
         values = {
             "provider_customer_id": card.customer_id,
             "provider_payment_method_id": card.payment_method_id,
@@ -248,7 +248,7 @@ class SqlCardStore:
             "updated_at": card.updated_at,
             "updated_by": by,
         }
-        self._session.execute(
+        await self._session.execute(
             insert(PaymentMethodRow)
             .values(tenant_id=card.tenant_id, **values)
             .on_conflict_do_update(index_elements=[PaymentMethodRow.tenant_id], set_=values)
@@ -256,19 +256,21 @@ class SqlCardStore:
 
 
 class SqlInvoiceStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, invoice_id: UUID) -> Invoice | None:
-        row = self._session.scalar(
+    async def get(self, invoice_id: UUID) -> Invoice | None:
+        row = await self._session.scalar(
             select(InvoiceRow)
             .where(InvoiceRow.id == invoice_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _invoice(row)
 
-    def for_period(self, tenant_id: UUID, period_start: datetime, item: str = "") -> Invoice | None:
-        row = self._session.scalar(
+    async def for_period(
+        self, tenant_id: UUID, period_start: datetime, item: str = ""
+    ) -> Invoice | None:
+        row = await self._session.scalar(
             select(InvoiceRow)
             .where(
                 InvoiceRow.tenant_id == tenant_id,
@@ -279,7 +281,7 @@ class SqlInvoiceStore:
         )
         return None if row is None else _invoice(row)
 
-    def save(self, invoice: Invoice) -> None:
+    async def save(self, invoice: Invoice) -> None:
         values = {
             "plan_name": invoice.plan_name,
             "amount_cents": invoice.amount_cents,
@@ -292,7 +294,7 @@ class SqlInvoiceStore:
             "last_attempt_at": invoice.last_attempt_at,
             "paid_at": invoice.paid_at,
         }
-        self._session.execute(
+        await self._session.execute(
             insert(InvoiceRow)
             .values(
                 id=invoice.id,
@@ -313,10 +315,10 @@ class SqlInvoiceStore:
             filters.append(InvoiceRow.status == status)
         return filters
 
-    def list(
+    async def list(
         self, *, tenant_id: UUID | None, status: str | None, limit: int, offset: int
     ) -> list[Invoice]:
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(InvoiceRow)
             .where(*self._where(tenant_id, status))
             .order_by(InvoiceRow.period_start.desc(), InvoiceRow.id)
@@ -326,8 +328,8 @@ class SqlInvoiceStore:
         )
         return [_invoice(row) for row in rows]
 
-    def count(self, *, tenant_id: UUID | None, status: str | None) -> int:
+    async def count(self, *, tenant_id: UUID | None, status: str | None) -> int:
         statement = (
             select(func.count()).select_from(InvoiceRow).where(*self._where(tenant_id, status))
         )
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)

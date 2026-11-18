@@ -7,7 +7,7 @@ A reply that is not clearly automatic stops the sequence for that lead at once.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -92,7 +92,7 @@ class ReplyDesk:
         handoffs: HandoffStore,
         google: GoogleMail,
         secrets: Secrets | None,
-        checkpoint: Callable[[], None],
+        checkpoint: Callable[[], Awaitable[None]],
         hot: HotLeads | None = None,
         clock: Callable[[], datetime] | None = None,
         microsoft: MicrosoftMail | None = None,
@@ -118,34 +118,34 @@ class ReplyDesk:
 
     # Reading the mailbox
 
-    def check(self, tenant_id: UUID) -> CheckResult:
+    async def check(self, tenant_id: UUID) -> CheckResult:
         """Look at new inbox messages and act on replies to Sam's emails. Safe to run as
         often as wanted: a message is counted once."""
-        if self._agents.get(tenant_id) is None:
+        if await self._agents.get(tenant_id) is None:
             return CheckResult(0, 0, 0, "Sam is not set up.")
         # A hot lead nobody answered is reminded about whether or not replies can be read.
         if self._hot is not None:
-            self._hot.remind(tenant_id)
-        stored = self._mailboxes.get(tenant_id)
+            await self._hot.remind(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         if self._mail is None or stored is None or stored.state != "connected":
             return CheckResult(0, 0, 0, "The mailbox is not connected.")
         if not stored.can_read:
             return CheckResult(0, 0, 0, "Reading replies was not approved.")
-        first = self._sends.first_real_at(tenant_id)
+        first = await self._sends.first_real_at(tenant_id)
         if first is None:
             return CheckResult(0, 0, 0, "No emails have gone out yet.")
         now = self._clock()
         since = (stored.replies_checked_at - OVERLAP) if stored.replies_checked_at else first
         after = max(since, now - LOOKBACK)
         try:
-            inbox = self._mail.inbox(stored, after=after, limit=INBOX_LIMIT)
+            inbox = await self._mail.inbox(stored, after=after, limit=INBOX_LIMIT)
         except ReadDenied:
-            self._mailboxes.set_can_read(tenant_id, False, now=now)
-            self._checkpoint()
+            await self._mailboxes.set_can_read(tenant_id, False, now=now)
+            await self._checkpoint()
             return CheckResult(0, 0, 0, "Reading replies was not approved.")
         except MailboxAuthError:
-            self._mailboxes.mark_needs_reconnect(tenant_id, now=now)
-            self._checkpoint()
+            await self._mailboxes.mark_needs_reconnect(tenant_id, now=now)
+            await self._checkpoint()
             return CheckResult(
                 0, 0, 0, f"{provider_name(stored)} stopped accepting the connection."
             )
@@ -154,7 +154,7 @@ class ReplyDesk:
         for message in inbox:
             if message.from_address in (stored.address, stored.connected_user):
                 continue
-            sent = self._sends.by_thread(tenant_id, message.thread_id)
+            sent = await self._sends.by_thread(tenant_id, message.thread_id)
             if sent is None or sent.lead_id is None or message.received_at < sent.created_at:
                 continue
             reply = Reply(
@@ -175,36 +175,36 @@ class ReplyDesk:
                 received_at=message.received_at,
                 created_at=now,
             )
-            if not self._replies.add(reply):
+            if not await self._replies.add(reply):
                 continue
             found += 1
-            did_stop, did_hand_off = self._apply(reply)
+            did_stop, did_hand_off = await self._apply(reply)
             stopped += did_stop
             hot += did_hand_off
-        team = self._team_replies(tenant_id, stored, after, now)
-        self._mailboxes.set_replies_checked(tenant_id, now)
-        self._checkpoint()
+        team = await self._team_replies(tenant_id, stored, after, now)
+        await self._mailboxes.set_replies_checked(tenant_id, now)
+        await self._checkpoint()
         _log.info("outreach.team_replies", tenant_id=str(tenant_id), found=team)
         _log.info("outreach.replies", tenant_id=str(tenant_id), found=found, hot=hot)
         return CheckResult(found=found, stopped=stopped, hot=hot)
 
-    def _apply(self, reply: Reply) -> tuple[int, int]:
+    async def _apply(self, reply: Reply) -> tuple[int, int]:
         """What a reply does to its lead. Returns (stopped, handed off) as 0 or 1 each."""
-        lead = self._leads.get(reply.tenant_id, reply.lead_id)
+        lead = await self._leads.get(reply.tenant_id, reply.lead_id)
         if lead is None:
             return 0, 0
         stopped = 0
         new = lead_status_after(reply.kind)
         # A permanent stop is never softened, and a lead marked do not contact stays so.
         if new is not None and lead.status in ("active", "replied") and new != lead.status:
-            self._leads.set_status(reply.tenant_id, reply.lead_id, new, now=self._clock())
+            await self._leads.set_status(reply.tenant_id, reply.lead_id, new, now=self._clock())
             stopped = 1 if lead.status == "active" else 0
         handed = 0
-        agent = self._agents.get(reply.tenant_id)
+        agent = await self._agents.get(reply.tenant_id)
         if agent is not None and is_hot(reply.kind, agent.settings):
             if self._hot is not None:
                 handed = int(
-                    self._hot.raise_hot(
+                    await self._hot.raise_hot(
                         reply.tenant_id,
                         reply.lead_id,
                         reason=reply.kind,
@@ -212,9 +212,9 @@ class ReplyDesk:
                         reply_id=reply.id,
                     )
                 )
-            elif not self._handoffs.has_open(reply.tenant_id, reply.lead_id):
+            elif not await self._handoffs.has_open(reply.tenant_id, reply.lead_id):
                 now = self._clock()
-                self._handoffs.add(
+                await self._handoffs.add(
                     Handoff(
                         id=new_id(),
                         tenant_id=reply.tenant_id,
@@ -231,7 +231,7 @@ class ReplyDesk:
                 handed = 1
         return stopped, handed
 
-    def _team_replies(
+    async def _team_replies(
         self,
         tenant_id: UUID,
         stored: StoredMailbox,
@@ -243,15 +243,15 @@ class ReplyDesk:
         answered so nobody is reminded about it."""
         try:
             assert self._mail is not None
-            sent = self._mail.inbox(stored, after=after, limit=INBOX_LIMIT, folder="sent")
+            sent = await self._mail.inbox(stored, after=after, limit=INBOX_LIMIT, folder="sent")
         except MailboxAuthError, ServiceUnavailableError:
             return 0
         found = 0
         for message in sent:
-            first = self._sends.by_thread(tenant_id, message.thread_id)
+            first = await self._sends.by_thread(tenant_id, message.thread_id)
             if first is None or first.lead_id is None or message.received_at < first.created_at:
                 continue
-            if self._sends.has_message(tenant_id, message.message_id):
+            if await self._sends.has_message(tenant_id, message.message_id):
                 continue
             reply = Reply(
                 id=new_id(),
@@ -266,17 +266,17 @@ class ReplyDesk:
                 received_at=message.received_at,
                 created_at=now,
             )
-            if not self._replies.add(reply):
+            if not await self._replies.add(reply):
                 continue
             found += 1
-            lead = self._leads.get(tenant_id, first.lead_id)
+            lead = await self._leads.get(tenant_id, first.lead_id)
             if lead is not None and lead.status == "active":
-                self._leads.set_status(tenant_id, lead.id, "replied", now=now)
-            handoff = self._handoffs.open_for(tenant_id, first.lead_id)
+                await self._leads.set_status(tenant_id, lead.id, "replied", now=now)
+            handoff = await self._handoffs.open_for(tenant_id, first.lead_id)
             if handoff is not None and handoff.team_replied_at is None:
-                self._handoffs.set_team_replied(tenant_id, handoff.id, message.received_at)
+                await self._handoffs.set_team_replied(tenant_id, handoff.id, message.received_at)
                 if handoff.status == "new":
-                    self._handoffs.update(
+                    await self._handoffs.update(
                         tenant_id,
                         handoff.id,
                         status="accepted",
@@ -287,11 +287,11 @@ class ReplyDesk:
 
     # Logged by hand
 
-    def log(self, tenant_id: UUID, lead_id: UUID, kind: str) -> Reply:
+    async def log(self, tenant_id: UUID, lead_id: UUID, kind: str) -> Reply:
         """Record a reply that did not come through the mailbox, such as a phone call."""
         if kind not in REPLY_KINDS or kind in ("bounce", "team"):
             raise ValidationError("choose what the lead said")
-        lead = self._lead(tenant_id, lead_id)
+        lead = await self._lead(tenant_id, lead_id)
         now = self._clock()
         reply = Reply(
             id=new_id(),
@@ -306,21 +306,23 @@ class ReplyDesk:
             received_at=now,
             created_at=now,
         )
-        self._replies.add(reply)
-        self._apply(reply)
+        await self._replies.add(reply)
+        await self._apply(reply)
         return reply
 
     # Lists
 
-    def replies(self, tenant_id: UUID, *, kind: str | None) -> list[Reply]:
+    async def replies(self, tenant_id: UUID, *, kind: str | None) -> list[Reply]:
         if kind is not None and kind not in REPLY_KINDS:
             raise ValidationError("unknown reply type")
-        return self._replies.list(tenant_id, kind=kind, limit=LIST_LIMIT)
+        return await self._replies.list(tenant_id, kind=kind, limit=LIST_LIMIT)
 
-    def handoffs(self, tenant_id: UUID, *, include_returned: bool) -> list[Handoff]:
-        return self._handoffs.list(tenant_id, include_returned=include_returned, limit=LIST_LIMIT)
+    async def handoffs(self, tenant_id: UUID, *, include_returned: bool) -> list[Handoff]:
+        return await self._handoffs.list(
+            tenant_id, include_returned=include_returned, limit=LIST_LIMIT
+        )
 
-    def update_handoff(
+    async def update_handoff(
         self,
         tenant_id: UUID,
         handoff_id: UUID,
@@ -331,7 +333,7 @@ class ReplyDesk:
         status = _STATUS_FOR.get(action)
         if status is None:
             raise ValidationError("choose what to do with this lead")
-        handoff = self._handoffs.get(tenant_id, handoff_id)
+        handoff = await self._handoffs.get(tenant_id, handoff_id)
         if handoff is None:
             raise NotFoundError("hot lead not found")
         if action == "schedule" and meeting_at is None:
@@ -339,7 +341,7 @@ class ReplyDesk:
         if handoff.status in ("won", "lost", "returned") and action != "return":
             raise ConflictError("this lead is already closed")
         now = self._clock()
-        self._handoffs.update(
+        await self._handoffs.update(
             tenant_id,
             handoff_id,
             status=status,
@@ -348,18 +350,18 @@ class ReplyDesk:
         )
         if action in ("accept", "schedule", "won") and handoff.team_replied_at is None:
             # Someone on the team has it in hand: no reminder.
-            self._handoffs.set_team_replied(tenant_id, handoff_id, now)
+            await self._handoffs.set_team_replied(tenant_id, handoff_id, now)
         if action == "return":
             # Sam carries on with the lead: the follow-ups start again.
-            lead = self._leads.get(tenant_id, handoff.lead_id)
+            lead = await self._leads.get(tenant_id, handoff.lead_id)
             if lead is not None and lead.status == "replied":
-                self._leads.set_status(tenant_id, lead.id, "active", now=now)
-        updated = self._handoffs.get(tenant_id, handoff_id)
+                await self._leads.set_status(tenant_id, lead.id, "active", now=now)
+        updated = await self._handoffs.get(tenant_id, handoff_id)
         assert updated is not None
         return updated
 
-    def _lead(self, tenant_id: UUID, lead_id: UUID) -> Lead:
-        lead = self._leads.get(tenant_id, lead_id)
+    async def _lead(self, tenant_id: UUID, lead_id: UUID) -> Lead:
+        lead = await self._leads.get(tenant_id, lead_id)
         if lead is None:
             raise NotFoundError("lead not found")
         return lead

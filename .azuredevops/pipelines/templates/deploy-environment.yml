@@ -83,15 +83,18 @@ jobs:
                   az acr login --name "$(echo ${{ parameters.sourceRegistry }} | cut -d. -f1)"
                   az acr login --name "$(echo ${{ parameters.registry }} | cut -d. -f1)"
                   release="$(Pipeline.Workspace)/release/release.env"
+                  # The image-signing public key (decision D29); its private half stays in Key Vault.
+                  key="$(Build.SourcesDirectory)/deploy/policies/image-signing.pub"
+                  grep -q REPLACE "$key" && { echo "##vso[task.logissue type=error]image-signing.pub is not filled in"; exit 1; }
                   for image in ${{ join(' ', parameters.images) }}; do
                     digest=$(grep "^connect-$image=" "$release" | cut -d= -f2)
                     src="${{ parameters.sourceRegistry }}/connect-$image@$digest"
                     dst="${{ parameters.registry }}/connect-$image"
                     cosign copy --force "$src" "$dst"
                     # Refuse to promote anything whose signature or attestations do not verify.
-                    cosign verify --certificate-identity-regexp '^sc://' --certificate-oidc-issuer-regexp '^https://vstoken\.dev\.azure\.com/' "$dst@$digest" >/dev/null
-                    cosign verify-attestation --type slsaprovenance1 --certificate-identity-regexp '^sc://' --certificate-oidc-issuer-regexp '^https://vstoken\.dev\.azure\.com/' "$dst@$digest" >/dev/null
-                    cosign verify-attestation --type cyclonedx --certificate-identity-regexp '^sc://' --certificate-oidc-issuer-regexp '^https://vstoken\.dev\.azure\.com/' "$dst@$digest" >/dev/null
+                    cosign verify --key "$key" "$dst@$digest" >/dev/null
+                    cosign verify-attestation --type slsaprovenance1 --key "$key" "$dst@$digest" >/dev/null
+                    cosign verify-attestation --type cyclonedx --key "$key" "$dst@$digest" >/dev/null
                     if [ "${{ parameters.blockOnHighCves }}" = "True" ]; then
                       trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$dst@$digest"
                     fi

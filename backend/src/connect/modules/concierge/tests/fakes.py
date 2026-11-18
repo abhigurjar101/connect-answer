@@ -131,15 +131,15 @@ class MemoryVoiceLog:
         self.provider_ids: dict[UUID, str] = {}
         self.failures: dict[UUID, str] = {}
 
-    def add(self, record: VoiceCallRecord) -> None:
+    async def add(self, record: VoiceCallRecord) -> None:
         self.records[record.id] = record
         self.status[record.id] = "requested"
 
-    def mark_placed(self, *, reference: UUID, provider_call_id: str) -> None:
+    async def mark_placed(self, *, reference: UUID, provider_call_id: str) -> None:
         self.status[reference] = "placed"
         self.provider_ids[reference] = provider_call_id
 
-    def mark_failed(self, *, reference: UUID, reason: str) -> None:
+    async def mark_failed(self, *, reference: UUID, reason: str) -> None:
         self.status[reference] = "failed"
         self.failures[reference] = reason
 
@@ -150,10 +150,10 @@ class MemoryVoiceLog:
             if self.status[record.id] != "failed" and record.consented_at >= since
         ]
 
-    def count_for_phone_since(self, phone: str, since: datetime) -> int:
+    async def count_for_phone_since(self, phone: str, since: datetime) -> int:
         return sum(1 for record in self._counted(since) if record.phone == phone)
 
-    def count_since(self, since: datetime) -> int:
+    async def count_since(self, since: datetime) -> int:
         return len(self._counted(since))
 
 
@@ -165,12 +165,12 @@ class MemoryLeadStore:
         self.records: dict[UUID, LeadRecord] = {}
         self.notified: dict[UUID, datetime] = {}
 
-    def add(self, record: LeadRecord) -> None:
+    async def add(self, record: LeadRecord) -> None:
         if self.fail:
             raise LeadStorageError("down")
         self.records[record.id] = record
 
-    def mark_notified(self, *, reference: UUID, at: datetime) -> None:
+    async def mark_notified(self, *, reference: UUID, at: datetime) -> None:
         if self.fail:
             raise LeadStorageError("down")
         self.notified[reference] = at

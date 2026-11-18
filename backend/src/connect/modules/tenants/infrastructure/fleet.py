@@ -28,13 +28,14 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Connection, Engine, create_engine, pool, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, sessionmaker
 
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.persistence import migrations
 from connect.platform.secrets.store import SecretStore
-from connect.platform.tenancy.context import apply_session_context
+from connect.platform.tenancy.context import apply_session_context_sync
 from connect.platform.tenancy.registry import DatabaseRole, credential_name
 
 log = structlog.get_logger()
@@ -111,6 +112,10 @@ class Fleet:
         self._owner = owner or f"{socket.gethostname()}:{random.token_hex(4)}"
         self._clock = clock
 
+    @property
+    def control_plane(self) -> sessionmaker[Session]:
+        return self._control_plane
+
     # Cluster
 
     def ensure_cluster(
@@ -148,7 +153,7 @@ class Fleet:
 
     def staff_session(self) -> Session:
         session = self._control_plane()
-        apply_session_context(
+        apply_session_context_sync(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
         return session
@@ -246,7 +251,8 @@ class Fleet:
     def _admin(self) -> Engine:
         return create_engine(self._admin_url, poolclass=pool.NullPool, isolation_level="AUTOCOMMIT")
 
-    def _role_url(self, key: str, role: DatabaseRole) -> str:
+    def role_url(self, key: str, role: DatabaseRole) -> str:
+        """A synchronous URL for one of the tenant's database roles (tooling only)."""
         credentials = json.loads(self._secrets.get(credential_name(database_reference(key), role)))
         base = make_url(self._admin_url)
         return base.set(
@@ -304,7 +310,7 @@ class Fleet:
 
     def _migrate(self, key: str) -> str:
         """Upgrade one tenant to head and re-apply grants. Returns the new version."""
-        url = self._role_url(key, "migrate")
+        url = self.role_url(key, "migrate")
         migrations.upgrade("tenant", url)
         engine = create_engine(url, poolclass=pool.NullPool, isolation_level="AUTOCOMMIT")
         try:
@@ -451,10 +457,10 @@ def new_tenant_key(slug: str) -> str:
     return f"{base[:30]}{tail}"
 
 
-def queue_provisioning(session: Session, tenant_id: UUID, *, now: datetime) -> None:
+async def queue_provisioning(session: AsyncSession, tenant_id: UUID, *, now: datetime) -> None:
     """Ask the worker to create the tenant's database. Written in the caller's control-plane
     transaction, so a tenant that was rolled back is never provisioned."""
-    session.execute(
+    await session.execute(
         text(
             "INSERT INTO tenant_operation (id, tenant_id, kind, state, created_at)"
             " VALUES (:id, :tenant, 'provision', 'queued', :now)"

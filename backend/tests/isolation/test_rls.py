@@ -17,7 +17,8 @@ import pytest
 from sqlalchemy import create_engine, pool, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, OperationalError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import sessionmaker
 
 from connect.modules.tenants.infrastructure.fleet import (
     ROLES,
@@ -44,12 +45,12 @@ USER_B = UUID("55555555-5555-4555-8555-555555555555")
 NOW = datetime(2026, 11, 12, tzinfo=UTC)
 
 
-def test_app_role_cannot_bypass_rls(app_session: Session) -> None:
-    assert role_enforces_rls(app_session) is True
+async def test_app_role_cannot_bypass_rls(app_session: AsyncSession) -> None:
+    assert await role_enforces_rls(app_session) is True
 
 
-def test_client_cannot_read_or_write_outside_its_tenant(
-    app_session: Session,
+async def test_client_cannot_read_or_write_outside_its_tenant(
+    app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
     with admin_engine.begin() as connection:
@@ -84,13 +85,13 @@ def test_client_cannot_read_or_write_outside_its_tenant(
             },
         )
 
-    apply_session_context(
+    await apply_session_context(
         app_session,
         principal_kind="client",
         tenant_id=TENANT_A,
         tenant_ids=frozenset({TENANT_A}),
     )
-    visible = set(app_session.scalars(select(MembershipRow.tenant_id)).all())
+    visible = set((await app_session.scalars(select(MembershipRow.tenant_id))).all())
     assert visible == {TENANT_A}
 
     app_session.add(
@@ -103,10 +104,10 @@ def test_client_cannot_read_or_write_outside_its_tenant(
         )
     )
     with pytest.raises(DBAPIError):
-        app_session.flush()
-    app_session.rollback()
+        await app_session.flush()
+    await app_session.rollback()
 
-    apply_session_context(
+    await apply_session_context(
         app_session,
         principal_kind="client",
         tenant_id=None,
@@ -127,11 +128,11 @@ def test_client_cannot_read_or_write_outside_its_tenant(
         )
     )
     with pytest.raises(DBAPIError):
-        app_session.flush()
+        await app_session.flush()
 
 
-def test_a_person_reads_their_own_memberships_and_no_one_elses(
-    app_session: Session,
+async def test_a_person_reads_their_own_memberships_and_no_one_elses(
+    app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
     with admin_engine.begin() as connection:
@@ -167,15 +168,15 @@ def test_a_person_reads_their_own_memberships_and_no_one_elses(
         )
 
     # Signed in, tenants not yet known: only the person's own membership is visible.
-    apply_session_context(
+    await apply_session_context(
         app_session,
         principal_kind="client",
         tenant_id=None,
         tenant_ids=frozenset(),
         user_id=USER_A,
     )
-    assert set(app_session.scalars(select(MembershipRow.user_id)).all()) == {USER_A}
-    assert app_session.scalars(select(TenantRow.id)).all() == []
+    assert set((await app_session.scalars(select(MembershipRow.user_id))).all()) == {USER_A}
+    assert (await app_session.scalars(select(TenantRow.id))).all() == []
 
     # Knowing who you are is not a way to write: the membership still needs a tenant.
     app_session.add(
@@ -188,14 +189,14 @@ def test_a_person_reads_their_own_memberships_and_no_one_elses(
         )
     )
     with pytest.raises(DBAPIError):
-        app_session.flush()
-    app_session.rollback()
+        await app_session.flush()
+    await app_session.rollback()
 
     # No user and no tenants: nothing is visible.
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="client", tenant_id=None, tenant_ids=frozenset()
     )
-    assert app_session.scalars(select(MembershipRow.user_id)).all() == []
+    assert (await app_session.scalars(select(MembershipRow.user_id))).all() == []
 
 
 def _two_tenants(admin_engine: Engine) -> None:
@@ -210,32 +211,34 @@ def _two_tenants(admin_engine: Engine) -> None:
         )
 
 
-def test_the_control_plane_holds_no_tenant_business_data(app_session: Session) -> None:
-    found = app_session.scalars(
-        text(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
-            " AND tablename = ANY(:names)"
-        ),
-        {"names": list(TENANT_OWNED)},
+async def test_the_control_plane_holds_no_tenant_business_data(app_session: AsyncSession) -> None:
+    found = (
+        await app_session.scalars(
+            text(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+                " AND tablename = ANY(:names)"
+            ),
+            {"names": list(TENANT_OWNED)},
+        )
     ).all()
     assert found == []
 
 
-def test_a_tenants_database_holds_only_its_own_rows(
+async def test_a_tenants_database_holds_only_its_own_rows(
     admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
     _two_tenants(admin_engine)
     tenant_dbs.provision_all()
-    with tenant_dbs.session(TENANT_B) as session:
+    async with tenant_dbs.session(TENANT_B) as session:
         session.add(ProfileRow(tenant_id=TENANT_B, legal_name="B LLC", updated_at=NOW))
-        session.commit()
+        await session.commit()
 
     # Tenant A's database has nothing of B's, even asked for by B's id.
-    with tenant_dbs.session(TENANT_A) as session:
-        assert session.scalars(select(ProfileRow.tenant_id)).all() == []
-        assert session.get(ProfileRow, TENANT_B) is None
-    with tenant_dbs.session(TENANT_B) as session:
-        assert session.scalars(select(ProfileRow.tenant_id)).all() == [TENANT_B]
+    async with tenant_dbs.session(TENANT_A) as session:
+        assert (await session.scalars(select(ProfileRow.tenant_id))).all() == []
+        assert await session.get(ProfileRow, TENANT_B) is None
+    async with tenant_dbs.session(TENANT_B) as session:
+        assert (await session.scalars(select(ProfileRow.tenant_id))).all() == [TENANT_B]
 
 
 def _drop_provisioned(server: str, keys: list[str]) -> None:

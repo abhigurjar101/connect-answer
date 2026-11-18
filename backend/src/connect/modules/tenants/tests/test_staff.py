@@ -36,7 +36,7 @@ class MemoryRegistry:
     def __init__(self, world: SetupWorld) -> None:
         self._world = world
 
-    def get(self, tenant_id: UUID) -> Tenant | None:
+    async def get(self, tenant_id: UUID) -> Tenant | None:
         return self._world.tenants.rows.get(tenant_id)
 
     def _matching(self, status: str | None, query: str) -> list[Tenant]:
@@ -47,7 +47,7 @@ class MemoryRegistry:
             and query.lower() in f"{item.name} {item.code}".lower()
         ]
 
-    def search(
+    async def search(
         self,
         *,
         status: str | None,
@@ -64,16 +64,16 @@ class MemoryRegistry:
         )
         return found[offset : offset + limit]
 
-    def count(self, *, status: str | None, query: str) -> int:
+    async def count(self, *, status: str | None, query: str) -> int:
         return len(self._matching(status, query))
 
-    def counts(self) -> dict[str, int]:
+    async def counts(self) -> dict[str, int]:
         result: dict[str, int] = {}
         for item in self._world.tenants.rows.values():
             result[item.lifecycle_status] = result.get(item.lifecycle_status, 0) + 1
         return result
 
-    def set_status(
+    async def set_status(
         self, tenant_id: UUID, status: LifecycleStatus, *, approved_at: datetime | None
     ) -> None:
         tenant = self._world.tenants.rows[tenant_id]
@@ -88,14 +88,16 @@ class MemoryAudit:
     def __init__(self) -> None:
         self.rows: list[AuditEntry] = []
 
-    def record(self, entry: AuditEntry) -> None:
+    async def record(self, entry: AuditEntry) -> None:
         self.rows.append(entry)
 
-    def list(self, *, tenant_id: UUID | None, limit: int, offset: int = 0) -> list[AuditEntry]:
+    async def list(
+        self, *, tenant_id: UUID | None, limit: int, offset: int = 0
+    ) -> list[AuditEntry]:
         found = [item for item in self.rows if tenant_id is None or item.tenant_id == tenant_id]
         return list(reversed(found))[offset : offset + limit]
 
-    def count(self, *, tenant_id: UUID | None) -> int:
+    async def count(self, *, tenant_id: UUID | None) -> int:
         return len([item for item in self.rows if tenant_id is None or item.tenant_id == tenant_id])
 
 
@@ -103,22 +105,22 @@ class MemoryOrganizationInvitations:
     def __init__(self) -> None:
         self.rows: dict[UUID, OrganizationInvitation] = {}
 
-    def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]:
+    async def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]:
         return list(self.rows.values())[offset : offset + limit]
 
-    def count(self) -> int:
+    async def count(self) -> int:
         return len(self.rows)
 
-    def has_open(self, email: str) -> bool:
+    async def has_open(self, email: str) -> bool:
         return any(item.is_open and item.email == email for item in self.rows.values())
 
-    def get(self, invitation_id: UUID) -> OrganizationInvitation | None:
+    async def get(self, invitation_id: UUID) -> OrganizationInvitation | None:
         return self.rows.get(invitation_id)
 
-    def add(self, invitation: OrganizationInvitation) -> None:
+    async def add(self, invitation: OrganizationInvitation) -> None:
         self.rows[invitation.id] = invitation
 
-    def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
+    async def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
         self.rows[invitation_id] = replace(self.rows[invitation_id], revoked_at=now)
 
 
@@ -199,9 +201,11 @@ def test_roles_map_to_permissions() -> None:
         require_permission(client, "tenants.read")
 
 
-def test_approving_activates_the_tenant_and_records_who_what_when_and_why() -> None:
+async def test_approving_activates_the_tenant_and_records_who_what_when_and_why() -> None:
     portal = Portal()
-    updated = portal.desk.act(ADMIN, portal.tenant_id, action="approve", reason=f"  {REASON}  ")
+    updated = await portal.desk.act(
+        ADMIN, portal.tenant_id, action="approve", reason=f"  {REASON}  "
+    )
     assert updated.lifecycle_status == "active"
     assert updated.approved_at == NOW
 
@@ -218,26 +222,26 @@ def test_approving_activates_the_tenant_and_records_who_what_when_and_why() -> N
     ]
 
 
-def test_an_action_without_a_real_reason_changes_nothing() -> None:
+async def test_an_action_without_a_real_reason_changes_nothing() -> None:
     portal = Portal()
     for reason in ("", "   ", "ok", "x" * 501):
         with pytest.raises(ValidationError):
-            portal.desk.act(ADMIN, portal.tenant_id, action="approve", reason=reason)
+            await portal.desk.act(ADMIN, portal.tenant_id, action="approve", reason=reason)
     assert portal.current().lifecycle_status == "pending_approval"
     assert portal.audit.rows == []
     assert clean_reason("  two   words here ") == "two words here"
 
 
-def test_a_role_without_the_permission_is_refused_and_nothing_is_recorded() -> None:
+async def test_a_role_without_the_permission_is_refused_and_nothing_is_recorded() -> None:
     portal = Portal()
     with pytest.raises(PermissionDeniedError):
-        portal.desk.act(SUPPORT, portal.tenant_id, action="approve", reason=REASON)
+        await portal.desk.act(SUPPORT, portal.tenant_id, action="approve", reason=REASON)
     with pytest.raises(PermissionDeniedError):
-        portal.desk.act(ADMIN, portal.tenant_id, action="archive", reason=REASON)
+        await portal.desk.act(ADMIN, portal.tenant_id, action="archive", reason=REASON)
     with pytest.raises(PermissionDeniedError):
-        portal.desk.audit(SUPPORT)
+        await portal.desk.audit(SUPPORT)
     with pytest.raises(PermissionDeniedError):
-        portal.desk.invite(
+        await portal.desk.invite(
             SUPPORT,
             email="a@example.test",
             organization_name="A",
@@ -246,17 +250,17 @@ def test_a_role_without_the_permission_is_refused_and_nothing_is_recorded() -> N
         )
     nobody = StaffActor(user_id=uuid4(), email="x@example.test", permissions=frozenset())
     with pytest.raises(PermissionDeniedError):
-        portal.desk.tenants(nobody, status=None, query="", limit=10, offset=0)
+        await portal.desk.tenants(nobody, status=None, query="", limit=10, offset=0)
     assert portal.current().lifecycle_status == "pending_approval"
     assert portal.audit.rows == []
-    assert portal.desk.tenant(SUPPORT, portal.tenant_id).name == "Example Clinic"
+    assert (await portal.desk.tenant(SUPPORT, portal.tenant_id)).name == "Example Clinic"
 
 
-def test_returning_for_changes_sends_the_reason_to_the_administrators() -> None:
+async def test_returning_for_changes_sends_the_reason_to_the_administrators() -> None:
     portal = Portal()
     portal.world.join("admin@example.test", "admin")
     portal.world.join("member@example.test", "member")
-    portal.desk.act(
+    await portal.desk.act(
         ADMIN, portal.tenant_id, action="return_for_changes", reason="Tax ID does not match"
     )
     assert portal.current().lifecycle_status == "onboarding"
@@ -268,24 +272,26 @@ def test_returning_for_changes_sends_the_reason_to_the_administrators() -> None:
     assert "Tax ID does not match" in body
 
 
-def test_suspending_does_not_tell_the_customer_the_internal_reason() -> None:
+async def test_suspending_does_not_tell_the_customer_the_internal_reason() -> None:
     portal = Portal(status="active")
-    portal.desk.act(ADMIN, portal.tenant_id, action="suspend", reason="Chargeback on invoice 42")
+    await portal.desk.act(
+        ADMIN, portal.tenant_id, action="suspend", reason="Chargeback on invoice 42"
+    )
     assert portal.current().lifecycle_status == "suspended"
     assert "Chargeback" not in str(portal.world.outbox.events[-1][2]["body"])
     assert portal.audit.rows[0].reason == "Chargeback on invoice 42"
 
 
-def test_reactivating_never_skips_approval() -> None:
+async def test_reactivating_never_skips_approval() -> None:
     approved = Portal()
-    approved.desk.act(ADMIN, approved.tenant_id, action="approve", reason=REASON)
-    approved.desk.act(ADMIN, approved.tenant_id, action="suspend", reason=REASON)
-    approved.desk.act(ADMIN, approved.tenant_id, action="reactivate", reason=REASON)
+    await approved.desk.act(ADMIN, approved.tenant_id, action="approve", reason=REASON)
+    await approved.desk.act(ADMIN, approved.tenant_id, action="suspend", reason=REASON)
+    await approved.desk.act(ADMIN, approved.tenant_id, action="reactivate", reason=REASON)
     assert approved.current().lifecycle_status == "active"
 
     in_setup = Portal(status="onboarding")
-    in_setup.desk.act(ADMIN, in_setup.tenant_id, action="suspend", reason=REASON)
-    in_setup.desk.act(ADMIN, in_setup.tenant_id, action="reactivate", reason=REASON)
+    await in_setup.desk.act(ADMIN, in_setup.tenant_id, action="suspend", reason=REASON)
+    await in_setup.desk.act(ADMIN, in_setup.tenant_id, action="reactivate", reason=REASON)
     assert in_setup.current().lifecycle_status == "onboarding"
 
 
@@ -303,91 +309,100 @@ def test_reactivating_never_skips_approval() -> None:
         ("archive", "archived"),
     ],
 )
-def test_an_action_that_does_not_apply_is_refused(action: str, status: LifecycleStatus) -> None:
+async def test_an_action_that_does_not_apply_is_refused(
+    action: str, status: LifecycleStatus
+) -> None:
     portal = Portal(status=status)
     with pytest.raises(ConflictError):
-        portal.desk.act(SUPER, portal.tenant_id, action=action, reason=REASON)
+        await portal.desk.act(SUPER, portal.tenant_id, action=action, reason=REASON)
     assert portal.current().lifecycle_status == status
     assert portal.audit.rows == []
 
 
-def test_unknown_actions_and_tenants_are_refused() -> None:
+async def test_unknown_actions_and_tenants_are_refused() -> None:
     portal = Portal()
     with pytest.raises(ValidationError):
-        portal.desk.act(SUPER, portal.tenant_id, action="delete", reason=REASON)
+        await portal.desk.act(SUPER, portal.tenant_id, action="delete", reason=REASON)
     with pytest.raises(NotFoundError):
-        portal.desk.act(SUPER, uuid4(), action="approve", reason=REASON)
+        await portal.desk.act(SUPER, uuid4(), action="approve", reason=REASON)
     assert next_status("archive", "active", was_approved=True) == "archived"
 
 
-def test_archiving_needs_a_super_admin_and_sends_no_email() -> None:
+async def test_archiving_needs_a_super_admin_and_sends_no_email() -> None:
     portal = Portal(status="active")
-    portal.desk.act(SUPER, portal.tenant_id, action="archive", reason=REASON)
+    await portal.desk.act(SUPER, portal.tenant_id, action="archive", reason=REASON)
     assert portal.current().lifecycle_status == "archived"
     assert portal.emails() == []
     assert portal.audit.rows[0].action == "tenant.archive"
 
 
-def test_the_list_filters_by_status_and_text_and_counts_every_status() -> None:
+async def test_the_list_filters_by_status_and_text_and_counts_every_status() -> None:
     portal = Portal()
-    page = portal.desk.tenants(
+    page = await portal.desk.tenants(
         SUPPORT, status="pending_approval", query="  example ", limit=50, offset=0
     )
     assert [item.code for item in page.items] == ["CA-7KQ2M9XA"]
     assert page.total == 1
     assert page.counts == {"pending_approval": 1}
-    active = portal.desk.tenants(SUPPORT, status="active", query="", limit=50, offset=0)
+    active = await portal.desk.tenants(SUPPORT, status="active", query="", limit=50, offset=0)
     assert (active.items, active.total) == ([], 0)
     assert active.counts == {"pending_approval": 1}
-    assert portal.desk.tenants(SUPPORT, status=None, query="nomatch", limit=50, offset=0).total == 0
+    assert (
+        await portal.desk.tenants(SUPPORT, status=None, query="nomatch", limit=50, offset=0)
+    ).total == 0
     with pytest.raises(ValidationError):
-        portal.desk.tenants(SUPPORT, status=None, query="", limit=50, offset=0, sort="password")
+        await portal.desk.tenants(
+            SUPPORT, status=None, query="", limit=50, offset=0, sort="password"
+        )
 
 
-def test_lists_come_in_pages_with_a_total() -> None:
+async def test_lists_come_in_pages_with_a_total() -> None:
     portal = Portal()
     for index in range(5):
-        portal.desk.act(
+        await portal.desk.act(
             ADMIN,
             portal.tenant_id,
             action="suspend" if index % 2 == 0 else "reactivate",
             reason=f"paging reason {index}",
         )
-    first = portal.desk.audit(ADMIN, limit=2, offset=0)
-    second = portal.desk.audit(ADMIN, limit=2, offset=2)
-    last = portal.desk.audit(ADMIN, limit=2, offset=4)
+    first = await portal.desk.audit(ADMIN, limit=2, offset=0)
+    second = await portal.desk.audit(ADMIN, limit=2, offset=2)
+    last = await portal.desk.audit(ADMIN, limit=2, offset=4)
     assert [item.reason for item in first] == ["paging reason 4", "paging reason 3"]
     assert [item.reason for item in second] == ["paging reason 2", "paging reason 1"]
     assert [item.reason for item in last] == ["paging reason 0"]
-    assert portal.desk.audit_total(ADMIN) == 5
-    assert len(portal.desk.audit(ADMIN, limit=10_000)) == 5
+    assert await portal.desk.audit_total(ADMIN) == 5
+    assert len(await portal.desk.audit(ADMIN, limit=10_000)) == 5
 
     for index in range(3):
-        portal.desk.invite(
+        await portal.desk.invite(
             ADMIN,
             email=f"owner{index}@example.test",
             organization_name=f"Clinic {index}",
             organization_type="clinic",
             reason=REASON,
         )
-    items, total = portal.desk.invitations(ADMIN, limit=2, offset=2)
+    items, total = await portal.desk.invitations(ADMIN, limit=2, offset=2)
     assert (len(items), total) == (1, 3)
     with pytest.raises(PermissionDeniedError):
-        portal.desk.audit_total(SUPPORT)
+        await portal.desk.audit_total(SUPPORT)
 
 
-def test_history_is_newest_first_and_per_tenant() -> None:
+async def test_history_is_newest_first_and_per_tenant() -> None:
     portal = Portal()
-    portal.desk.act(ADMIN, portal.tenant_id, action="approve", reason="first reason")
-    portal.desk.act(ADMIN, portal.tenant_id, action="suspend", reason="second reason")
-    assert [item.reason for item in portal.desk.audit(ADMIN)] == ["second reason", "first reason"]
-    assert len(portal.desk.tenant_history(SUPPORT, portal.tenant_id)) == 2
-    assert portal.desk.tenant_history(SUPPORT, uuid4()) == []
+    await portal.desk.act(ADMIN, portal.tenant_id, action="approve", reason="first reason")
+    await portal.desk.act(ADMIN, portal.tenant_id, action="suspend", reason="second reason")
+    assert [item.reason for item in await portal.desk.audit(ADMIN)] == [
+        "second reason",
+        "first reason",
+    ]
+    assert len(await portal.desk.tenant_history(SUPPORT, portal.tenant_id)) == 2
+    assert await portal.desk.tenant_history(SUPPORT, uuid4()) == []
 
 
-def test_inviting_an_organization_is_recorded_and_queues_no_token() -> None:
+async def test_inviting_an_organization_is_recorded_and_queues_no_token() -> None:
     portal = Portal()
-    invitation = portal.desk.invite(
+    invitation = await portal.desk.invite(
         ADMIN,
         email=" New.Owner@Example.TEST ",
         organization_name="  New Clinic ",
@@ -410,44 +425,44 @@ def test_inviting_an_organization_is_recorded_and_queues_no_token() -> None:
     assert "new.owner@example.test" in entry.subject
 
 
-def test_organization_invitation_rules() -> None:
+async def test_organization_invitation_rules() -> None:
     portal = Portal()
 
-    def invite(email: str, **changes: str) -> OrganizationInvitation:
+    async def invite(email: str, **changes: str) -> OrganizationInvitation:
         values = {
             "organization_name": "New Clinic",
             "organization_type": "clinic",
             "reason": REASON,
             **changes,
         }
-        return portal.desk.invite(ADMIN, email=email, **values)
+        return await portal.desk.invite(ADMIN, email=email, **values)
 
     with pytest.raises(ConflictError, match="already has an account"):
-        invite("owner@example.test")
+        await invite("owner@example.test")
     with pytest.raises(ValidationError):
-        invite("not-an-email")
+        await invite("not-an-email")
     with pytest.raises(ValidationError):
-        invite("a@example.test", organization_type="spaceship")
+        await invite("a@example.test", organization_type="spaceship")
     with pytest.raises(ValidationError):
-        invite("a@example.test", reason="")
+        await invite("a@example.test", reason="")
 
-    first = invite("a@example.test")
+    first = await invite("a@example.test")
     with pytest.raises(ConflictError, match="already open"):
-        invite("A@example.test")
+        await invite("A@example.test")
     queued = len(portal.world.outbox.events)
-    portal.desk.resend_invitation(ADMIN, first.id)
+    await portal.desk.resend_invitation(ADMIN, first.id)
     assert len(portal.world.outbox.events) == queued + 1
 
     with pytest.raises(ValidationError):
-        portal.desk.revoke_invitation(ADMIN, first.id, reason="")
-    portal.desk.revoke_invitation(ADMIN, first.id, reason="Sent to the wrong person")
+        await portal.desk.revoke_invitation(ADMIN, first.id, reason="")
+    await portal.desk.revoke_invitation(ADMIN, first.id, reason="Sent to the wrong person")
     assert portal.invitations.rows[first.id].state(now=NOW) == "revoked"
     assert portal.audit.rows[-1].action == "organization.invitation_revoked"
     with pytest.raises(ConflictError, match="already closed"):
-        portal.desk.resend_invitation(ADMIN, first.id)
+        await portal.desk.resend_invitation(ADMIN, first.id)
     with pytest.raises(NotFoundError):
-        portal.desk.resend_invitation(ADMIN, uuid4())
-    assert invite("a@example.test").is_open
+        await portal.desk.resend_invitation(ADMIN, uuid4())
+    assert (await invite("a@example.test")).is_open
 
 
 def test_an_organization_invitation_expires() -> None:

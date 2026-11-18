@@ -42,6 +42,18 @@ variable "secrets_officer_principal_ids" {
   default     = []
 }
 
+variable "image_signing_key" {
+  description = "Create the cosign key that signs every image (one vault holds it: prod)."
+  type        = bool
+  default     = false
+}
+
+variable "image_signer_principal_ids" {
+  description = "Identities that sign images (the Azure Pipelines signing service connection)."
+  type        = list(string)
+  default     = []
+}
+
 variable "private_endpoint_subnet_id" {
   type = string
 }
@@ -133,4 +145,41 @@ output "name" {
 
 output "uri" {
   value = azurerm_key_vault.this.vault_uri
+}
+
+# Image signing (22 §7, decision D29): cosign signs with this key through `azurekms://`;
+# the private key never leaves Key Vault. Kyverno verifies with the public key below.
+# Creating a key needs the crypto role, not the secrets role (RBAC vaults).
+resource "azurerm_role_assignment" "crypto_officer" {
+  for_each             = var.image_signing_key ? toset(var.secrets_officer_principal_ids) : toset([])
+  scope                = azurerm_key_vault.this.id
+  role_definition_name = "Key Vault Crypto Officer"
+  principal_id         = each.value
+}
+
+resource "azurerm_key_vault_key" "image_signing" {
+  count        = var.image_signing_key ? 1 : 0
+  depends_on   = [azurerm_role_assignment.crypto_officer]
+  name         = "connect-image-signing"
+  key_vault_id = azurerm_key_vault.this.id
+  key_type     = "EC"
+  curve        = "P-256"
+  key_opts     = ["sign", "verify"]
+  tags         = var.tags
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "azurerm_role_assignment" "image_signer" {
+  for_each             = var.image_signing_key ? toset(var.image_signer_principal_ids) : toset([])
+  scope                = azurerm_key_vault_key.image_signing[0].resource_versionless_id
+  role_definition_name = "Key Vault Crypto User"
+  principal_id         = each.value
+}
+
+output "image_signing_public_key_pem" {
+  description = "Paste into deploy/policies/verify-images.yaml (REPLACE-signing-public-key)."
+  value       = var.image_signing_key ? azurerm_key_vault_key.image_signing[0].public_key_pem : ""
 }

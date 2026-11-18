@@ -31,16 +31,16 @@ class MemoryModules:
     def __init__(self) -> None:
         self.rows: dict[UUID, set[str]] = {}
 
-    def enabled_for(self, tenant_ids: list[UUID]) -> dict[UUID, frozenset[str]]:
+    async def enabled_for(self, tenant_ids: list[UUID]) -> dict[UUID, frozenset[str]]:
         return {key: frozenset(self.rows[key]) for key in tenant_ids if self.rows.get(key)}
 
-    def enabled(self, tenant_id: UUID) -> frozenset[str]:
+    async def enabled(self, tenant_id: UUID) -> frozenset[str]:
         return frozenset(self.rows.get(tenant_id, set()))
 
-    def enable(self, tenant_id: UUID, module: str, *, by: UUID, now: datetime) -> None:
+    async def enable(self, tenant_id: UUID, module: str, *, by: UUID, now: datetime) -> None:
         self.rows.setdefault(tenant_id, set()).add(module)
 
-    def disable(self, tenant_id: UUID, module: str) -> None:
+    async def disable(self, tenant_id: UUID, module: str) -> None:
         self.rows.get(tenant_id, set()).discard(module)
 
 
@@ -75,16 +75,16 @@ def test_the_catalog_has_unique_keys() -> None:
         parse_module("payroll")
 
 
-def test_a_new_tenant_has_no_modules() -> None:
+async def test_a_new_tenant_has_no_modules() -> None:
     access = Access()
-    page = access.desk.page(SUPPORT, status=None, query="", limit=25, offset=0)
+    page = await access.desk.page(SUPPORT, status=None, query="", limit=25, offset=0)
     assert page.total == 1
     assert page.items[0].enabled == frozenset()
 
 
-def test_turning_a_module_on_records_who_what_when_and_why() -> None:
+async def test_turning_a_module_on_records_who_what_when_and_why() -> None:
     access = Access()
-    result = access.desk.set(
+    result = await access.desk.set(
         ADMIN, access.tenant_id, module="calls", enabled=True, reason=f" {REASON} "
     )
     assert result.enabled == {"calls"}
@@ -96,44 +96,52 @@ def test_turning_a_module_on_records_who_what_when_and_why() -> None:
     assert entry.reason == REASON
     assert entry.subject == "Example Clinic (CA-7KQ2M9XA): Calls"
 
-    result = access.desk.set(ADMIN, access.tenant_id, module="calls", enabled=False, reason=REASON)
+    result = await access.desk.set(
+        ADMIN, access.tenant_id, module="calls", enabled=False, reason=REASON
+    )
     assert result.enabled == frozenset()
     assert [item.action for item in access.audit.rows] == ["module.enable", "module.disable"]
 
 
-def test_asking_for_the_state_it_is_already_in_records_nothing() -> None:
+async def test_asking_for_the_state_it_is_already_in_records_nothing() -> None:
     access = Access()
-    access.desk.set(ADMIN, access.tenant_id, module="brain", enabled=False, reason=REASON)
+    await access.desk.set(ADMIN, access.tenant_id, module="brain", enabled=False, reason=REASON)
     assert access.audit.rows == []
-    access.desk.set(ADMIN, access.tenant_id, module="brain", enabled=True, reason=REASON)
-    access.desk.set(ADMIN, access.tenant_id, module="brain", enabled=True, reason=REASON)
+    await access.desk.set(ADMIN, access.tenant_id, module="brain", enabled=True, reason=REASON)
+    await access.desk.set(ADMIN, access.tenant_id, module="brain", enabled=True, reason=REASON)
     assert len(access.audit.rows) == 1
 
 
-def test_a_read_only_role_can_look_but_not_change() -> None:
+async def test_a_read_only_role_can_look_but_not_change() -> None:
     access = Access()
     with pytest.raises(PermissionDeniedError):
-        access.desk.set(SUPPORT, access.tenant_id, module="calls", enabled=True, reason=REASON)
-    assert access.desk.of(SUPPORT, access.tenant_id).enabled == frozenset()
+        await access.desk.set(
+            SUPPORT, access.tenant_id, module="calls", enabled=True, reason=REASON
+        )
+    assert (await access.desk.of(SUPPORT, access.tenant_id)).enabled == frozenset()
     assert access.audit.rows == []
 
 
-def test_a_change_needs_a_reason_a_known_module_and_a_live_tenant() -> None:
+async def test_a_change_needs_a_reason_a_known_module_and_a_live_tenant() -> None:
     access = Access()
     with pytest.raises(ValidationError):
-        access.desk.set(ADMIN, access.tenant_id, module="calls", enabled=True, reason="ok")
+        await access.desk.set(ADMIN, access.tenant_id, module="calls", enabled=True, reason="ok")
     with pytest.raises(ValidationError):
-        access.desk.set(ADMIN, access.tenant_id, module="payroll", enabled=True, reason=REASON)
+        await access.desk.set(
+            ADMIN, access.tenant_id, module="payroll", enabled=True, reason=REASON
+        )
     with pytest.raises(NotFoundError):
-        access.desk.set(ADMIN, uuid4(), module="calls", enabled=True, reason=REASON)
+        await access.desk.set(ADMIN, uuid4(), module="calls", enabled=True, reason=REASON)
     archived = Access(status="archived")
     with pytest.raises(ConflictError):
-        archived.desk.set(ADMIN, archived.tenant_id, module="calls", enabled=True, reason=REASON)
+        await archived.desk.set(
+            ADMIN, archived.tenant_id, module="calls", enabled=True, reason=REASON
+        )
     assert access.modules.rows == {}
     assert access.audit.rows == []
 
 
-def test_a_client_is_refused_a_module_their_tenant_does_not_have() -> None:
+async def test_a_client_is_refused_a_module_their_tenant_does_not_have() -> None:
     access = Access()
     client = Principal(
         user_id=uuid4(),
@@ -150,9 +158,9 @@ def test_a_client_is_refused_a_module_their_tenant_does_not_have() -> None:
         roles=frozenset({"Staff"}),
     )
     with pytest.raises(PermissionDeniedError):
-        require_module(client, access.modules, access.tenant_id, "calls")
-    require_module(staff, access.modules, access.tenant_id, "calls")
-    access.desk.set(ADMIN, access.tenant_id, module="calls", enabled=True, reason=REASON)
-    require_module(client, access.modules, access.tenant_id, "calls")
+        await require_module(client, access.modules, access.tenant_id, "calls")
+    await require_module(staff, access.modules, access.tenant_id, "calls")
+    await access.desk.set(ADMIN, access.tenant_id, module="calls", enabled=True, reason=REASON)
+    await require_module(client, access.modules, access.tenant_id, "calls")
     with pytest.raises(PermissionDeniedError):
-        require_module(client, access.modules, access.tenant_id, "outreach")
+        await require_module(client, access.modules, access.tenant_id, "outreach")

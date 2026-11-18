@@ -15,12 +15,14 @@ parameters:
       - marketing-web
       - admin-web
       - main-web
-  # keyless: Fulcio certificate from the signing service connection's federated token.
-  # kms: an Azure Key Vault key (cosign azurekms://), if the Sigstore instance in use does not
-  # accept the Azure DevOps issuer. Change the Kyverno attestors to match (deploy/policies).
+  # kms (default, decision D29): the Key Vault key `connect-image-signing` in kv-connect-prod,
+  # through cosign's azurekms://; the private key never leaves the vault and Kyverno checks
+  # the public key. keyless: a Fulcio certificate from the signing service connection's
+  # federated token, only on a Sigstore instance that accepts the Azure DevOps issuer; switch
+  # the Kyverno attestors to keyless at the same time (deploy/policies/verify-images.yaml).
   - name: signingMode
     type: string
-    default: keyless
+    default: kms
     values: [keyless, kms]
   - name: signingKmsKey
     type: string

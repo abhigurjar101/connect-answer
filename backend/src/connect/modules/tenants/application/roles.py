@@ -34,11 +34,11 @@ class MemberPage:
 
 
 class MembershipRegister(Protocol):
-    def list(
+    async def list(
         self, *, role: MembershipRole | None, limit: int, offset: int
     ) -> list[MemberRecord]: ...
 
-    def count(self, *, role: MembershipRole | None) -> int: ...
+    async def count(self, *, role: MembershipRole | None) -> int: ...
 
 
 class RoleDirectory:
@@ -46,16 +46,16 @@ class RoleDirectory:
         self._memberships = memberships
         self._people = people
 
-    def members(
+    async def members(
         self, actor: StaffActor, *, role: str | None, limit: int, offset: int
     ) -> MemberPage:
         """One page of everyone who belongs to a tenant, with the role they hold."""
         actor.require("tenants.read")
         wanted = parse_role(role) if role else None
-        records = self._memberships.list(
+        records = await self._memberships.list(
             role=wanted, limit=min(max(limit, 1), MAX_PAGE_SIZE), offset=max(offset, 0)
         )
-        people = self._people.describe([item.user_id for item in records])
+        people = await self._people.describe([item.user_id for item in records])
         rows: list[MemberRow] = []
         for item in records:
             person = people.get(item.user_id)
@@ -66,4 +66,4 @@ class RoleDirectory:
                     full_name=person.full_name if person else "",
                 )
             )
-        return MemberPage(items=rows, total=self._memberships.count(role=wanted))
+        return MemberPage(items=rows, total=await self._memberships.count(role=wanted))

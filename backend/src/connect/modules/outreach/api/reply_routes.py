@@ -113,41 +113,41 @@ class HandoffBody(BaseModel):
 
 
 @router.get("/replies")
-def list_replies(
+async def list_replies(
     client: Client, kind: Annotated[str | None, Query(max_length=30)] = None
 ) -> RepliesResponse:
-    items = client.replies.replies(client.tenant_id, kind=kind or None)
+    items = await client.replies.replies(client.tenant_id, kind=kind or None)
     return RepliesResponse(
         items=[ReplyResponse.of(item) for item in items], kinds=sorted(REPLY_KINDS)
     )
 
 
 @router.post("/replies/check")
-def check_replies(client: Client) -> CheckResponse:
+async def check_replies(client: Client) -> CheckResponse:
     """Look at the mailbox now instead of waiting for the next check."""
     if not client.actor.administrator:
         raise PermissionDeniedError("only a tenant administrator can check for replies")
-    return CheckResponse.of(client.replies.check(client.tenant_id))
+    return CheckResponse.of(await client.replies.check(client.tenant_id))
 
 
 @router.post("/leads/{lead_id}/reply")
-def log_reply(lead_id: UUID, body: LogReplyBody, client: Client) -> ReplyResponse:
+async def log_reply(lead_id: UUID, body: LogReplyBody, client: Client) -> ReplyResponse:
     """Record a reply that did not come through the mailbox, such as a phone call."""
-    return ReplyResponse.of(client.replies.log(client.tenant_id, lead_id, body.kind))
+    return ReplyResponse.of(await client.replies.log(client.tenant_id, lead_id, body.kind))
 
 
 @router.get("/handoffs")
-def list_handoffs(
+async def list_handoffs(
     client: Client, include_returned: Annotated[bool, Query()] = False
 ) -> HandoffsResponse:
-    items = client.replies.handoffs(client.tenant_id, include_returned=include_returned)
+    items = await client.replies.handoffs(client.tenant_id, include_returned=include_returned)
     return HandoffsResponse(items=[HandoffResponse.of(item) for item in items])
 
 
 @router.put("/handoffs/{handoff_id}")
-def update_handoff(handoff_id: UUID, body: HandoffBody, client: Client) -> HandoffResponse:
+async def update_handoff(handoff_id: UUID, body: HandoffBody, client: Client) -> HandoffResponse:
     return HandoffResponse.of(
-        client.replies.update_handoff(
+        await client.replies.update_handoff(
             client.tenant_id, handoff_id, action=body.action, meeting_at=body.meeting_at
         )
     )

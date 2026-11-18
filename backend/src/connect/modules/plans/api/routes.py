@@ -195,16 +195,16 @@ class SettleBody(BaseModel):
 
 
 @staff_router.get("/plans")
-def list_plans(staff: Staff) -> list[PlanResponse]:
-    return [PlanResponse.of(item) for item in staff.desk.plans(staff.actor)]
+async def list_plans(staff: Staff) -> list[PlanResponse]:
+    return [PlanResponse.of(item) for item in await staff.desk.plans(staff.actor)]
 
 
 @staff_router.put("/plans/{plan_id}")
-def update_plan(plan_id: UUID, body: PlanBody, staff: Staff) -> PlanResponse:
+async def update_plan(plan_id: UUID, body: PlanBody, staff: Staff) -> PlanResponse:
     """Change a plan's name, price, trial, or whether it can be chosen. Organizations
     already on the plan keep their price."""
     return PlanResponse.of(
-        staff.desk.update_plan(
+        await staff.desk.update_plan(
             staff.actor,
             plan_id,
             name=body.name,
@@ -218,55 +218,61 @@ def update_plan(plan_id: UUID, body: PlanBody, staff: Staff) -> PlanResponse:
 
 
 @staff_router.get("/accounts")
-def list_accounts(
+async def list_accounts(
     staff: Staff,
     q: Annotated[str, Query(max_length=100)] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AccountPageResponse:
     """One page of organizations with their plan, status, and card."""
-    page = staff.desk.accounts(staff.actor, query=q, limit=limit, offset=offset)
+    page = await staff.desk.accounts(staff.actor, query=q, limit=limit, offset=offset)
     return AccountPageResponse(
         items=[AccountResponse.of(item) for item in page.items], total=page.total
     )
 
 
 @staff_router.put("/accounts/{tenant_id}/plan")
-def set_plan(tenant_id: UUID, body: SetPlanBody, staff: Staff) -> SubscriptionResponse:
+async def set_plan(tenant_id: UUID, body: SetPlanBody, staff: Staff) -> SubscriptionResponse:
     return SubscriptionResponse.of(
-        staff.desk.set_plan(staff.actor, tenant_id, plan_id=body.plan_id, reason=body.reason)
+        await staff.desk.set_plan(staff.actor, tenant_id, plan_id=body.plan_id, reason=body.reason)
     )
 
 
 @staff_router.post("/accounts/{tenant_id}/cancel")
-def cancel_subscription(tenant_id: UUID, body: ReasonBody, staff: Staff) -> SubscriptionResponse:
-    return SubscriptionResponse.of(staff.desk.cancel(staff.actor, tenant_id, reason=body.reason))
+async def cancel_subscription(
+    tenant_id: UUID, body: ReasonBody, staff: Staff
+) -> SubscriptionResponse:
+    return SubscriptionResponse.of(
+        await staff.desk.cancel(staff.actor, tenant_id, reason=body.reason)
+    )
 
 
 @staff_router.post("/accounts/{tenant_id}/retry")
-def retry_charge(tenant_id: UUID, body: ReasonBody, staff: Staff) -> SubscriptionResponse:
+async def retry_charge(tenant_id: UUID, body: ReasonBody, staff: Staff) -> SubscriptionResponse:
     """Queue a past-due subscription for the next charge run. It does not charge now."""
-    return SubscriptionResponse.of(staff.desk.retry(staff.actor, tenant_id, reason=body.reason))
+    return SubscriptionResponse.of(
+        await staff.desk.retry(staff.actor, tenant_id, reason=body.reason)
+    )
 
 
 @staff_router.get("/invoices")
-def list_invoices(
+async def list_invoices(
     staff: Staff,
     status: Annotated[str | None, Query(max_length=20)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> InvoicePageResponse:
-    page = staff.desk.invoices(staff.actor, status=status or None, limit=limit, offset=offset)
+    page = await staff.desk.invoices(staff.actor, status=status or None, limit=limit, offset=offset)
     return InvoicePageResponse(
         items=[InvoiceResponse.of_row(item) for item in page.items], total=page.total
     )
 
 
 @staff_router.post("/invoices/{invoice_id}/settle")
-def settle_invoice(invoice_id: UUID, body: SettleBody, staff: Staff) -> InvoiceResponse:
+async def settle_invoice(invoice_id: UUID, body: SettleBody, staff: Staff) -> InvoiceResponse:
     """Record the real result of a charge we lost track of, after checking FluidPay."""
     return InvoiceResponse.of(
-        staff.desk.settle(staff.actor, invoice_id, paid=body.paid, reason=body.reason)
+        await staff.desk.settle(staff.actor, invoice_id, paid=body.paid, reason=body.reason)
     )
 
 
@@ -293,8 +299,8 @@ class CardTokenBody(BaseModel):
     token: str = Field(min_length=1, max_length=200)
 
 
-def _overview(client: Client) -> BillingOverviewResponse:
-    overview = client.billing.overview(client.tenant_id, administrator=client.administrator)
+async def _overview(client: Client) -> BillingOverviewResponse:
+    overview = await client.billing.overview(client.tenant_id, administrator=client.administrator)
     key = client.runtime.card_form_key
     return BillingOverviewResponse(
         subscription=SubscriptionResponse.of(overview.subscription)
@@ -311,15 +317,15 @@ def _overview(client: Client) -> BillingOverviewResponse:
 
 
 @client_router.get("")
-def billing_overview(client: Client) -> BillingOverviewResponse:
-    return _overview(client)
+async def billing_overview(client: Client) -> BillingOverviewResponse:
+    return await _overview(client)
 
 
 @client_router.put("/card")
-def save_card(body: CardTokenBody, client: Client) -> BillingOverviewResponse:
+async def save_card(body: CardTokenBody, client: Client) -> BillingOverviewResponse:
     """Keep a card for the monthly charge. `token` comes from FluidPay's card form; the
     card number itself is never sent to this API."""
-    client.billing.save_card(
+    await client.billing.save_card(
         client.tenant_id,
         administrator=client.administrator,
         by=client.user_id,
@@ -327,7 +333,7 @@ def save_card(body: CardTokenBody, client: Client) -> BillingOverviewResponse:
         organization=client.organization,
         token=body.token,
     )
-    return _overview(client)
+    return await _overview(client)
 
 
 # AI employees an organization hires for itself
@@ -406,8 +412,8 @@ class HireResponse(BaseModel):
 Employees = Annotated[ClientEmployees, Depends(get_client_employees)]
 
 
-def _team(client: Employees) -> TeamResponse:
-    team = client.desk.team(client.tenant_id, setup_complete=client.setup_complete)
+async def _team(client: Employees) -> TeamResponse:
+    team = await client.desk.team(client.tenant_id, setup_complete=client.setup_complete)
     key = client.runtime.card_form_key
     return TeamResponse(
         setup_complete=team.setup_complete,
@@ -424,27 +430,27 @@ def _team(client: Employees) -> TeamResponse:
 
 
 @employees_router.get("")
-def list_ai_employees(client: Employees) -> TeamResponse:
+async def list_ai_employees(client: Employees) -> TeamResponse:
     """The AI employees this organization can hire, with prices, and the ones it has."""
-    return _team(client)
+    return await _team(client)
 
 
 @employees_router.post("/{employee_key}/hire")
-def hire_ai_employee(employee_key: str, client: Employees) -> HireResponse:
+async def hire_ai_employee(employee_key: str, client: Employees) -> HireResponse:
     """Start paying for an AI employee with the card on file. Without a free trial the
     first month is charged now, and `hired` is true only if the charge was approved."""
-    result = client.desk.hire(
+    result = await client.desk.hire(
         client.tenant_id,
         employee_key,
         administrator=client.administrator,
         setup_complete=client.setup_complete,
         complimentary=client.complimentary,
     )
-    return HireResponse(hired=result.hired, message=result.message, team=_team(client))
+    return HireResponse(hired=result.hired, message=result.message, team=await _team(client))
 
 
 @employees_router.post("/{employee_key}/cancel")
-def cancel_ai_employee(employee_key: str, client: Employees) -> TeamResponse:
+async def cancel_ai_employee(employee_key: str, client: Employees) -> TeamResponse:
     """Stop paying for an AI employee. Access ends now. Nothing is refunded."""
-    client.desk.cancel(client.tenant_id, employee_key, administrator=client.administrator)
-    return _team(client)
+    await client.desk.cancel(client.tenant_id, employee_key, administrator=client.administrator)
+    return await _team(client)

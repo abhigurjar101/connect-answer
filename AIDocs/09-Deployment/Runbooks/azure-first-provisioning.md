@@ -103,7 +103,10 @@ Import the TLS certificate as `connect-<env>-tls` (Key Vault certificate) for th
 
 In `deploy/overlays/<env>/kustomization.yaml` replace every `REPLACE-<env>-<identity>-client-id`
 with `tofu output workload_identity_client_ids`, and `REPLACE-entra-tenant-id`. In
-`deploy/policies/verify-images.yaml` replace `REPLACE-ado-org-id`. Check `deploy/config/<env>/common.env`
+`deploy/policies/verify-images.yaml` (three places) and `deploy/policies/image-signing.pub`, replace
+`REPLACE-signing-public-key` with the body of `tofu output image_signing_public_key_pem` from prod
+(decision D29: images are signed with the Key Vault key `connect-image-signing`, not keyless).
+Check `deploy/config/<env>/common.env`
 against `tofu output key_vault_uri` and `blob_account_url`. Commit; the first release pipeline
 run fills the image digests.
 

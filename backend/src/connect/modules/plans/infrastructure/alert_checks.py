@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.plans.domain.billing import format_money
 from connect.modules.plans.infrastructure.models import (
@@ -14,8 +14,10 @@ from connect.modules.plans.infrastructure.models import (
 from connect.platform.alerts.alerts import Finding
 
 
-def past_due_subscriptions(session: Session) -> list[Finding]:
-    rows = session.scalars(select(SubscriptionRow).where(SubscriptionRow.status == "past_due"))
+async def past_due_subscriptions(session: AsyncSession) -> list[Finding]:
+    rows = await session.scalars(
+        select(SubscriptionRow).where(SubscriptionRow.status == "past_due")
+    )
     return [
         Finding(
             rule="payment.past_due",
@@ -36,10 +38,10 @@ def past_due_subscriptions(session: Session) -> list[Finding]:
     ]
 
 
-def uncertain_charges(session: Session, *, started_before: datetime) -> list[Finding]:
+async def uncertain_charges(session: AsyncSession, *, started_before: datetime) -> list[Finding]:
     """Charges with an unknown result. One still marked `charging` after a while means the
     process stopped mid-charge."""
-    rows = session.scalars(
+    rows = await session.scalars(
         select(InvoiceRow).where(
             (InvoiceRow.status == "uncertain")
             | ((InvoiceRow.status == "charging") & (InvoiceRow.last_attempt_at < started_before))
@@ -60,8 +62,10 @@ def uncertain_charges(session: Session, *, started_before: datetime) -> list[Fin
     ]
 
 
-def trials_ending_without_card(session: Session, *, ending_before: datetime) -> list[Finding]:
-    rows = session.scalars(
+async def trials_ending_without_card(
+    session: AsyncSession, *, ending_before: datetime
+) -> list[Finding]:
+    rows = await session.scalars(
         select(SubscriptionRow)
         .outerjoin(PaymentMethodRow, PaymentMethodRow.tenant_id == SubscriptionRow.tenant_id)
         .where(

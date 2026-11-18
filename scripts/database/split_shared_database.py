@@ -19,13 +19,10 @@ import sys
 from collections.abc import Iterable
 
 from sqlalchemy import Connection, MetaData, Table, create_engine, pool, text
-from sqlalchemy.orm import sessionmaker
 
 from connect.hosts.migrate.main import cluster_for, fleet_for
 from connect.modules.tenants.infrastructure.fleet import database_reference
 from connect.platform.config.settings import load_settings
-from connect.platform.persistence.databases import build_secret_store
-from connect.platform.tenancy.registry import TenantRegistry
 
 CONTROL = [
     "users",
@@ -173,12 +170,9 @@ def main() -> int:
             tenants = control.execute(text("SELECT id, key FROM tenants ORDER BY key")).all()
             if not tenants:
                 raise SystemExit("the control plane has no tenants")
-        secrets = build_secret_store(settings)
-        registry = TenantRegistry(sessionmaker(bind=control_engine), secrets)
         for tenant in tenants:
             fleet.provision(tenant.id, cluster=cluster)
-            record = registry.by_id(tenant.id)
-            target_url = registry.database(record, role="migrate", direct=True).url
+            target_url = fleet.role_url(tenant.key, "migrate")
             target_engine = create_engine(target_url, poolclass=pool.NullPool)
             with target_engine.begin() as target:
                 filled = (

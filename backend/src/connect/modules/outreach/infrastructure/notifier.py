@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.common.time import utcnow
 from connect.platform.messaging.email import queue_email
@@ -17,7 +17,7 @@ from connect.platform.messaging.outbox import SqlOutbox
 
 
 class OutboxNotifier:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._outbox = SqlOutbox(session)
 
     def email(self, *, tenant_id: UUID, to: str, subject: str, body: str) -> None:

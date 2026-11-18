@@ -31,7 +31,7 @@ postgres_storage_mb                 = 524288
 postgres_high_availability          = true
 postgres_backup_retention_days      = 35
 postgres_entra_admin_object_id      = "00000000-0000-0000-0000-000000000000" # REPLACE
-postgres_entra_admin_principal_name = "sg-connect-prod-postgres-admins"        # REPLACE
+postgres_entra_admin_principal_name = "sg-connect-prod-postgres-admins"      # REPLACE
 
 # ADR-004 §7 gate 9: geo-redundant backup is fixed when the server is created. Decide, record the
 # decision in the release record, then set this before the first apply. false = in-region only.
@@ -46,6 +46,10 @@ storage_replication_type = "ZRS"
 key_vault_sku_name            = "standard"
 operator_ip_ranges            = []
 secrets_officer_principal_ids = [] # REPLACE: operators group and the OpenTofu runner identity
+
+# The cosign image-signing key lives here only (images are built once and promoted, D29).
+image_signing_key          = true
+image_signer_principal_ids = [] # REPLACE: the Azure Pipelines signing service connection's object id
 
 acr_push_principal_ids    = [] # REPLACE: CI (dev) / deploy (stage, prod) service connection identities
 acr_public_network_access = true

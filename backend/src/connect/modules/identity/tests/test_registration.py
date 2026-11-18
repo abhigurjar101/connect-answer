@@ -93,8 +93,8 @@ class World:
     outbox: MemoryOutbox = field(default_factory=MemoryOutbox)
     clock: Clock = field(default_factory=Clock)
 
-    def register(self, **changes: Any) -> None:
-        Register(
+    async def register(self, **changes: Any) -> None:
+        await Register(
             users=self.users,
             credentials=self.credentials,
             events=self.events,
@@ -114,11 +114,11 @@ class World:
             clock=self.clock,
         )
 
-    def issue(self, user_id: UUID, purpose: TokenPurpose) -> str:
-        return IssueToken(tokens=self.tokens, clock=self.clock).execute(user_id, purpose)
+    async def issue(self, user_id: UUID, purpose: TokenPurpose) -> str:
+        return await IssueToken(tokens=self.tokens, clock=self.clock).execute(user_id, purpose)
 
-    def verify(self, token: str) -> bool:
-        return VerifyEmail(
+    async def verify(self, token: str) -> bool:
+        return await VerifyEmail(
             users=self.users,
             tokens=self.tokens,
             events=self.events,
@@ -126,8 +126,8 @@ class World:
             clock=self.clock,
         ).execute(token)
 
-    def reset(self, token: str, password: str) -> bool:
-        return ResetPassword(
+    async def reset(self, token: str, password: str) -> bool:
+        return await ResetPassword(
             users=self.users,
             credentials=self.credentials,
             tokens=self.tokens,
@@ -138,8 +138,8 @@ class World:
             clock=self.clock,
         ).execute(token, password)
 
-    def sign_in(self, password: str = PASSWORD) -> tuple[str, str]:
-        result = SignIn(
+    async def sign_in(self, password: str = PASSWORD) -> tuple[str, str]:
+        result = await SignIn(
             users=self.users,
             credentials=self.credentials,
             sessions=self.sessions,
@@ -153,22 +153,24 @@ class World:
     def queued(self) -> list[str]:
         return [event_type for _tenant, event_type, _payload in self.outbox.events]
 
-    def the_user(self) -> UUID:
-        user = self.users.get_by_email(EMAIL)
+    async def the_user(self) -> UUID:
+        user = await self.users.get_by_email(EMAIL)
         assert user is not None
         return user.id
 
-    def registered_and_verified(self) -> UUID:
-        self.register()
-        user_id = self.the_user()
-        assert self.verify(self.issue(user_id, "verify_email")) is True
+    async def registered_and_verified(self) -> UUID:
+        await self.register()
+        user_id = await self.the_user()
+        assert await self.verify(await self.issue(user_id, "verify_email")) is True
         return user_id
 
 
-def test_registration_creates_the_account_the_organization_and_asks_for_verification() -> None:
+async def test_registration_creates_the_account_the_organization_and_asks_for_verification() -> (
+    None
+):
     world = World()
-    world.register(email="  Sam@ExampleClinic.TEST ")
-    user = world.users.get_by_email(EMAIL)
+    await world.register(email="  Sam@ExampleClinic.TEST ")
+    user = await world.users.get_by_email(EMAIL)
     assert user is not None
     assert user.full_name == "Sam Rivera"
     assert user.phone == "+17035550142"
@@ -182,21 +184,21 @@ def test_registration_creates_the_account_the_organization_and_asks_for_verifica
     assert ACCOUNT_REGISTERED in world.events.types()
 
 
-def test_the_queued_event_names_the_user_and_carries_no_secret() -> None:
+async def test_the_queued_event_names_the_user_and_carries_no_secret() -> None:
     world = World()
-    world.register()
+    await world.register()
     tenant_id, _event_type, payload = world.outbox.events[0]
     assert tenant_id is None
-    assert payload == {"user_id": str(world.the_user())}
+    assert payload == {"user_id": str(await world.the_user())}
 
 
-def test_a_new_account_cannot_sign_in_until_the_email_is_verified() -> None:
+async def test_a_new_account_cannot_sign_in_until_the_email_is_verified() -> None:
     world = World()
-    world.register()
-    assert world.sign_in()[0] == "unverified"
-    assert world.verify(world.issue(world.the_user(), "verify_email")) is True
-    assert world.sign_in()[0] == "signed_in"
-    assert world.organizations.status[world.the_user()] == "onboarding"
+    await world.register()
+    assert (await world.sign_in())[0] == "unverified"
+    assert await world.verify(await world.issue(await world.the_user(), "verify_email")) is True
+    assert (await world.sign_in())[0] == "signed_in"
+    assert world.organizations.status[await world.the_user()] == "onboarding"
 
 
 @pytest.mark.parametrize(
@@ -214,172 +216,176 @@ def test_a_new_account_cannot_sign_in_until_the_email_is_verified() -> None:
         {"organization_type": "spaceship"},
     ],
 )
-def test_a_bad_form_is_refused_and_nothing_is_created(changes: dict[str, Any]) -> None:
+async def test_a_bad_form_is_refused_and_nothing_is_created(changes: dict[str, Any]) -> None:
     world = World()
     with pytest.raises(ValidationError):
-        world.register(**changes)
+        await world.register(**changes)
     assert world.users.rows == {}
     assert world.organizations.opened == []
     assert world.queued() == []
 
 
-def test_a_bad_form_is_refused_the_same_way_when_the_email_is_already_registered() -> None:
+async def test_a_bad_form_is_refused_the_same_way_when_the_email_is_already_registered() -> None:
     world = World()
-    world.registered_and_verified()
+    await world.registered_and_verified()
     with pytest.raises(ValidationError):
-        world.register(organization_type="spaceship")
+        await world.register(organization_type="spaceship")
     with pytest.raises(ValidationError):
-        world.register(password="weak")
+        await world.register(password="weak")
 
 
-def test_registering_a_known_email_creates_nothing_and_tells_the_owner_by_email() -> None:
+async def test_registering_a_known_email_creates_nothing_and_tells_the_owner_by_email() -> None:
     world = World()
-    user_id = world.registered_and_verified()
-    world.register(organization_name="Second Clinic", password="Another-Pass-99")
+    user_id = await world.registered_and_verified()
+    await world.register(organization_name="Second Clinic", password="Another-Pass-99")
     assert len(world.users.rows) == 1
     assert len(world.organizations.opened) == 1
     assert world.credentials.hashes[user_id] == f"plain${PASSWORD}"
     assert world.queued()[-1] == DUPLICATE_REGISTRATION.type
 
 
-def test_registering_again_before_verifying_sends_the_verification_link_again() -> None:
+async def test_registering_again_before_verifying_sends_the_verification_link_again() -> None:
     world = World()
-    world.register()
-    world.register()
+    await world.register()
+    await world.register()
     assert len(world.users.rows) == 1
     assert world.queued() == [VERIFICATION_REQUESTED.type, VERIFICATION_REQUESTED.type]
 
 
-def test_one_address_cannot_register_without_limit() -> None:
+async def test_one_address_cannot_register_without_limit() -> None:
     world = World()
     for index in range(5):
-        world.register(email=f"person{index}@example.test")
+        await world.register(email=f"person{index}@example.test")
     with pytest.raises(RateLimitedError):
-        world.register(email="person5@example.test")
+        await world.register(email="person5@example.test")
     world.clock.advance(hours=1, minutes=1)
-    world.register(email="person5@example.test")
+    await world.register(email="person5@example.test")
 
 
-def test_a_mailbox_gets_at_most_three_account_emails_an_hour() -> None:
+async def test_a_mailbox_gets_at_most_three_account_emails_an_hour() -> None:
     world = World()
-    world.register()
+    await world.register()
     for _ in range(5):
-        world.emails().resend_verification(email=EMAIL, client_key="198.51.100.9")
+        await world.emails().resend_verification(email=EMAIL, client_key="198.51.100.9")
     assert world.queued().count(VERIFICATION_REQUESTED.type) == 3
 
 
-def test_resend_does_nothing_for_an_unknown_or_verified_address() -> None:
+async def test_resend_does_nothing_for_an_unknown_or_verified_address() -> None:
     world = World()
-    world.emails().resend_verification(email="nobody@example.test", client_key="k")
-    world.emails().resend_verification(email="not an email", client_key="k")
+    await world.emails().resend_verification(email="nobody@example.test", client_key="k")
+    await world.emails().resend_verification(email="not an email", client_key="k")
     assert world.queued() == []
-    world.registered_and_verified()
+    await world.registered_and_verified()
     before = len(world.queued())
     world.clock.advance(hours=2)
-    world.emails().resend_verification(email=EMAIL, client_key="k")
+    await world.emails().resend_verification(email=EMAIL, client_key="k")
     assert len(world.queued()) == before
 
 
-def test_a_verification_link_works_once() -> None:
+async def test_a_verification_link_works_once() -> None:
     world = World()
-    world.register()
-    token = world.issue(world.the_user(), "verify_email")
-    assert world.verify(token) is True
-    assert world.verify(token) is False
-    assert world.verify("") is False
-    assert world.verify("made-up") is False
+    await world.register()
+    token = await world.issue(await world.the_user(), "verify_email")
+    assert await world.verify(token) is True
+    assert await world.verify(token) is False
+    assert await world.verify("") is False
+    assert await world.verify("made-up") is False
 
 
-def test_a_verification_link_expires_after_a_day() -> None:
+async def test_a_verification_link_expires_after_a_day() -> None:
     world = World()
-    world.register()
-    token = world.issue(world.the_user(), "verify_email")
+    await world.register()
+    token = await world.issue(await world.the_user(), "verify_email")
     world.clock.advance(hours=24, minutes=1)
-    assert world.verify(token) is False
-    assert world.sign_in()[0] == "unverified"
+    assert await world.verify(token) is False
+    assert (await world.sign_in())[0] == "unverified"
 
 
-def test_a_newer_link_retires_the_older_one() -> None:
+async def test_a_newer_link_retires_the_older_one() -> None:
     world = World()
-    world.register()
-    first = world.issue(world.the_user(), "verify_email")
-    second = world.issue(world.the_user(), "verify_email")
-    assert world.verify(first) is False
-    assert world.verify(second) is True
+    await world.register()
+    first = await world.issue(await world.the_user(), "verify_email")
+    second = await world.issue(await world.the_user(), "verify_email")
+    assert await world.verify(first) is False
+    assert await world.verify(second) is True
 
 
-def test_only_the_hash_of_an_emailed_token_is_stored() -> None:
+async def test_only_the_hash_of_an_emailed_token_is_stored() -> None:
     world = World()
-    world.register()
-    token = world.issue(world.the_user(), "verify_email")
+    await world.register()
+    token = await world.issue(await world.the_user(), "verify_email")
     assert token not in world.tokens.hashes
     assert hash_token(token) in world.tokens.hashes
 
 
-def test_a_reset_link_cannot_verify_and_a_verify_link_cannot_reset() -> None:
+async def test_a_reset_link_cannot_verify_and_a_verify_link_cannot_reset() -> None:
     world = World()
-    world.register()
-    user_id = world.the_user()
-    assert world.verify(world.issue(user_id, "reset_password")) is False
-    assert world.reset(world.issue(user_id, "verify_email"), "Brand-New-Pass-7") is False
+    await world.register()
+    user_id = await world.the_user()
+    assert await world.verify(await world.issue(user_id, "reset_password")) is False
+    assert (
+        await world.reset(await world.issue(user_id, "verify_email"), "Brand-New-Pass-7") is False
+    )
 
 
-def test_forgot_password_queues_a_reset_for_a_verified_account_only() -> None:
+async def test_forgot_password_queues_a_reset_for_a_verified_account_only() -> None:
     world = World()
-    world.emails().forgot_password(email="nobody@example.test", client_key="k")
+    await world.emails().forgot_password(email="nobody@example.test", client_key="k")
     assert world.queued() == []
-    world.register()
-    world.emails().forgot_password(email=EMAIL, client_key="k")
+    await world.register()
+    await world.emails().forgot_password(email=EMAIL, client_key="k")
     assert world.queued()[-1] == VERIFICATION_REQUESTED.type
-    world.verify(world.issue(world.the_user(), "verify_email"))
-    world.emails().forgot_password(email=EMAIL.upper(), client_key="k")
+    await world.verify(await world.issue(await world.the_user(), "verify_email"))
+    await world.emails().forgot_password(email=EMAIL.upper(), client_key="k")
     assert world.queued()[-1] == PASSWORD_RESET_REQUESTED.type
 
 
-def test_reset_sets_the_password_ends_every_session_and_tells_the_person() -> None:
+async def test_reset_sets_the_password_ends_every_session_and_tells_the_person() -> None:
     world = World()
-    user_id = world.registered_and_verified()
-    _outcome, session_token = world.sign_in()
-    token = world.issue(user_id, "reset_password")
+    user_id = await world.registered_and_verified()
+    _outcome, session_token = await world.sign_in()
+    token = await world.issue(user_id, "reset_password")
 
-    assert world.reset(token, "Brand-New-Pass-7") is True
+    assert await world.reset(token, "Brand-New-Pass-7") is True
     assert world.credentials.hashes[user_id] == "plain$Brand-New-Pass-7"
-    resolved = ResolveSession(
+    resolved = await ResolveSession(
         users=world.users, sessions=world.sessions, policy=SIGN_IN, clock=world.clock
     ).execute(session_token)
     assert resolved is None
     assert world.queued()[-1] == PASSWORD_CHANGED.type
-    assert world.sign_in()[0] == "invalid"
-    assert world.sign_in("Brand-New-Pass-7")[0] == "signed_in"
-    assert world.reset(token, "Another-New-Pass-8") is False
+    assert (await world.sign_in())[0] == "invalid"
+    assert (await world.sign_in("Brand-New-Pass-7"))[0] == "signed_in"
+    assert await world.reset(token, "Another-New-Pass-8") is False
 
 
-def test_a_weak_new_password_is_refused_and_the_link_still_works() -> None:
+async def test_a_weak_new_password_is_refused_and_the_link_still_works() -> None:
     world = World()
-    user_id = world.registered_and_verified()
-    token = world.issue(user_id, "reset_password")
+    user_id = await world.registered_and_verified()
+    token = await world.issue(user_id, "reset_password")
     with pytest.raises(ValidationError):
-        world.reset(token, "weak")
-    assert world.reset(token, "Brand-New-Pass-7") is True
+        await world.reset(token, "weak")
+    assert await world.reset(token, "Brand-New-Pass-7") is True
 
 
-def test_a_reset_link_expires_after_an_hour() -> None:
+async def test_a_reset_link_expires_after_an_hour() -> None:
     world = World()
-    user_id = world.registered_and_verified()
-    token = world.issue(user_id, "reset_password")
+    user_id = await world.registered_and_verified()
+    token = await world.issue(user_id, "reset_password")
     world.clock.advance(minutes=61)
-    assert world.reset(token, "Brand-New-Pass-7") is False
+    assert await world.reset(token, "Brand-New-Pass-7") is False
 
 
-def test_a_password_reset_lifts_the_sign_in_lock() -> None:
+async def test_a_password_reset_lifts_the_sign_in_lock() -> None:
     world = World()
-    user_id = world.registered_and_verified()
+    user_id = await world.registered_and_verified()
     for _ in range(5):
-        world.sign_in("Wrong-Password-1")
-    assert world.sign_in()[0] == "throttled"
+        await world.sign_in("Wrong-Password-1")
+    assert (await world.sign_in())[0] == "throttled"
     world.clock.advance(seconds=1)
-    assert world.reset(world.issue(user_id, "reset_password"), "Brand-New-Pass-7") is True
-    assert world.sign_in("Brand-New-Pass-7")[0] == "signed_in"
+    assert (
+        await world.reset(await world.issue(user_id, "reset_password"), "Brand-New-Pass-7") is True
+    )
+    assert (await world.sign_in("Brand-New-Pass-7"))[0] == "signed_in"
 
 
 def test_password_rules() -> None:

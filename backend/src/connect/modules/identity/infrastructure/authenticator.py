@@ -2,14 +2,14 @@
 
 from collections.abc import Callable
 
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.modules.identity.application.services import ResolveSession, SignInPolicy
 from connect.modules.identity.infrastructure.repository import SqlSessionStore, SqlUserRepository
 from connect.platform.auth.principal import Principal
 from connect.platform.tenancy.directory import ACCESSIBLE_STATUSES, MembershipDirectory
 
-DirectoryFactory = Callable[[Session], MembershipDirectory]
+DirectoryFactory = Callable[[AsyncSession], MembershipDirectory]
 
 
 class SqlSessionAuthenticator:
@@ -18,7 +18,7 @@ class SqlSessionAuthenticator:
 
     def __init__(
         self,
-        sessions: sessionmaker[Session],
+        sessions: async_sessionmaker[AsyncSession],
         *,
         policy: SignInPolicy,
         directory: DirectoryFactory,
@@ -27,16 +27,16 @@ class SqlSessionAuthenticator:
         self._policy = policy
         self._directory = directory
 
-    def authenticate(self, token: str) -> Principal | None:
-        with self._sessions.begin() as session:
-            resolved = ResolveSession(
+    async def authenticate(self, token: str) -> Principal | None:
+        async with self._sessions.begin() as session:
+            resolved = await ResolveSession(
                 users=SqlUserRepository(session),
                 sessions=SqlSessionStore(session),
                 policy=self._policy,
             ).execute(token)
             if resolved is None:
                 return None
-            tenants = self._directory(session).tenants_for(resolved.user.id)
+            tenants = await self._directory(session).tenants_for(resolved.user.id)
             return Principal(
                 user_id=resolved.user.id,
                 email=resolved.user.email,

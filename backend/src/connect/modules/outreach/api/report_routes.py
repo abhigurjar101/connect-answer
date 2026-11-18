@@ -95,8 +95,8 @@ class SummaryResponse(BaseModel):
 
 
 @router.get("/report/today")
-def report_today(client: Client, include_scanners: bool = False) -> TotalsResponse:
-    today = client.report.today(client.tenant_id, include_scanners=include_scanners)
+async def report_today(client: Client, include_scanners: bool = False) -> TotalsResponse:
+    today = await client.report.today(client.tenant_id, include_scanners=include_scanners)
     totals = today.totals
     return TotalsResponse(
         sent=totals.sent,
@@ -110,7 +110,7 @@ def report_today(client: Client, include_scanners: bool = False) -> TotalsRespon
 
 
 @router.get("/report/contacts")
-def report_contacts(
+async def report_contacts(
     client: Client,
     q: Annotated[str, Query(max_length=100)] = "",
     since: datetime | None = None,
@@ -120,7 +120,7 @@ def report_contacts(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ContactsResponse:
-    page = client.report.contacts(
+    page = await client.report.contacts(
         client.tenant_id,
         query=q,
         since=since,
@@ -134,7 +134,7 @@ def report_contacts(
 
 
 @router.get("/report.csv")
-def report_csv(
+async def report_csv(
     client: Client,
     q: Annotated[str, Query(max_length=100)] = "",
     since: datetime | None = None,
@@ -143,7 +143,7 @@ def report_csv(
     include_scanners: bool = False,
 ) -> Response:
     """The same rows as a spreadsheet. Cells that would run as a formula are quoted."""
-    text = client.report.csv(
+    text = await client.report.csv(
         client.tenant_id,
         query=q,
         since=since,
@@ -163,11 +163,11 @@ def report_csv(
 
 
 @router.post("/report/summary")
-def send_summary_now(client: Client) -> SummaryResponse:
+async def send_summary_now(client: Client) -> SummaryResponse:
     """Send the summary email to the connected mailbox now."""
     if not client.actor.administrator:
         raise PermissionDeniedError("only a tenant administrator can send the summary")
-    return SummaryResponse(sent=client.summary.send(client.tenant_id, only_if_due=False))
+    return SummaryResponse(sent=await client.summary.send(client.tenant_id, only_if_due=False))
 
 
 # Public: opens and clicks
@@ -187,7 +187,7 @@ def _pixel() -> Response:
 
 
 @public_router.get("/o/{token}")
-def open_pixel(
+async def open_pixel(
     token: str,
     request: Request,
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
@@ -198,15 +198,15 @@ def open_pixel(
     named = None if runtime.secrets is None else parse_open(runtime.secrets, token)
     if named is not None:
         tenant_id, send_id = named
-        with tenant_session(settings, tenant_id) as session:
-            TrackingDesk(sends=SqlSendStore(session), events=SqlEventStore(session)).record(
+        async with tenant_session(settings, tenant_id) as session:
+            await TrackingDesk(sends=SqlSendStore(session), events=SqlEventStore(session)).record(
                 tenant_id, send_id, kind="open", url="", user_agent=_agent(request)
             )
     return _pixel()
 
 
 @public_router.get("/c/{token}")
-def click_link(
+async def click_link(
     token: str,
     request: Request,
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
@@ -224,7 +224,7 @@ def click_link(
     if named is None or target is None:
         return Response("This link is not recognized.", status_code=404, headers=_QUIET)
     tenant_id, send_id = named
-    with tenant_session(settings, tenant_id) as session:
+    async with tenant_session(settings, tenant_id) as session:
         agents = SqlAgentStore(session)
         hot = HotLeads(
             agents=agents,
@@ -233,7 +233,7 @@ def click_link(
             notifier=OutboxNotifier(session),
             app_url=runtime.web_base_url,
         )
-        TrackingDesk(
+        await TrackingDesk(
             sends=SqlSendStore(session), events=SqlEventStore(session), agents=agents, hot=hot
         ).record(tenant_id, send_id, kind="click", url=target, user_agent=_agent(request))
     return RedirectResponse(target, status_code=302, headers=_QUIET)
@@ -338,7 +338,7 @@ class WeeklyListResponse(BaseModel):
 
 
 @router.get("/reports")
-def list_weekly_reports(client: Client) -> WeeklyListResponse:
+async def list_weekly_reports(client: Client) -> WeeklyListResponse:
     """Every weekly report Sam has written, newest first."""
     return WeeklyListResponse(
         items=[
@@ -351,17 +351,17 @@ def list_weekly_reports(client: Client) -> WeeklyListResponse:
                 hot=item.numbers.hot,
                 emailed_at=item.emailed_at,
             )
-            for item in client.weekly.recent(client.tenant_id)
+            for item in await client.weekly.recent(client.tenant_id)
         ]
     )
 
 
 @router.get("/reports/this-week")
-def this_week_report(client: Client) -> WeeklyResponse:
+async def this_week_report(client: Client) -> WeeklyResponse:
     """The week so far. It is written down and emailed on Monday."""
-    return WeeklyResponse.of(client.weekly.this_week(client.tenant_id), kept=False)
+    return WeeklyResponse.of(await client.weekly.this_week(client.tenant_id), kept=False)
 
 
 @router.get("/reports/{report_id}")
-def get_weekly_report(report_id: UUID, client: Client) -> WeeklyResponse:
-    return WeeklyResponse.of(client.weekly.get(client.tenant_id, report_id))
+async def get_weekly_report(report_id: UUID, client: Client) -> WeeklyResponse:
+    return WeeklyResponse.of(await client.weekly.get(client.tenant_id, report_id))

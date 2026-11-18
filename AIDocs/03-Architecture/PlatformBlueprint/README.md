@@ -36,13 +36,13 @@ Each step ends with all checks and tests passing.
 | Area | Done | Still to do |
 |---|---|---|
 | Tenancy | Database per tenant, three migration lines, registry, provisioner, fleet runner, engine cache, breaker, tenant work items; data moved from the old database | Credential rotation job; XID-age monitor |
-| Persistence | Python 3.14, PostgreSQL 18 | SQLAlchemy async + asyncpg, module by module (D19) |
-| Hosts | api, bff, continuous_worker, scheduler, workflow_worker (no flows yet), intelligence (health only), `connect-migrate`; probes on every host | The SQL-leased workflow runtime with the first flow; Gunicorn process manager (D26: uvicorn workers today) |
+| Persistence | Python 3.14, PostgreSQL 18; SQLAlchemy async + asyncpg everywhere in product code (D19, D27): stores, use cases, routes, hosts, outbox relay, job store; Ruff ASYNC + banned sync engine/session; vendor calls and Argon2 run in worker threads (D28) | Async vendor clients (httpx.AsyncClient) in the integration adapters, replacing the worker threads |
+| Hosts | api, bff, continuous_worker, scheduler, workflow_worker (no flows yet), intelligence (health only), `connect-migrate`; probes on every host | The SQL-leased workflow runtime with the first flow |
 | Jobs | Platform job store, leader lock, misfire policy, every run recorded | Taskiq execution when a job must leave the scheduler (D24) |
 | Identity | Ory Hydra, platform login step, BFF (PKCE, encrypted sessions, CSRF, refresh, back-channel logout), tokens bound to one tenant, main-web signs in through it | People and RBAC catalog in tenant databases (D23), MFA (TOTP, WebAuthn), audit hash chain, field encryption, staff through Entra federation |
 | API | Error envelope, validation 400 | Success bodies in the envelope (D25), `x-required-permission` on routes |
 | Frontend | Four apps under `ui/`, shared packages, BFF sign-in, Azure DevOps look kept | Remaining screens onto TanStack Query; command palette; `/kit`, `/patterns`; dark theme |
-| Deployment | Dockerfiles, compose, Kustomize, Argo CD, Kyverno, OpenTofu for Azure, Azure DevOps pipelines, Blob, Redis and Key Vault adapters | Run the ADR-004 §7 gates against the real subscription; pin base image digests; first `tofu apply` |
+| Deployment | Dockerfiles, compose, Kustomize, Argo CD, Kyverno, OpenTofu for Azure, Azure DevOps pipelines, Blob, Redis and Key Vault adapters | Run the ADR-004 §7 gates against the real subscription; first `tofu apply` (base images pinned by digest 18 Nov 2026) |
 
 ## Decisions taken where the blueprint is silent or split
 
@@ -74,7 +74,10 @@ Each step ends with all checks and tests passing.
 | D23 | Where people live during the sign-in step | Users, credentials and memberships stay in the control plane while Hydra, the login step and the BFF go live; moving them to tenant databases (blueprint 05a §3) is its own step, after the frontend uses the BFF | Moving identity data and changing sign-in at once would leave nobody able to sign in if either step failed |
 | D24 | Who executes scheduled jobs | `platform/jobs` owns definitions, triggers, fires, misfire policy and the leader lock; the scheduler process runs the handler itself (as APScheduler did). Taskiq workers execute when a job must leave the scheduler process | The blueprint names no Taskiq broker; a Redis broker would make the cache durable |
 | D25 | ApiResponse rollout | Errors move to the envelope first (`{success:false,status,code,message,errors[],correlation_id}`, validation 400); success bodies keep their shape until the new frontend reads the envelope | Changing every success body breaks every client at once |
-| D26 | Process manager for api and bff | uvicorn's own workers (`CONNECT_HTTP_WORKERS`) until Gunicorn + `uvicorn_worker` is added to the images | Gunicorn does not run on the Windows development machines |
+| D26 | Process manager for api and bff | The images run Gunicorn with `uvicorn_worker.UvicornWorker` (`infrastructure/docker/gunicorn.conf.py`, workers from `CONNECT_HTTP_WORKERS`); local development keeps `connect-api` / `connect-bff` on uvicorn | Gunicorn does not run on the Windows development machines |
+| D27 | What stays synchronous after the async move | Alembic migrations, the provisioner's DDL (`Fleet`, run by the worker in a thread on its own engine), `scripts/`, and test set-up; everything a request or a job touches is async. Ruff `TID251` bans `create_engine`, `Session` and `sessionmaker` elsewhere | DDL and Alembic are synchronous libraries and run outside request paths |
+| D28 | Vendor SDKs during the async move | The integration ports stay synchronous; use cases call them through `asyncio.to_thread` and read model streams through `iterate_in_thread`. Argon2 hashing runs in a thread too | Converting every adapter and fake at once was not needed to stop blocking the event loop; adapters can move to async clients one at a time |
+| D29 | Image signing | cosign with an Azure Key Vault key (`connect-image-signing`, EC P-256, in the prod vault, `azurekms://`); Kyverno and the promotion step verify with its public key (`deploy/policies/image-signing.pub`). The pipeline keeps a `keyless` switch | Public Sigstore's Fulcio is not known to accept the Azure DevOps OIDC issuer; a vault key works today and never leaves the vault |
 | D22 | When a tenant gets a database | When its owner verifies their email (sign-up) or when staff create it; a `tenant_operation` of kind `provision` is queued in the same transaction and the worker runs it | Unverified sign-ups never cost a database; purging them leaves nothing behind |
 
 ## Tenancy facts (from 16, 17, 05a, 017)

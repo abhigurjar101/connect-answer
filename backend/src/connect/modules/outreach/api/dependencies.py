@@ -5,15 +5,15 @@ outside itself: a person's role in a tenant, whether the tenant has paid for Sam
 and the key that encrypts stored secrets. So this module imports no other module.
 """
 
-from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
 import structlog
 from fastapi import Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.ports import GoogleMail, MicrosoftMail, PageReader
 from connect.modules.outreach.application.brain import BrainDesk
@@ -58,9 +58,9 @@ from connect.platform.tenancy.context import apply_session_context, role_enforce
 @dataclass(frozen=True, slots=True)
 class OutreachRuntime:
     # A person's role in a tenant ("owner", "admin", "member"), or None.
-    member_role: Callable[[Session, UUID, UUID], str | None]
+    member_role: Callable[[AsyncSession, UUID, UUID], Awaitable[str | None]]
     # Whether the tenant is paying for the AI employee with this key. Billing owns that.
-    has_employee: Callable[[Session, UUID, str], bool]
+    has_employee: Callable[[AsyncSession, UUID, str], Awaitable[bool]]
     google: GoogleMail
     # None when the server has no secret key. Mailboxes cannot be connected then.
     secrets: Secrets | None
@@ -102,17 +102,17 @@ class ClientSales:
     weekly: WeeklyDesk
     # Save what has been done so far. A background job that starts after the answer must
     # call this first, or it cannot see the work it was asked to do.
-    commit: Callable[[], None]
+    commit: Callable[[], Awaitable[None]]
     # Whether the organization is paying for Sam. Without it Sam can be looked at only.
     paid: bool
 
 
-def get_client_sales(
+async def get_client_sales(
     tenant_id: UUID,
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
-) -> Iterator[ClientSales]:
+) -> AsyncIterator[ClientSales]:
     """For a tenant's own people. Organization type is not checked: a business outside
     healthcare hires Sam the same way a medical one does."""
     if principal.kind != "client":
@@ -123,32 +123,35 @@ def get_client_sales(
     # control plane; Sam's own data is in the organization's database (ADR-002).
     control = databases.control_plane()
     try:
-        if not role_enforces_rls(control):
+        if not await role_enforces_rls(control):
             raise ServiceUnavailableError("database role bypasses row-level security")
-        apply_session_context(
+        await apply_session_context(
             control, principal_kind="client", tenant_id=tenant_id, tenant_ids=principal.tenant_ids
         )
-        role = runtime.member_role(control, tenant_id, principal.user_id)
-        paid = runtime.has_employee(control, tenant_id, EMPLOYEE_KEY)
-        control.rollback()
+        role = await runtime.member_role(control, tenant_id, principal.user_id)
+        paid = await runtime.has_employee(control, tenant_id, EMPLOYEE_KEY)
+        await control.rollback()
     finally:
-        control.close()
+        await control.close()
     if role is None:
         raise PermissionDeniedError("tenant access denied")
-    with databases.tenant(tenant_id) as session:
-        yield from _client_sales(session, runtime, tenant_id, principal.user_id, role, paid)
+    async with databases.tenant(tenant_id) as session:
+        async for sales in _client_sales(
+            session, runtime, tenant_id, principal.user_id, role, paid
+        ):
+            yield sales
 
 
-def _client_sales(
-    session: Session,
+async def _client_sales(
+    session: AsyncSession,
     runtime: OutreachRuntime,
     tenant_id: UUID,
     user_id: UUID,
     role: str,
     paid: bool,
-) -> Iterator[ClientSales]:
-    def checkpoint() -> None:
-        session.commit()
+) -> AsyncIterator[ClientSales]:
+    async def checkpoint() -> None:
+        await session.commit()
 
     try:
         agents = SqlAgentStore(session)
@@ -244,9 +247,9 @@ def _client_sales(
             commit=checkpoint,
             paid=paid,
         )
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
 
 
@@ -258,22 +261,22 @@ def get_paid_sales(client: Annotated[ClientSales, Depends(get_client_sales)]) ->
     return client
 
 
-@contextmanager
-def tenant_session(settings: Settings, tenant_id: UUID) -> Generator[Session]:
+@asynccontextmanager
+async def tenant_session(settings: Settings, tenant_id: UUID) -> AsyncGenerator[AsyncSession]:
     """A database session for one organization, for the two public routes (Google's
     return and the unsubscribe link). There is no signed-in person there. The organization
     comes from a token we signed, which the route has already checked."""
-    with get_databases(settings).tenant(tenant_id) as session:
+    async with get_databases(settings).tenant(tenant_id) as session:
         try:
             yield session
-            session.commit()
+            await session.commit()
         except Exception:
-            session.rollback()
+            await session.rollback()
             raise
 
 
 def crawl_desk(
-    session: Session, runtime: OutreachRuntime, checkpoint: Callable[[], None]
+    session: AsyncSession, runtime: OutreachRuntime, checkpoint: Callable[[], Awaitable[None]]
 ) -> CrawlDesk:
     return CrawlDesk(
         agents=SqlAgentStore(session),
@@ -288,19 +291,19 @@ def crawl_desk(
     )
 
 
-def run_crawl(
+async def run_crawl(
     settings: Settings, runtime: OutreachRuntime, tenant_id: UUID, crawl_id: UUID
 ) -> None:
     """Read a website in the background, in a session of its own, after the request that
     asked for it has been answered. Any error is logged, never raised: the scheduler picks
     up a read that did not finish."""
     try:
-        with get_databases(settings).tenant(tenant_id) as session:
+        async with get_databases(settings).tenant(tenant_id) as session:
             try:
-                crawl_desk(session, runtime, session.commit).run(tenant_id, crawl_id)
-                session.commit()
+                await crawl_desk(session, runtime, session.commit).run(tenant_id, crawl_id)
+                await session.commit()
             except Exception:
-                session.rollback()
+                await session.rollback()
                 raise
     except Exception:
         structlog.get_logger().exception("outreach.crawl_crashed", tenant_id=str(tenant_id))

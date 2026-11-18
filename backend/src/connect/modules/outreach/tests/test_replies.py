@@ -56,10 +56,10 @@ def test_only_automatic_replies_leave_the_sequence_running() -> None:
     assert lead_status_after("complaint") == "unsubscribed"
 
 
-def _sent_world(*, leads: int = 1) -> World:
+async def _sent_world(*, leads: int = 1) -> World:
     world = World()
-    _ready(world, leads=leads)
-    world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=leads)
+    await world.sender.run(TENANT, administrator=True)
     world.advance(minutes=30)
     return world
 
@@ -79,80 +79,80 @@ def _reply(world: World, number: int, snippet: str, **changes: object) -> None:
     world.google.inbox.append(InboxMessage(**values))  # type: ignore[arg-type]
 
 
-def test_a_reply_stops_the_leads_follow_ups_and_is_counted_once() -> None:
-    world = _sent_world()
-    world.desk.save_follow_up(
+async def test_a_reply_stops_the_leads_follow_ups_and_is_counted_once() -> None:
+    world = await _sent_world()
+    await world.desk.save_follow_up(
         TENANT, 2, clean_template(subject="Following up", body="Hi {{firstName}}.")
     )
     _reply(world, 0, "Thanks for reaching out, but we are fine.")
-    result = world.reader.check(TENANT)
+    result = await world.reader.check(TENANT)
     assert (result.found, result.stopped) == (1, 1)
     assert next(iter(world.leads.rows.values())).status == "replied"
 
     world.advance(days=5)
-    assert world.sender.run(TENANT, administrator=True).sent == 0
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 0
     # Looking again finds nothing new.
-    assert world.reader.check(TENANT).found == 0
+    assert (await world.reader.check(TENANT)).found == 0
     assert len(world.replies.rows) == 1
 
 
-def test_an_interested_reply_becomes_a_hot_lead_once() -> None:
-    world = _sent_world()
+async def test_an_interested_reply_becomes_a_hot_lead_once() -> None:
+    world = await _sent_world()
     _reply(world, 0, "Yes, interested. Can we talk tomorrow?")
-    result = world.reader.check(TENANT)
+    result = await world.reader.check(TENANT)
     assert result.hot == 1
-    [hot] = world.reader.handoffs(TENANT, include_returned=False)
+    [hot] = await world.reader.handoffs(TENANT, include_returned=False)
     assert hot.status == "new"
     assert hot.what_they_said.startswith("Yes, interested") or hot.what_they_said == ""
     _reply(world, 0, "Also, what about pricing?")
-    world.reader.check(TENANT)
-    assert len(world.reader.handoffs(TENANT, include_returned=False)) == 1
+    await world.reader.check(TENANT)
+    assert len(await world.reader.handoffs(TENANT, include_returned=False)) == 1
 
 
-def test_an_out_of_office_does_not_stop_the_sequence() -> None:
-    world = _sent_world()
+async def test_an_out_of_office_does_not_stop_the_sequence() -> None:
+    world = await _sent_world()
     _reply(world, 0, "I am away until Monday.", subject="Out of Office", automatic=True)
-    result = world.reader.check(TENANT)
+    result = await world.reader.check(TENANT)
     assert (result.found, result.stopped) == (1, 0)
     assert next(iter(world.leads.rows.values())).status == "active"
 
 
-def test_a_bounce_and_an_opt_out_stop_for_good() -> None:
-    world = _sent_world(leads=2)
+async def test_a_bounce_and_an_opt_out_stop_for_good() -> None:
+    world = await _sent_world(leads=2)
     _reply(world, 0, "Address not found.", from_address="mailer-daemon@googlemail.com")
     _reply(world, 1, "Please remove me from your list.")
-    world.reader.check(TENANT)
+    await world.reader.check(TENANT)
     statuses = {lead.email: lead.status for lead in world.leads.rows.values()}
     assert statuses == {"lead0@example.com": "bounced", "lead1@example.com": "unsubscribed"}
 
 
-def test_messages_that_are_not_replies_to_sam_are_ignored() -> None:
-    world = _sent_world()
+async def test_messages_that_are_not_replies_to_sam_are_ignored() -> None:
+    world = await _sent_world()
     _reply(world, 0, "Hello", thread_id="some-other-thread")
     _reply(world, 0, "Hello again", from_address="pat@mailbox.example.test")
-    assert world.reader.check(TENANT).found == 0
+    assert (await world.reader.check(TENANT)).found == 0
     assert world.replies.rows == {}
 
 
-def test_a_reply_older_than_the_email_is_ignored() -> None:
-    world = _sent_world()
+async def test_a_reply_older_than_the_email_is_ignored() -> None:
+    world = await _sent_world()
     _reply(world, 0, "Interested!", received_at=world.now - timedelta(days=2))
-    assert world.reader.check(TENANT).found == 0
+    assert (await world.reader.check(TENANT)).found == 0
 
 
-def test_a_permanent_stop_is_never_undone_by_a_reply() -> None:
-    world = _sent_world()
+async def test_a_permanent_stop_is_never_undone_by_a_reply() -> None:
+    world = await _sent_world()
     lead = next(iter(world.leads.rows.values()))
-    world.leads.set_status(TENANT, lead.id, "unsubscribed", now=world.now)
+    await world.leads.set_status(TENANT, lead.id, "unsubscribed", now=world.now)
     _reply(world, 0, "Yes, interested!")
-    world.reader.check(TENANT)
+    await world.reader.check(TENANT)
     assert next(iter(world.leads.rows.values())).status == "unsubscribed"
 
 
-def test_nothing_is_checked_until_the_person_approved_reading() -> None:
-    world = _sent_world()
+async def test_nothing_is_checked_until_the_person_approved_reading() -> None:
+    world = await _sent_world()
     world.mailboxes.rows[TENANT] = _without_reading(world)
-    assert world.reader.check(TENANT).reason == "Reading replies was not approved."
+    assert (await world.reader.check(TENANT)).reason == "Reading replies was not approved."
 
 
 def _without_reading(world: World):  # type: ignore[no-untyped-def]
@@ -161,84 +161,88 @@ def _without_reading(world: World):  # type: ignore[no-untyped-def]
     return replace(world.mailboxes.rows[TENANT], can_read=False)
 
 
-def test_google_refusing_to_read_switches_reading_off_but_not_sending() -> None:
-    world = _sent_world()
+async def test_google_refusing_to_read_switches_reading_off_but_not_sending() -> None:
+    world = await _sent_world()
     world.google.read_error = ReadDenied("Sam is not allowed to see replies.")
-    assert world.reader.check(TENANT).reason == "Reading replies was not approved."
+    assert (await world.reader.check(TENANT)).reason == "Reading replies was not approved."
     stored = world.mailboxes.rows[TENANT]
     assert stored.can_read is False
     assert stored.state == "connected"
 
 
-def test_a_broken_connection_asks_for_a_new_sign_in() -> None:
-    world = _sent_world()
+async def test_a_broken_connection_asks_for_a_new_sign_in() -> None:
+    world = await _sent_world()
     world.google.read_error = MailboxAuthError("Connect again.")
-    world.reader.check(TENANT)
+    await world.reader.check(TENANT)
     assert world.mailboxes.rows[TENANT].state == "needs_reconnect"
 
 
-def test_no_check_before_anything_was_sent() -> None:
+async def test_no_check_before_anything_was_sent() -> None:
     world = World()
-    _ready(world)
-    assert world.reader.check(TENANT).reason == "No emails have gone out yet."
+    await _ready(world)
+    assert (await world.reader.check(TENANT)).reason == "No emails have gone out yet."
 
 
 # Logging a reply by hand, and working Hot leads
 
 
-def test_a_reply_can_be_logged_by_hand() -> None:
-    world = _sent_world()
+async def test_a_reply_can_be_logged_by_hand() -> None:
+    world = await _sent_world()
     lead = next(iter(world.leads.rows.values()))
-    world.reader.log(TENANT, lead.id, "interested")
+    await world.reader.log(TENANT, lead.id, "interested")
     assert next(iter(world.leads.rows.values())).status == "replied"
-    assert len(world.reader.handoffs(TENANT, include_returned=False)) == 1
+    assert len(await world.reader.handoffs(TENANT, include_returned=False)) == 1
     with pytest.raises(ValidationError):
-        world.reader.log(TENANT, lead.id, "nonsense")
+        await world.reader.log(TENANT, lead.id, "nonsense")
     with pytest.raises(ValidationError):
-        world.reader.log(TENANT, lead.id, "bounce")
+        await world.reader.log(TENANT, lead.id, "bounce")
 
 
-def _hot(world: World):  # type: ignore[no-untyped-def]
+async def _hot(world: World):  # type: ignore[no-untyped-def]
     lead = next(iter(world.leads.rows.values()))
-    world.reader.log(TENANT, lead.id, "call_request")
-    return world.reader.handoffs(TENANT, include_returned=False)[0], lead
+    await world.reader.log(TENANT, lead.id, "call_request")
+    return (await world.reader.handoffs(TENANT, include_returned=False))[0], lead
 
 
-def test_a_hot_lead_can_be_accepted_scheduled_and_won() -> None:
-    world = _sent_world()
-    hot, _ = _hot(world)
-    assert world.reader.update_handoff(TENANT, hot.id, action="accept", meeting_at=None).status == (
-        "accepted"
-    )
+async def test_a_hot_lead_can_be_accepted_scheduled_and_won() -> None:
+    world = await _sent_world()
+    hot, _ = await _hot(world)
+    assert (
+        await world.reader.update_handoff(TENANT, hot.id, action="accept", meeting_at=None)
+    ).status == ("accepted")
     with pytest.raises(ValidationError):
-        world.reader.update_handoff(TENANT, hot.id, action="schedule", meeting_at=None)
+        await world.reader.update_handoff(TENANT, hot.id, action="schedule", meeting_at=None)
     when = world.now + timedelta(days=2)
-    scheduled = world.reader.update_handoff(TENANT, hot.id, action="schedule", meeting_at=when)
+    scheduled = await world.reader.update_handoff(
+        TENANT, hot.id, action="schedule", meeting_at=when
+    )
     assert (scheduled.status, scheduled.meeting_at) == ("scheduled", when)
     assert (
-        world.reader.update_handoff(TENANT, hot.id, action="won", meeting_at=None).status == "won"
-    )
+        await world.reader.update_handoff(TENANT, hot.id, action="won", meeting_at=None)
+    ).status == "won"
     with pytest.raises(ConflictError):
-        world.reader.update_handoff(TENANT, hot.id, action="lost", meeting_at=None)
+        await world.reader.update_handoff(TENANT, hot.id, action="lost", meeting_at=None)
 
 
-def test_sending_a_hot_lead_back_lets_sam_carry_on() -> None:
-    world = _sent_world()
-    world.desk.save_follow_up(TENANT, 2, clean_template(subject="Hi", body="Hello {{firstName}}."))
-    hot, lead = _hot(world)
+async def test_sending_a_hot_lead_back_lets_sam_carry_on() -> None:
+    world = await _sent_world()
+    await world.desk.save_follow_up(
+        TENANT, 2, clean_template(subject="Hi", body="Hello {{firstName}}.")
+    )
+    hot, lead = await _hot(world)
     assert world.leads.rows[lead.id].status == "replied"
-    world.reader.update_handoff(TENANT, hot.id, action="return", meeting_at=None)
+    await world.reader.update_handoff(TENANT, hot.id, action="return", meeting_at=None)
     assert world.leads.rows[lead.id].status == "active"
-    assert world.reader.handoffs(TENANT, include_returned=False) == []
-    assert len(world.reader.handoffs(TENANT, include_returned=True)) == 1
+    assert await world.reader.handoffs(TENANT, include_returned=False) == []
+    assert len(await world.reader.handoffs(TENANT, include_returned=True)) == 1
     world.advance(days=4)
-    assert world.sender.run(TENANT, administrator=True).sent == 1
+    assert (await world.sender.run(TENANT, administrator=True)).sent == 1
 
 
-def test_an_unknown_hot_lead_or_action_is_refused() -> None:
-    world = _sent_world()
-    hot, _ = _hot(world)
+async def test_an_unknown_hot_lead_or_action_is_refused() -> None:
+    world = await _sent_world()
+    hot, _ = await _hot(world)
     with pytest.raises(ValidationError):
-        world.reader.update_handoff(TENANT, hot.id, action="explode", meeting_at=None)
+        await world.reader.update_handoff(TENANT, hot.id, action="explode", meeting_at=None)
     with pytest.raises(NotFoundError):
-        world.reader.update_handoff(TENANT, OWNER.user_id, action="accept", meeting_at=None)
+        await world.reader.update_handoff(TENANT, OWNER.user_id, action="accept", meeting_at=None)

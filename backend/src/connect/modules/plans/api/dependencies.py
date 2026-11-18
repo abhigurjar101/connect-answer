@@ -5,13 +5,13 @@ modules (the tenant catalog, the audit log, a person's role in a tenant) and the
 provider, so this module imports none of them.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.ports import Payments
 from connect.modules.plans.application.billing import BillingActor, BillingDesk, TenantBilling
@@ -41,12 +41,12 @@ class PlansRuntime:
     # FluidPay's public key and address for the card form in the browser. Not secrets.
     card_form_key: str
     card_form_url: str
-    tenants: Callable[[Session], TenantCatalog]
-    audit: Callable[[Session], AuditRecorder]
+    tenants: Callable[[AsyncSession], TenantCatalog]
+    audit: Callable[[AsyncSession], AuditRecorder]
     # A person's role in a tenant ("owner", "admin", "member"), or None.
-    member_role: Callable[[Session, UUID, UUID], str | None]
+    member_role: Callable[[AsyncSession, UUID, UUID], Awaitable[str | None]]
     # Whether the organization has finished its own setup steps.
-    setup_complete: Callable[[Session, UUID], bool]
+    setup_complete: Callable[[AsyncSession, UUID], Awaitable[bool]]
     # Sign-in emails, in lowercase, that hire an AI employee at no charge.
     free_hire_emails: frozenset[str] = frozenset()
 
@@ -76,23 +76,23 @@ class ClientBilling:
     runtime: PlansRuntime
 
 
-def _open(settings: Settings) -> Session:
+async def _open(settings: Settings) -> AsyncSession:
     session = get_sessionmaker(settings)()
-    if not role_enforces_rls(session):
-        session.close()
+    if not await role_enforces_rls(session):
+        await session.close()
         raise ServiceUnavailableError("database role bypasses row-level security")
     return session
 
 
-def get_staff_billing(
+async def get_staff_billing(
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     runtime: Annotated[PlansRuntime, Depends(get_plans_runtime)],
-) -> Iterator[StaffBilling]:
+) -> AsyncIterator[StaffBilling]:
     require_staff(principal)
-    session = _open(settings)
+    session = await _open(settings)
     try:
-        apply_session_context(
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
         yield StaffBilling(
@@ -110,12 +110,12 @@ def get_staff_billing(
                 audit=runtime.audit(session),
             ),
         )
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,8 +130,8 @@ class ClientEmployees:
     runtime: PlansRuntime
 
 
-def employee_desk(
-    session: Session, payments: Payments, checkpoint: Callable[[], None]
+async def employee_desk(
+    session: AsyncSession, payments: Payments, checkpoint: Callable[[], Awaitable[None]]
 ) -> EmployeeDesk:
     subscriptions = SqlSubscriptionStore(session)
     cards = SqlCardStore(session)
@@ -154,19 +154,19 @@ def employee_desk(
 
 
 class _NoTenants:
-    def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
+    async def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
         return {}
 
-    def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
+    async def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
         return [], 0
 
 
-def get_client_employees(
+async def get_client_employees(
     tenant_id: UUID,
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     runtime: Annotated[PlansRuntime, Depends(get_plans_runtime)],
-) -> Iterator[ClientEmployees]:
+) -> AsyncIterator[ClientEmployees]:
     """The AI employees an organization can hire, for its own people.
 
     Who the person is and what they may do is settled first, as that person, under
@@ -177,69 +177,69 @@ def get_client_employees(
     if principal.kind != "client":
         raise PermissionDeniedError("sign in to the client workspace to hire an AI employee")
     require_tenant_access(principal, tenant_id)
-    session = _open(settings)
+    session = await _open(settings)
     try:
-        apply_session_context(
+        await apply_session_context(
             session,
             principal_kind="client",
             tenant_id=tenant_id,
             tenant_ids=principal.tenant_ids,
         )
-        role = runtime.member_role(session, tenant_id, principal.user_id)
+        role = await runtime.member_role(session, tenant_id, principal.user_id)
         if role is None:
             raise PermissionDeniedError("tenant access denied")
-        setup_complete = runtime.setup_complete(session, tenant_id)
-        session.commit()
+        setup_complete = await runtime.setup_complete(session, tenant_id)
+        await session.commit()
 
-        def as_billing() -> None:
-            apply_session_context(
+        async def as_billing() -> None:
+            await apply_session_context(
                 session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
             )
 
-        def checkpoint() -> None:
-            session.commit()
+        async def checkpoint() -> None:
+            await session.commit()
             # The row-level security settings last one transaction. Set them again.
-            as_billing()
+            await as_billing()
 
-        as_billing()
+        await as_billing()
         yield ClientEmployees(
             tenant_id=tenant_id,
             administrator=role in ("owner", "admin"),
             setup_complete=setup_complete,
             complimentary=principal.email.strip().lower() in runtime.free_hire_emails,
-            desk=employee_desk(session, runtime.payments, checkpoint),
+            desk=await employee_desk(session, runtime.payments, checkpoint),
             runtime=runtime,
         )
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()
 
 
-def get_client_billing(
+async def get_client_billing(
     tenant_id: UUID,
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     runtime: Annotated[PlansRuntime, Depends(get_plans_runtime)],
-) -> Iterator[ClientBilling]:
+) -> AsyncIterator[ClientBilling]:
     """For a tenant's own people. Staff use the admin routes instead."""
     if principal.kind != "client":
         raise PermissionDeniedError("use the staff billing page")
     require_tenant_access(principal, tenant_id)
-    session = _open(settings)
+    session = await _open(settings)
     try:
-        apply_session_context(
+        await apply_session_context(
             session,
             principal_kind="client",
             tenant_id=tenant_id,
             tenant_ids=principal.tenant_ids,
         )
-        role = runtime.member_role(session, tenant_id, principal.user_id)
+        role = await runtime.member_role(session, tenant_id, principal.user_id)
         if role is None:
             raise PermissionDeniedError("tenant access denied")
-        label = runtime.tenants(session).describe([tenant_id]).get(tenant_id)
+        label = (await runtime.tenants(session).describe([tenant_id])).get(tenant_id)
         yield ClientBilling(
             tenant_id=tenant_id,
             user_id=principal.user_id,
@@ -255,9 +255,9 @@ def get_client_billing(
             plans=SqlPlanStore(session),
             runtime=runtime,
         )
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()

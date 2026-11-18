@@ -57,29 +57,29 @@ class MemoryAgents:
     def __init__(self) -> None:
         self.rows: dict[UUID, SalesAgent] = {}
 
-    def get(self, tenant_id: UUID) -> SalesAgent | None:
+    async def get(self, tenant_id: UUID) -> SalesAgent | None:
         return self.rows.get(tenant_id)
 
-    def save(self, agent: SalesAgent, *, now: datetime) -> None:
+    async def save(self, agent: SalesAgent, *, now: datetime) -> None:
         self.rows[agent.tenant_id] = agent
 
-    def summary_tenants(self) -> list[UUID]:
+    async def summary_tenants(self) -> list[UUID]:
         return [
             tenant_id for tenant_id, agent in self.rows.items() if agent.settings.summary != "off"
         ]
 
-    def mark_summary_sent(self, tenant_id: UUID, day: date, *, now: datetime) -> None:
+    async def mark_summary_sent(self, tenant_id: UUID, day: date, *, now: datetime) -> None:
         agent = self.rows[tenant_id]
         self.rows[tenant_id] = replace(agent, settings=replace(agent.settings, summary_sent_on=day))
 
-    def report_tenants(self) -> list[UUID]:
+    async def report_tenants(self) -> list[UUID]:
         return [
             tenant_id
             for tenant_id, agent in self.rows.items()
             if agent.settings.weekly_report and agent.settings.report_emails
         ]
 
-    def running_tenants(self) -> list[UUID]:
+    async def running_tenants(self) -> list[UUID]:
         return [
             tenant_id
             for tenant_id, agent in self.rows.items()
@@ -91,11 +91,11 @@ class MemoryLeads:
     def __init__(self) -> None:
         self.rows: dict[UUID, Lead] = {}
 
-    def get(self, tenant_id: UUID, lead_id: UUID) -> Lead | None:
+    async def get(self, tenant_id: UUID, lead_id: UUID) -> Lead | None:
         lead = self.rows.get(lead_id)
         return lead if lead is not None and lead.tenant_id == tenant_id else None
 
-    def known_emails(self, tenant_id: UUID, emails: list[str]) -> dict[str, LeadStatus]:
+    async def known_emails(self, tenant_id: UUID, emails: list[str]) -> dict[str, LeadStatus]:
         wanted = set(emails)
         return {
             lead.email: lead.status
@@ -103,14 +103,14 @@ class MemoryLeads:
             if lead.tenant_id == tenant_id and lead.email in wanted
         }
 
-    def add(self, leads: list[Lead]) -> None:
+    async def add(self, leads: list[Lead]) -> None:
         for lead in leads:
             self.rows[lead.id] = lead
 
-    def set_status(
+    async def set_status(
         self, tenant_id: UUID, lead_id: UUID, status: LeadStatus, *, now: datetime
     ) -> None:
-        lead = self.get(tenant_id, lead_id)
+        lead = await self.get(tenant_id, lead_id)
         if lead is not None:
             self.rows[lead_id] = replace(lead, status=status)
 
@@ -143,7 +143,7 @@ class MemoryLeads:
             )
         ]
 
-    def list(
+    async def list(
         self,
         tenant_id: UUID,
         *,
@@ -156,7 +156,7 @@ class MemoryLeads:
     ) -> list[Lead]:
         return self._matching(tenant_id, query, status, group_id, needs)[offset : offset + limit]
 
-    def count(
+    async def count(
         self,
         tenant_id: UUID,
         *,
@@ -167,7 +167,7 @@ class MemoryLeads:
     ) -> int:
         return len(self._matching(tenant_id, query, status, group_id, needs))
 
-    def update(
+    async def update(
         self,
         tenant_id: UUID,
         lead_id: UUID,
@@ -192,14 +192,14 @@ class MemoryLeads:
             template_id=template_id,
         )
 
-    def ids_for(self, tenant_id: UUID, emails: builtins.list[str]) -> builtins.list[UUID]:
+    async def ids_for(self, tenant_id: UUID, emails: builtins.list[str]) -> builtins.list[UUID]:
         return [
             lead.id
             for lead in self.rows.values()
             if lead.tenant_id == tenant_id and lead.email in emails
         ]
 
-    def first_active(self, tenant_id: UUID) -> Lead | None:
+    async def first_active(self, tenant_id: UUID) -> Lead | None:
         return next(iter(self._matching(tenant_id, "", "active")), None)
 
 
@@ -217,16 +217,18 @@ class MemoryTemplates:
             None,
         )
 
-    def get(self, tenant_id: UUID) -> EmailTemplate | None:
+    async def get(self, tenant_id: UUID) -> EmailTemplate | None:
         found = self._default(tenant_id)
         return None if found is None else EmailTemplate(subject=found.subject, body=found.body)
 
-    def save(self, tenant_id: UUID, template: EmailTemplate, *, by: UUID, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, template: EmailTemplate, *, by: UUID, now: datetime
+    ) -> None:
         found = self._default(tenant_id)
         if found is not None:
             self.saved[found.id] = replace(found, subject=template.subject, body=template.body)
             return
-        self.add(
+        await self.add(
             SavedTemplate(
                 id=uuid4(),
                 tenant_id=tenant_id,
@@ -239,18 +241,18 @@ class MemoryTemplates:
             )
         )
 
-    def all(self, tenant_id: UUID) -> list[SavedTemplate]:
+    async def all(self, tenant_id: UUID) -> list[SavedTemplate]:
         found = [item for item in self.saved.values() if item.tenant_id == tenant_id]
         return sorted(found, key=lambda item: (not item.is_default, item.created_at))
 
-    def by_id(self, tenant_id: UUID, template_id: UUID) -> SavedTemplate | None:
+    async def by_id(self, tenant_id: UUID, template_id: UUID) -> SavedTemplate | None:
         found = self.saved.get(template_id)
         return found if found is not None and found.tenant_id == tenant_id else None
 
-    def add(self, template: SavedTemplate) -> None:
+    async def add(self, template: SavedTemplate) -> None:
         self.saved[template.id] = template
 
-    def update(
+    async def update(
         self,
         tenant_id: UUID,
         template_id: UUID,
@@ -264,10 +266,10 @@ class MemoryTemplates:
             self.saved[template_id], name=name, subject=subject, body=body, updated_at=now
         )
 
-    def remove(self, tenant_id: UUID, template_id: UUID) -> None:
+    async def remove(self, tenant_id: UUID, template_id: UUID) -> None:
         self.saved.pop(template_id, None)
 
-    def make_default(self, tenant_id: UUID, template_id: UUID) -> None:
+    async def make_default(self, tenant_id: UUID, template_id: UUID) -> None:
         for key, item in list(self.saved.items()):
             if item.tenant_id == tenant_id:
                 self.saved[key] = replace(item, is_default=key == template_id)
@@ -279,14 +281,14 @@ class MemoryGroups:
         self.members: dict[UUID, list[UUID]] = {}
         self._templates = templates
 
-    def all(self, tenant_id: UUID) -> list[Group]:
+    async def all(self, tenant_id: UUID) -> list[Group]:
         return [
             replace(item, size=len(self.members.get(item.id, [])))
             for item in sorted(self.rows.values(), key=lambda item: item.created_at)
             if item.tenant_id == tenant_id
         ]
 
-    def by_id(self, tenant_id: UUID, group_id: UUID) -> Group | None:
+    async def by_id(self, tenant_id: UUID, group_id: UUID) -> Group | None:
         found = self.rows.get(group_id)
         if found is None or found.tenant_id != tenant_id:
             return None
@@ -295,20 +297,20 @@ class MemoryGroups:
             template = None
         return replace(found, template_id=template, size=len(self.members.get(group_id, [])))
 
-    def add(self, group: Group) -> None:
+    async def add(self, group: Group) -> None:
         self.rows[group.id] = group
         self.members[group.id] = []
 
-    def update(
+    async def update(
         self, tenant_id: UUID, group_id: UUID, *, name: str, template_id: UUID | None
     ) -> None:
         self.rows[group_id] = replace(self.rows[group_id], name=name, template_id=template_id)
 
-    def remove(self, tenant_id: UUID, group_id: UUID) -> None:
+    async def remove(self, tenant_id: UUID, group_id: UUID) -> None:
         self.rows.pop(group_id, None)
         self.members.pop(group_id, None)
 
-    def add_members(
+    async def add_members(
         self, tenant_id: UUID, group_id: UUID, lead_ids: list[UUID], *, now: datetime
     ) -> int:
         current = self.members.setdefault(group_id, [])
@@ -316,13 +318,13 @@ class MemoryGroups:
         current.extend(added)
         return len(added)
 
-    def remove_members(self, tenant_id: UUID, group_id: UUID, lead_ids: list[UUID]) -> int:
+    async def remove_members(self, tenant_id: UUID, group_id: UUID, lead_ids: list[UUID]) -> int:
         current = self.members.get(group_id, [])
         gone = [lead for lead in current if lead in lead_ids]
         self.members[group_id] = [lead for lead in current if lead not in lead_ids]
         return len(gone)
 
-    def templates_for(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, UUID]:
+    async def templates_for(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, UUID]:
         found: dict[UUID, UUID] = {}
         for group in sorted(self.rows.values(), key=lambda item: item.created_at):
             if group.tenant_id != tenant_id or group.template_id is None:
@@ -334,7 +336,7 @@ class MemoryGroups:
                     found[lead] = group.template_id
         return found
 
-    def groups_of(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, list[UUID]]:
+    async def groups_of(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, list[UUID]]:
         found: dict[UUID, list[UUID]] = {}
         for group_id, members in self.members.items():
             for lead in members:
@@ -347,13 +349,15 @@ class MemoryFollowUps:
     def __init__(self) -> None:
         self.rows: dict[tuple[UUID, int], EmailTemplate] = {}
 
-    def all(self, tenant_id: UUID) -> dict[int, EmailTemplate]:
+    async def all(self, tenant_id: UUID) -> dict[int, EmailTemplate]:
         return {touch: value for (tenant, touch), value in self.rows.items() if tenant == tenant_id}
 
-    def save(self, tenant_id: UUID, touch: int, template: EmailTemplate, *, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, touch: int, template: EmailTemplate, *, now: datetime
+    ) -> None:
         self.rows[(tenant_id, touch)] = template
 
-    def delete(self, tenant_id: UUID, touch: int) -> None:
+    async def delete(self, tenant_id: UUID, touch: int) -> None:
         self.rows.pop((tenant_id, touch), None)
 
 
@@ -361,10 +365,10 @@ class MemoryMailboxes:
     def __init__(self) -> None:
         self.rows: dict[UUID, StoredMailbox] = {}
 
-    def get(self, tenant_id: UUID) -> StoredMailbox | None:
+    async def get(self, tenant_id: UUID) -> StoredMailbox | None:
         return self.rows.get(tenant_id)
 
-    def save_app(
+    async def save_app(
         self, tenant_id: UUID, *, client_id: str, client_secret_sealed: str, now: datetime
     ) -> None:
         self.rows[tenant_id] = StoredMailbox(
@@ -379,7 +383,7 @@ class MemoryMailboxes:
             connected_at=None,
         )
 
-    def begin_microsoft(
+    async def begin_microsoft(
         self,
         tenant_id: UUID,
         *,
@@ -416,37 +420,37 @@ class MemoryMailboxes:
             wants_read=wants_read,
         )
 
-    def save_refresh(self, tenant_id: UUID, refresh_token_sealed: str) -> None:
+    async def save_refresh(self, tenant_id: UUID, refresh_token_sealed: str) -> None:
         self._change(tenant_id, refresh_token_sealed=refresh_token_sealed)
 
-    def set_state(self, tenant_id: UUID, state: MailboxState, *, now: datetime) -> None:
+    async def set_state(self, tenant_id: UUID, state: MailboxState, *, now: datetime) -> None:
         self._change(tenant_id, state=state)
 
     def _change(self, tenant_id: UUID, **values: object) -> None:
         self.rows[tenant_id] = replace(self.rows[tenant_id], **values)  # type: ignore[arg-type]
 
-    def begin_connect(
+    async def begin_connect(
         self, tenant_id: UUID, *, pending_hash: str, expires: datetime, now: datetime
     ) -> None:
         self._change(tenant_id, pending_hash=pending_hash, pending_expires=expires)
 
-    def clear_pending(self, tenant_id: UUID) -> None:
+    async def clear_pending(self, tenant_id: UUID) -> None:
         self._change(tenant_id, pending_hash="", pending_expires=None)
 
-    def set_can_read(self, tenant_id: UUID, value: bool, *, now: datetime) -> None:
+    async def set_can_read(self, tenant_id: UUID, value: bool, *, now: datetime) -> None:
         self._change(tenant_id, can_read=value)
 
-    def set_replies_checked(self, tenant_id: UUID, at: datetime) -> None:
+    async def set_replies_checked(self, tenant_id: UUID, at: datetime) -> None:
         self._change(tenant_id, replies_checked_at=at)
 
-    def readable_tenants(self) -> list[UUID]:
+    async def readable_tenants(self) -> list[UUID]:
         return [
             tenant_id
             for tenant_id, row in self.rows.items()
             if row.state == "connected" and row.can_read
         ]
 
-    def complete_connect(
+    async def complete_connect(
         self,
         tenant_id: UUID,
         *,
@@ -472,10 +476,10 @@ class MemoryMailboxes:
             connected_at=now,
         )
 
-    def mark_needs_reconnect(self, tenant_id: UUID, *, now: datetime) -> None:
+    async def mark_needs_reconnect(self, tenant_id: UUID, *, now: datetime) -> None:
         self._change(tenant_id, state="needs_reconnect")
 
-    def delete(self, tenant_id: UUID) -> None:
+    async def delete(self, tenant_id: UUID) -> None:
         self.rows.pop(tenant_id, None)
 
 
@@ -484,7 +488,7 @@ class MemorySends:
         self.rows: dict[UUID, Send] = {}
         self._leads = leads
 
-    def begin(self, send: Send) -> bool:
+    async def begin(self, send: Send) -> bool:
         if not send.is_test and send.lead_id is not None:
             for item in self.rows.values():
                 if (
@@ -498,7 +502,7 @@ class MemorySends:
         self.rows[send.id] = send
         return True
 
-    def finish(
+    async def finish(
         self,
         send_id: UUID,
         *,
@@ -517,7 +521,7 @@ class MemorySends:
             finished_at=now,
         )
 
-    def real_between(self, tenant_id: UUID, start: datetime, end: datetime) -> int:
+    async def real_between(self, tenant_id: UUID, start: datetime, end: datetime) -> int:
         return sum(
             1
             for item in self.rows.values()
@@ -558,7 +562,7 @@ class MemorySends:
             and (lead_ids is None or lead.id in lead_ids)
         ]
 
-    def unsent_leads(
+    async def unsent_leads(
         self,
         tenant_id: UUID,
         *,
@@ -568,7 +572,7 @@ class MemorySends:
     ) -> list[Lead]:
         return self._unsent(tenant_id, group_id, lead_ids)[:limit]
 
-    def count_unsent(
+    async def count_unsent(
         self,
         tenant_id: UUID,
         *,
@@ -604,23 +608,25 @@ class MemorySends:
             and lead.id not in reached
         ]
 
-    def due_follow_ups(
+    async def due_follow_ups(
         self, tenant_id: UUID, touch: int, *, sent_before: datetime, limit: int
     ) -> list[Lead]:
         return self._due(tenant_id, touch, sent_before)[:limit]
 
-    def count_due_follow_ups(self, tenant_id: UUID, touch: int, *, sent_before: datetime) -> int:
+    async def count_due_follow_ups(
+        self, tenant_id: UUID, touch: int, *, sent_before: datetime
+    ) -> int:
         return len(self._due(tenant_id, touch, sent_before))
 
-    def recent(self, tenant_id: UUID, *, limit: int) -> list[Send]:
+    async def recent(self, tenant_id: UUID, *, limit: int) -> list[Send]:
         found = [item for item in self.rows.values() if item.tenant_id == tenant_id]
         return sorted(found, key=lambda item: item.created_at, reverse=True)[:limit]
 
-    def get(self, tenant_id: UUID, send_id: UUID) -> Send | None:
+    async def get(self, tenant_id: UUID, send_id: UUID) -> Send | None:
         row = self.rows.get(send_id)
         return row if row is not None and row.tenant_id == tenant_id else None
 
-    def by_thread(self, tenant_id: UUID, thread_id: str) -> Send | None:
+    async def by_thread(self, tenant_id: UUID, thread_id: str) -> Send | None:
         for item in self.rows.values():
             if (
                 item.tenant_id == tenant_id
@@ -633,13 +639,13 @@ class MemorySends:
                 return item
         return None
 
-    def has_message(self, tenant_id: UUID, message_id: str) -> bool:
+    async def has_message(self, tenant_id: UUID, message_id: str) -> bool:
         return any(
             item.tenant_id == tenant_id and item.provider_message_id == message_id
             for item in self.rows.values()
         )
 
-    def first_real_at(self, tenant_id: UUID) -> datetime | None:
+    async def first_real_at(self, tenant_id: UUID) -> datetime | None:
         times = [
             item.created_at
             for item in self.rows.values()
@@ -653,17 +659,17 @@ class MemoryBrain:
         self.rows: dict[UUID, Fact] = {}
         self.source_rows: dict[UUID, Source] = {}
 
-    def facts(self, tenant_id: UUID) -> list[Fact]:
+    async def facts(self, tenant_id: UUID) -> list[Fact]:
         return sorted(
             (item for item in self.rows.values() if item.tenant_id == tenant_id),
             key=lambda item: item.created_at,
         )
 
-    def get(self, tenant_id: UUID, fact_id: UUID) -> Fact | None:
+    async def get(self, tenant_id: UUID, fact_id: UUID) -> Fact | None:
         row = self.rows.get(fact_id)
         return row if row is not None and row.tenant_id == tenant_id else None
 
-    def add_facts(self, facts: list[Fact]) -> None:
+    async def add_facts(self, facts: list[Fact]) -> None:
         known = {(item.tenant_id, item.text.lower()) for item in self.rows.values()}
         for fact in facts:
             if (fact.tenant_id, fact.text.lower()) in known:
@@ -671,7 +677,7 @@ class MemoryBrain:
             known.add((fact.tenant_id, fact.text.lower()))
             self.rows[fact.id] = fact
 
-    def update_fact(
+    async def update_fact(
         self,
         tenant_id: UUID,
         fact_id: UUID,
@@ -683,16 +689,16 @@ class MemoryBrain:
     ) -> None:
         self.rows[fact_id] = replace(self.rows[fact_id], kind=kind, text=text, pinned=pinned)
 
-    def delete_fact(self, tenant_id: UUID, fact_id: UUID) -> None:
+    async def delete_fact(self, tenant_id: UUID, fact_id: UUID) -> None:
         self.rows.pop(fact_id, None)
 
-    def sources(self, tenant_id: UUID) -> list[Source]:
+    async def sources(self, tenant_id: UUID) -> list[Source]:
         return [item for item in self.source_rows.values() if item.tenant_id == tenant_id]
 
-    def add_source(self, source: Source) -> None:
+    async def add_source(self, source: Source) -> None:
         self.source_rows[source.id] = source
 
-    def delete_source(self, tenant_id: UUID, source_id: UUID) -> None:
+    async def delete_source(self, tenant_id: UUID, source_id: UUID) -> None:
         self.source_rows.pop(source_id, None)
         for fact_id in [k for k, v in self.rows.items() if v.source_id == source_id]:
             del self.rows[fact_id]
@@ -702,14 +708,14 @@ class MemoryCrawls:
     def __init__(self) -> None:
         self.rows: dict[UUID, Crawl] = {}
 
-    def add(self, crawl: Crawl) -> None:
+    async def add(self, crawl: Crawl) -> None:
         self.rows[crawl.id] = crawl
 
-    def get(self, tenant_id: UUID, crawl_id: UUID) -> Crawl | None:
+    async def get(self, tenant_id: UUID, crawl_id: UUID) -> Crawl | None:
         row = self.rows.get(crawl_id)
         return row if row is not None and row.tenant_id == tenant_id else None
 
-    def active(self, tenant_id: UUID) -> Crawl | None:
+    async def active(self, tenant_id: UUID) -> Crawl | None:
         return next(
             (
                 row
@@ -719,24 +725,24 @@ class MemoryCrawls:
             None,
         )
 
-    def claim(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> bool:
-        row = self.get(tenant_id, crawl_id)
+    async def claim(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> bool:
+        row = await self.get(tenant_id, crawl_id)
         if row is None or row.status != "queued":
             return False
         self.rows[crawl_id] = replace(row, status="running", started_at=now)
         return True
 
-    def progress(
+    async def progress(
         self, tenant_id: UUID, crawl_id: UUID, *, pages_found: int, pages_read: int
     ) -> None:
         self.rows[crawl_id] = replace(
             self.rows[crawl_id], pages_found=pages_found, pages_read=pages_read
         )
 
-    def heartbeat(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> None:
+    async def heartbeat(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> None:
         return None
 
-    def finish(
+    async def finish(
         self,
         tenant_id: UUID,
         crawl_id: UUID,
@@ -754,7 +760,7 @@ class MemoryCrawls:
             finished_at=now,
         )
 
-    def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[Crawl]:
+    async def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[Crawl]:
         found = [row for row in self.rows.values() if row.tenant_id == tenant_id]
         return sorted(found, key=lambda row: row.created_at, reverse=True)[:limit]
 
@@ -763,14 +769,16 @@ class MemorySeen:
     def __init__(self) -> None:
         self.rows: dict[tuple[UUID, str], str] = {}
 
-    def hash_of(self, tenant_id: UUID, url: str) -> str | None:
+    async def hash_of(self, tenant_id: UUID, url: str) -> str | None:
         return self.rows.get((tenant_id, url))
 
-    def clear(self, tenant_id: UUID) -> None:
+    async def clear(self, tenant_id: UUID) -> None:
         for key in [key for key in self.rows if key[0] == tenant_id]:
             del self.rows[key]
 
-    def save(self, tenant_id: UUID, url: str, *, digest: str, title: str, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, url: str, *, digest: str, title: str, now: datetime
+    ) -> None:
         self.rows[(tenant_id, url)] = digest
 
 
@@ -778,10 +786,12 @@ class MemoryProfiles:
     def __init__(self) -> None:
         self.rows: dict[UUID, Profile] = {}
 
-    def get(self, tenant_id: UUID) -> Profile | None:
+    async def get(self, tenant_id: UUID) -> Profile | None:
         return self.rows.get(tenant_id)
 
-    def save(self, tenant_id: UUID, profile: Profile, *, source_url: str, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, profile: Profile, *, source_url: str, now: datetime
+    ) -> None:
         self.rows[tenant_id] = profile
 
 
@@ -789,10 +799,10 @@ class MemoryStyle:
     def __init__(self) -> None:
         self.rows: dict[UUID, str] = {}
 
-    def get(self, tenant_id: UUID) -> str:
+    async def get(self, tenant_id: UUID) -> str:
         return self.rows.get(tenant_id, "")
 
-    def save(self, tenant_id: UUID, rules: str, *, now: datetime) -> None:
+    async def save(self, tenant_id: UUID, rules: str, *, now: datetime) -> None:
         self.rows[tenant_id] = rules
 
 
@@ -800,17 +810,17 @@ class MemoryUsage:
     def __init__(self) -> None:
         self.rows: dict[tuple[UUID, str, str], int] = {}
 
-    def use(self, tenant_id: UUID, period: str, kind: str, limit: int) -> bool:
+    async def use(self, tenant_id: UUID, period: str, kind: str, limit: int) -> bool:
         key = (tenant_id, period, kind)
         if self.rows.get(key, 0) >= limit:
             return False
         self.rows[key] = self.rows.get(key, 0) + 1
         return True
 
-    def count(self, tenant_id: UUID, period: str, kind: str) -> int:
+    async def count(self, tenant_id: UUID, period: str, kind: str) -> int:
         return self.rows.get((tenant_id, period, kind), 0)
 
-    def refund(self, tenant_id: UUID, period: str, kind: str) -> None:
+    async def refund(self, tenant_id: UUID, period: str, kind: str) -> None:
         key = (tenant_id, period, kind)
         self.rows[key] = max(self.rows.get(key, 0) - 1, 0)
 
@@ -846,7 +856,7 @@ class MemoryEvents:
     def __init__(self) -> None:
         self.rows: list[Event] = []
 
-    def add(self, event: Event) -> None:
+    async def add(self, event: Event) -> None:
         self.rows.append(event)
 
 
@@ -859,7 +869,7 @@ class MemoryReports:
         self._events = events
         self._replies = replies
 
-    def contacts(
+    async def contacts(
         self,
         tenant_id: UUID,
         *,
@@ -873,7 +883,7 @@ class MemoryReports:
     ) -> list[ReportRow]:
         return []
 
-    def count_contacts(
+    async def count_contacts(
         self,
         tenant_id: UUID,
         *,
@@ -884,10 +894,10 @@ class MemoryReports:
     ) -> int:
         return 0
 
-    def week(
+    async def week(
         self, tenant_id: UUID, start: datetime, end: datetime
     ) -> tuple[WeekNumbers, builtins.list[EmailStats], dict[str, int]]:
-        totals = self.totals(tenant_id, start, end, include_scanners=False)
+        totals = await self.totals(tenant_id, start, end, include_scanners=False)
         sends = [
             item
             for item in self._sends.rows.values()
@@ -924,7 +934,7 @@ class MemoryReports:
         )
         return numbers, emails, kinds
 
-    def totals(
+    async def totals(
         self, tenant_id: UUID, start: datetime, end: datetime, *, include_scanners: bool
     ) -> Totals:
         sends = [
@@ -959,17 +969,17 @@ class MemoryArchive:
     def __init__(self) -> None:
         self.rows: dict[UUID, WeeklyReport] = {}
 
-    def add(self, report: WeeklyReport, *, now: datetime) -> bool:
-        if self.for_week(report.tenant_id, report.period_start) is not None:
+    async def add(self, report: WeeklyReport, *, now: datetime) -> bool:
+        if await self.for_week(report.tenant_id, report.period_start) is not None:
             return False
         self.rows[report.id] = replace(report, created_at=now)
         return True
 
-    def get(self, tenant_id: UUID, report_id: UUID) -> WeeklyReport | None:
+    async def get(self, tenant_id: UUID, report_id: UUID) -> WeeklyReport | None:
         row = self.rows.get(report_id)
         return row if row is not None and row.tenant_id == tenant_id else None
 
-    def for_week(self, tenant_id: UUID, start: date) -> WeeklyReport | None:
+    async def for_week(self, tenant_id: UUID, start: date) -> WeeklyReport | None:
         return next(
             (
                 row
@@ -979,11 +989,11 @@ class MemoryArchive:
             None,
         )
 
-    def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[WeeklyReport]:
+    async def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[WeeklyReport]:
         found = [row for row in self.rows.values() if row.tenant_id == tenant_id]
         return sorted(found, key=lambda row: row.period_start, reverse=True)[:limit]
 
-    def mark_emailed(self, tenant_id: UUID, report_id: UUID, at: datetime) -> None:
+    async def mark_emailed(self, tenant_id: UUID, report_id: UUID, at: datetime) -> None:
         self.rows[report_id] = replace(self.rows[report_id], emailed_at=at)
 
 
@@ -992,7 +1002,7 @@ class MemoryReplies:
         self.rows: dict[UUID, Reply] = {}
         self._leads = leads
 
-    def add(self, reply: Reply) -> bool:
+    async def add(self, reply: Reply) -> bool:
         if reply.message_id and any(
             item.tenant_id == reply.tenant_id and item.message_id == reply.message_id
             for item in self.rows.values()
@@ -1001,7 +1011,7 @@ class MemoryReplies:
         self.rows[reply.id] = reply
         return True
 
-    def list(self, tenant_id: UUID, *, kind: str | None, limit: int) -> list[Reply]:
+    async def list(self, tenant_id: UUID, *, kind: str | None, limit: int) -> list[Reply]:
         found = [
             item
             for item in self.rows.values()
@@ -1014,21 +1024,21 @@ class MemoryHandoffs:
     def __init__(self) -> None:
         self.rows: dict[UUID, Handoff] = {}
 
-    def add(self, handoff: Handoff) -> None:
+    async def add(self, handoff: Handoff) -> None:
         self.rows[handoff.id] = handoff
 
-    def get(self, tenant_id: UUID, handoff_id: UUID) -> Handoff | None:
+    async def get(self, tenant_id: UUID, handoff_id: UUID) -> Handoff | None:
         row = self.rows.get(handoff_id)
         return row if row is not None and row.tenant_id == tenant_id else None
 
-    def list(self, tenant_id: UUID, *, include_returned: bool, limit: int) -> list[Handoff]:
+    async def list(self, tenant_id: UUID, *, include_returned: bool, limit: int) -> list[Handoff]:
         return [
             item
             for item in self.rows.values()
             if item.tenant_id == tenant_id and (include_returned or item.status != "returned")
         ][:limit]
 
-    def open_for(self, tenant_id: UUID, lead_id: UUID) -> Handoff | None:
+    async def open_for(self, tenant_id: UUID, lead_id: UUID) -> Handoff | None:
         return next(
             (
                 item
@@ -1040,7 +1050,7 @@ class MemoryHandoffs:
             None,
         )
 
-    def waiting(self, tenant_id: UUID, *, created_before: datetime) -> builtins.list[Handoff]:
+    async def waiting(self, tenant_id: UUID, *, created_before: datetime) -> builtins.list[Handoff]:
         return [
             item
             for item in self.rows.values()
@@ -1051,16 +1061,16 @@ class MemoryHandoffs:
             and item.created_at <= created_before
         ]
 
-    def set_team_replied(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
+    async def set_team_replied(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
         self.rows[handoff_id] = replace(self.rows[handoff_id], team_replied_at=at)
 
-    def set_reminded(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
+    async def set_reminded(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
         self.rows[handoff_id] = replace(self.rows[handoff_id], reminded_at=at)
 
-    def set_notified(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
+    async def set_notified(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
         self.rows[handoff_id] = replace(self.rows[handoff_id], notified_at=at)
 
-    def has_open(self, tenant_id: UUID, lead_id: UUID) -> bool:
+    async def has_open(self, tenant_id: UUID, lead_id: UUID) -> bool:
         return any(
             item.tenant_id == tenant_id
             and item.lead_id == lead_id
@@ -1068,7 +1078,7 @@ class MemoryHandoffs:
             for item in self.rows.values()
         )
 
-    def update(
+    async def update(
         self,
         tenant_id: UUID,
         handoff_id: UUID,
@@ -1294,7 +1304,7 @@ class World:
         self.replies = MemoryReplies(self.leads)
         self.reports = MemoryReports(self.sends, self.events, self.replies)
 
-    def _checkpoint(self) -> None:
+    async def _checkpoint(self) -> None:
         self.checkpoints += 1
         self.saved_states.append([item.status for item in self.sends.rows.values()])
 
@@ -1440,15 +1450,15 @@ class World:
     def unsubscribe(self) -> UnsubscribeDesk:
         return UnsubscribeDesk(agents=self.agents, leads=self.leads, clock=lambda: self.now)
 
-    def hired(self) -> SalesDesk:
+    async def hired(self) -> SalesDesk:
         desk = self.desk
-        desk.hire(OWNER, TENANT, business_name="Example Supply Co")
+        await desk.hire(OWNER, TENANT, business_name="Example Supply Co")
         return desk
 
-    def connect_mailbox(self) -> str:
+    async def connect_mailbox(self) -> str:
         """The whole sign-in, as an administrator would do it. Returns the address."""
-        self.mailbox.save_app(
+        await self.mailbox.save_app(
             TENANT, administrator=True, client_id=CLIENT_ID, client_secret=CLIENT_SECRET
         )
-        url = self.mailbox.start(TENANT, administrator=True, user_id=OWNER.user_id)
-        return self.mailbox.finish(state_of(url), "the-code")
+        url = await self.mailbox.start(TENANT, administrator=True, user_id=OWNER.user_id)
+        return await self.mailbox.finish(state_of(url), "the-code")

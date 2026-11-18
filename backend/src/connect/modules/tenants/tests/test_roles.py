@@ -46,10 +46,12 @@ class MemoryRegister:
             if role is None or item.role == role
         ]
 
-    def list(self, *, role: MembershipRole | None, limit: int, offset: int) -> list[MemberRecord]:
+    async def list(
+        self, *, role: MembershipRole | None, limit: int, offset: int
+    ) -> list[MemberRecord]:
         return self._records(role)[offset : offset + limit]
 
-    def count(self, *, role: MembershipRole | None) -> int:
+    async def count(self, *, role: MembershipRole | None) -> int:
         return len(self._records(role))
 
 
@@ -87,13 +89,13 @@ def test_the_tenant_role_table_matches_what_the_use_cases_enforce() -> None:
     assert capabilities_of("member") == {"setup.read", "modules.read"}
 
 
-def test_staff_see_who_holds_which_role() -> None:
+async def test_staff_see_who_holds_which_role() -> None:
     world = SetupWorld()
     world.join("nurse@example.test", "member")
     world.join("manager@example.test", "admin")
     directory = RoleDirectory(memberships=MemoryRegister(world), people=world.directory)
 
-    page = directory.members(SUPPORT, role=None, limit=2, offset=0)
+    page = await directory.members(SUPPORT, role=None, limit=2, offset=0)
     assert page.total == 3
     assert [(item.email, item.record.role) for item in page.items] == [
         ("owner@example.test", "owner"),
@@ -102,15 +104,15 @@ def test_staff_see_who_holds_which_role() -> None:
     assert page.items[0].record.tenant_name == "Example Clinic"
     assert page.items[0].record.joined_at == NOW
 
-    admins = directory.members(SUPPORT, role="admin", limit=25, offset=0)
+    admins = await directory.members(SUPPORT, role="admin", limit=25, offset=0)
     assert [item.email for item in admins.items] == ["manager@example.test"]
     assert admins.total == 1
 
     with pytest.raises(ValidationError):
-        directory.members(SUPPORT, role="janitor", limit=25, offset=0)
+        await directory.members(SUPPORT, role="janitor", limit=25, offset=0)
 
 
-def test_a_client_cannot_list_people() -> None:
+async def test_a_client_cannot_list_people() -> None:
     world = SetupWorld()
     directory = RoleDirectory(memberships=MemoryRegister(world), people=world.directory)
     client = Principal(
@@ -128,4 +130,4 @@ def test_a_client_cannot_list_people() -> None:
         permissions=frozenset(permissions_of(client)),
     )
     with pytest.raises(PermissionDeniedError):
-        directory.members(actor, role=None, limit=25, offset=0)
+        await directory.members(actor, role=None, limit=25, offset=0)

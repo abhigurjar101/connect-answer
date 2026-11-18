@@ -1,8 +1,9 @@
-# Supply chain at admission (22 §7): every connect image must come from the registry by
-# digest, carry a cosign keyless signature from the Azure Pipelines OIDC identity, and
-# carry SLSA provenance and a CycloneDX SBOM attestation from the same identity.
-# Unsigned, foreign-signed or tag-only images are refused, in every environment.
-# REPLACE-ado-org-id: the Azure DevOps organization id (the OIDC issuer path).
+# Supply chain at admission (22 §7, decision D29): every connect image must come from the
+# registry by digest, be signed with the image-signing key (Key Vault `connect-image-signing`,
+# cosign azurekms://), and carry SLSA provenance and a CycloneDX SBOM attestation signed with
+# the same key. Unsigned, foreign-signed or tag-only images are refused, in every environment.
+# REPLACE-signing-public-key: the PEM body from `tofu output image_signing_public_key_pem`
+# (prod), the same in every overlay because images are built once and promoted.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -33,18 +34,22 @@ spec:
           required: true
           attestors:
             - entries:
-                - keyless:
-                    issuer: https://vstoken.dev.azure.com/REPLACE-ado-org-id
-                    subjectRegExp: ^sc://dpat1411/.+$
+                - keys:
+                    publicKeys: |-
+                      -----BEGIN PUBLIC KEY-----
+                      REPLACE-signing-public-key
+                      -----END PUBLIC KEY-----
                     rekor:
                       url: https://rekor.sigstore.dev
           attestations:
             - type: https://slsa.dev/provenance/v1
               attestors:
                 - entries:
-                    - keyless:
-                        issuer: https://vstoken.dev.azure.com/REPLACE-ado-org-id
-                        subjectRegExp: ^sc://dpat1411/.+$
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          REPLACE-signing-public-key
+                          -----END PUBLIC KEY-----
                         rekor:
                           url: https://rekor.sigstore.dev
               conditions:
@@ -55,8 +60,10 @@ spec:
             - type: https://cyclonedx.org/bom
               attestors:
                 - entries:
-                    - keyless:
-                        issuer: https://vstoken.dev.azure.com/REPLACE-ado-org-id
-                        subjectRegExp: ^sc://dpat1411/.+$
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          REPLACE-signing-public-key
+                          -----END PUBLIC KEY-----
                         rekor:
                           url: https://rekor.sigstore.dev

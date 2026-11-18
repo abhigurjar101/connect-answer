@@ -6,14 +6,14 @@ growing delay and is marked failed after `max_attempts`. A row with no handler i
 published. Delivery is at least once: a handler may run again if the commit after it fails.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
 import structlog
 from sqlalchemy import delete, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.messaging.models import OutboxRow
 
@@ -33,7 +33,7 @@ class OutboxMessage:
     occurred_at: datetime
 
 
-OutboxHandler = Callable[[Session, OutboxMessage], None]
+OutboxHandler = Callable[[AsyncSession, OutboxMessage], Awaitable[None]]
 
 
 def delivery_fields(*, message_id: UUID, event_type: str) -> dict[str, str]:
@@ -45,8 +45,8 @@ def retry_delay(attempts: int) -> timedelta:
     return min(_RETRY_BASE * (2 ** max(attempts - 1, 0)), _RETRY_CAP)
 
 
-def deliver_row(
-    session: Session,
+async def deliver_row(
+    session: AsyncSession,
     row: OutboxRow,
     *,
     now: datetime,
@@ -66,8 +66,8 @@ def deliver_row(
         )
         attempts = row.attempts
         try:
-            with session.begin_nested():
-                handler(session, message)
+            async with session.begin_nested():
+                await handler(session, message)
         except Exception as exc:
             gave_up = attempts >= max_attempts
             if gave_up:
@@ -86,8 +86,8 @@ def deliver_row(
     return True
 
 
-def relay_once(
-    session: Session,
+async def relay_once(
+    session: AsyncSession,
     *,
     now: datetime,
     handlers: Mapping[str, OutboxHandler] | None = None,
@@ -95,28 +95,32 @@ def relay_once(
     limit: int = 100,
 ) -> list[dict[str, str]]:
     """Deliver the rows that are due. Rows another worker holds are skipped."""
-    rows = session.scalars(
-        select(OutboxRow)
-        .where(
-            OutboxRow.published_at.is_(None),
-            OutboxRow.failed_at.is_(None),
-            or_(OutboxRow.next_attempt_at.is_(None), OutboxRow.next_attempt_at <= now),
+    rows = (
+        await session.scalars(
+            select(OutboxRow)
+            .where(
+                OutboxRow.published_at.is_(None),
+                OutboxRow.failed_at.is_(None),
+                or_(OutboxRow.next_attempt_at.is_(None), OutboxRow.next_attempt_at <= now),
+            )
+            .order_by(OutboxRow.occurred_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
         )
-        .order_by(OutboxRow.occurred_at)
-        .limit(limit)
-        .with_for_update(skip_locked=True)
     ).all()
     delivered: list[dict[str, str]] = []
     for row in rows:
         fields = delivery_fields(message_id=row.id, event_type=row.event_type)
-        if deliver_row(session, row, now=now, handlers=handlers or {}, max_attempts=max_attempts):
+        if await deliver_row(
+            session, row, now=now, handlers=handlers or {}, max_attempts=max_attempts
+        ):
             delivered.append(fields)
     return delivered
 
 
-def purge_published(session: Session, *, older_than: datetime) -> int:
+async def purge_published(session: AsyncSession, *, older_than: datetime) -> int:
     """Remove delivered rows past retention. Failed rows stay for inspection."""
-    result = session.execute(
+    result = await session.execute(
         delete(OutboxRow).where(
             OutboxRow.published_at.is_not(None),
             OutboxRow.published_at < older_than,

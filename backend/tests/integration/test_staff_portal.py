@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.identity.application.commands import RegisterCommand, SignInCommand
 from connect.modules.identity.application.registration import AccountPolicy, Register
@@ -45,6 +45,7 @@ from connect.platform.common.time import utcnow
 from connect.platform.messaging.outbox import SqlOutbox
 from connect.platform.messaging.relay import relay_once
 from connect.platform.tenancy.context import apply_session_context
+from testsupport import async_sessions
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -79,8 +80,10 @@ class Mailbox:
         return subject
 
 
-def _staff(session: Session) -> StaffDesk:
-    apply_session_context(session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset())
+async def _staff(session: AsyncSession) -> StaffDesk:
+    await apply_session_context(
+        session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
     return StaffDesk(
         tenants=SqlTenantRegistry(session),
         members=SqlMemberStore(session),
@@ -91,11 +94,11 @@ def _staff(session: Session) -> StaffDesk:
     )
 
 
-def _register(session: Session, *, token: str = "", email: str = EMAIL) -> bool:
-    apply_session_context(
+async def _register(session: AsyncSession, *, token: str = "", email: str = EMAIL) -> bool:
+    await apply_session_context(
         session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
     )
-    verified = Register(
+    verified = await Register(
         users=SqlUserRepository(session),
         credentials=SqlCredentialStore(session),
         events=SqlAuthEventLog(session),
@@ -118,7 +121,7 @@ def _register(session: Session, *, token: str = "", email: str = EMAIL) -> bool:
             invitation_token=token,
         )
     )
-    session.commit()
+    await session.commit()
     return verified
 
 
@@ -135,12 +138,12 @@ def _pending_tenant(admin_engine: Engine) -> None:
         )
 
 
-def test_approving_writes_the_status_and_the_audit_entry_together(
-    app_session: Session, admin_engine: Engine
+async def test_approving_writes_the_status_and_the_audit_entry_together(
+    app_session: AsyncSession, admin_engine: Engine
 ) -> None:
     _pending_tenant(admin_engine)
-    updated = _staff(app_session).act(ADMIN, TENANT, action="approve", reason=REASON)
-    app_session.commit()
+    updated = await (await _staff(app_session)).act(ADMIN, TENANT, action="approve", reason=REASON)
+    await app_session.commit()
     assert updated.lifecycle_status == "active"
     assert updated.approved_at is not None
 
@@ -154,156 +157,158 @@ def test_approving_writes_the_status_and_the_audit_entry_together(
     assert row.reason == REASON
     assert "pending_approval to active" in row.subject
 
-    desk = _staff(app_session)
-    page = desk.tenants(ADMIN, status="active", query="CLINIC", limit=10, offset=0)
+    desk = await _staff(app_session)
+    page = await desk.tenants(ADMIN, status="active", query="CLINIC", limit=10, offset=0)
     assert [item.id.value for item in page.items] == [TENANT]
     assert (page.total, page.counts) == (1, {"active": 1})
-    assert desk.tenants(ADMIN, status=None, query="100%", limit=10, offset=0).total == 0
-    by_name = desk.tenants(
+    assert (await desk.tenants(ADMIN, status=None, query="100%", limit=10, offset=0)).total == 0
+    by_name = await desk.tenants(
         ADMIN, status=None, query="", limit=1, offset=0, sort="name", descending=False
     )
     assert (len(by_name.items), by_name.total) == (1, 1)
-    assert desk.tenants(ADMIN, status=None, query="", limit=1, offset=1).items == []
-    assert desk.audit_total(ADMIN) == 1
-    assert desk.audit(ADMIN, limit=10, offset=1) == []
+    assert (await desk.tenants(ADMIN, status=None, query="", limit=1, offset=1)).items == []
+    assert await desk.audit_total(ADMIN) == 1
+    assert await desk.audit(ADMIN, limit=10, offset=1) == []
 
 
-def test_a_refused_action_leaves_no_audit_entry(app_session: Session, admin_engine: Engine) -> None:
+async def test_a_refused_action_leaves_no_audit_entry(
+    app_session: AsyncSession, admin_engine: Engine
+) -> None:
     _pending_tenant(admin_engine)
     with pytest.raises(Exception, match="only a suspended"):
-        _staff(app_session).act(ADMIN, TENANT, action="reactivate", reason=REASON)
-    app_session.rollback()
+        await (await _staff(app_session)).act(ADMIN, TENANT, action="reactivate", reason=REASON)
+    await app_session.rollback()
     with admin_engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM staff_audit_log")).scalar_one() == 0
 
 
-def test_the_audit_log_cannot_be_changed_or_read_by_a_client(
-    app_session: Session, admin_engine: Engine
+async def test_the_audit_log_cannot_be_changed_or_read_by_a_client(
+    app_session: AsyncSession, admin_engine: Engine
 ) -> None:
     _pending_tenant(admin_engine)
-    _staff(app_session).act(ADMIN, TENANT, action="approve", reason=REASON)
-    app_session.commit()
+    await (await _staff(app_session)).act(ADMIN, TENANT, action="approve", reason=REASON)
+    await app_session.commit()
 
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
     for statement in (update(AuditRow).values(reason="rewritten"), delete(AuditRow)):
-        with pytest.raises(DBAPIError), app_session.begin_nested():
-            app_session.execute(statement)
+        with pytest.raises(DBAPIError):
+            async with app_session.begin_nested():
+                await app_session.execute(statement)
 
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="client", tenant_id=TENANT, tenant_ids=frozenset({TENANT})
     )
-    assert app_session.scalars(select(AuditRow.id)).all() == []
-    with pytest.raises(DBAPIError), app_session.begin_nested():
-        app_session.add(
-            AuditRow(
-                id=new_id(),
-                occurred_at=NOW,
-                actor_id=new_id(),
-                actor_email="forged@example.test",
-                action="tenant.approve",
-                tenant_id=TENANT,
-                subject="",
-                reason="forged",
-                details={},
+    assert (await app_session.scalars(select(AuditRow.id))).all() == []
+    with pytest.raises(DBAPIError):
+        async with app_session.begin_nested():
+            app_session.add(
+                AuditRow(
+                    id=new_id(),
+                    occurred_at=NOW,
+                    actor_id=new_id(),
+                    actor_email="forged@example.test",
+                    action="tenant.approve",
+                    tenant_id=TENANT,
+                    subject="",
+                    reason="forged",
+                    details={},
+                )
             )
-        )
-        app_session.flush()
+            await app_session.flush()
 
 
-def test_a_suspended_tenant_drops_out_of_its_peoples_access(
-    app_session: Session, app_engine: Engine
+async def test_a_suspended_tenant_drops_out_of_its_peoples_access(
+    app_session: AsyncSession, app_engine: Engine
 ) -> None:
-    _register(app_session)
-    app_session.execute(text("UPDATE users SET email_verified_at = :now"), {"now": NOW})
-    app_session.commit()
-    apply_session_context(
+    await _register(app_session)
+    await app_session.execute(text("UPDATE users SET email_verified_at = :now"), {"now": NOW})
+    await app_session.commit()
+    await apply_session_context(
         app_session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
     )
-    user = SqlUserRepository(app_session).get_by_email(EMAIL)
+    user = await SqlUserRepository(app_session).get_by_email(EMAIL)
     assert user is not None
-    SqlOrganizationRegistrar(app_session).start_onboarding(user.id)
+    await SqlOrganizationRegistrar(app_session).start_onboarding(user.id)
     token = (
-        SignIn(
+        await SignIn(
             users=SqlUserRepository(app_session),
             credentials=SqlCredentialStore(app_session),
             sessions=SqlSessionStore(app_session),
             events=SqlAuthEventLog(app_session),
             hasher=HASHER,
             policy=SignInPolicy(),
-        )
-        .execute(SignInCommand(email=EMAIL, password=PASSWORD, client_key="203.0.113.5"))
-        .token
-    )
-    app_session.commit()
+        ).execute(SignInCommand(email=EMAIL, password=PASSWORD, client_key="203.0.113.5"))
+    ).token
+    await app_session.commit()
 
     authenticator = SqlSessionAuthenticator(
-        sessionmaker(bind=app_engine), policy=SignInPolicy(), directory=SqlMembershipDirectory
+        async_sessions(app_engine), policy=SignInPolicy(), directory=SqlMembershipDirectory
     )
-    before = authenticator.authenticate(token)
+    before = await authenticator.authenticate(token)
     assert before is not None and len(before.tenant_ids) == 1
     tenant_id = next(iter(before.tenant_ids))
 
-    _staff(app_session).act(ADMIN, tenant_id, action="suspend", reason=REASON)
-    app_session.commit()
-    after = authenticator.authenticate(token)
+    await (await _staff(app_session)).act(ADMIN, tenant_id, action="suspend", reason=REASON)
+    await app_session.commit()
+    after = await authenticator.authenticate(token)
     assert after is not None
     assert after.tenant_ids == frozenset()
-    listed = SqlMembershipDirectory(app_session).tenants_for(user.id)
+    listed = await SqlMembershipDirectory(app_session).tenants_for(user.id)
     assert [item.lifecycle_status for item in listed] == ["suspended"]
-    app_session.rollback()
+    await app_session.rollback()
 
-    _staff(app_session).act(ADMIN, tenant_id, action="reactivate", reason=REASON)
-    app_session.commit()
-    restored = authenticator.authenticate(token)
+    await (await _staff(app_session)).act(ADMIN, tenant_id, action="reactivate", reason=REASON)
+    await app_session.commit()
+    restored = await authenticator.authenticate(token)
     assert restored is not None and restored.tenant_ids == frozenset({tenant_id})
 
 
-def test_an_invitation_from_staff_registers_a_verified_account_in_onboarding(
-    app_session: Session, admin_engine: Engine
+async def test_an_invitation_from_staff_registers_a_verified_account_in_onboarding(
+    app_session: AsyncSession, admin_engine: Engine
 ) -> None:
-    desk = _staff(app_session)
-    desk.invite(
+    desk = await _staff(app_session)
+    await desk.invite(
         ADMIN,
         email=EMAIL,
         organization_name="Example Clinic",
         organization_type="clinic",
         reason=REASON,
     )
-    app_session.commit()
+    await app_session.commit()
     mailbox = Mailbox()
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    relay_once(
+    await relay_once(
         app_session,
         now=utcnow(),
         handlers=build_tenant_handlers(mailbox, web_base_url="https://app.example.test"),
     )
-    app_session.commit()
+    await app_session.commit()
     to, _subject, body = mailbox.sent[0]
     assert to == EMAIL
     token = body.split("#invite=")[1].split()[0]
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    stored = app_session.execute(
-        text("SELECT token_hash FROM organization_invitations")
+    stored = (
+        await app_session.execute(text("SELECT token_hash FROM organization_invitations"))
     ).scalar_one()
     assert stored != token
 
     public = SqlOrganizationInvitationDesk(app_session)
-    preview = public.preview(token)
+    preview = await public.preview(token)
     assert preview is not None
     assert (preview.email, preview.organization_name) == (EMAIL, "Example Clinic")
     # Holding the token shows that one invitation. A wrong token shows none at all.
-    assert len(app_session.scalars(select(OrganizationInvitationRow.id)).all()) == 1
-    assert public.preview("not-the-token") is None
-    assert app_session.scalars(select(OrganizationInvitationRow.id)).all() == []
-    app_session.rollback()
+    assert len((await app_session.scalars(select(OrganizationInvitationRow.id))).all()) == 1
+    assert await public.preview("not-the-token") is None
+    assert (await app_session.scalars(select(OrganizationInvitationRow.id))).all() == []
+    await app_session.rollback()
 
-    assert _register(app_session, token=token) is True
+    assert await _register(app_session, token=token) is True
     with admin_engine.connect() as connection:
         row = connection.execute(
             text(
@@ -317,23 +322,25 @@ def test_an_invitation_from_staff_registers_a_verified_account_in_onboarding(
     assert tuple(row) == (True, "onboarding", True)
     # Invited means verified, so the organization's database is queued at once (D22).
     assert [tuple(item) for item in operations] == [("provision", "queued")]
-    assert public.preview(token) is None
+    assert await public.preview(token) is None
 
 
-def test_a_client_cannot_see_or_create_invitations_from_staff(app_session: Session) -> None:
-    desk = _staff(app_session)
-    desk.invite(
+async def test_a_client_cannot_see_or_create_invitations_from_staff(
+    app_session: AsyncSession,
+) -> None:
+    desk = await _staff(app_session)
+    await desk.invite(
         ADMIN,
         email=EMAIL,
         organization_name="Example Clinic",
         organization_type="clinic",
         reason=REASON,
     )
-    app_session.commit()
-    apply_session_context(
+    await app_session.commit()
+    await apply_session_context(
         app_session, principal_kind="client", tenant_id=TENANT, tenant_ids=frozenset({TENANT})
     )
-    assert app_session.scalars(select(OrganizationInvitationRow.id)).all() == []
+    assert (await app_session.scalars(select(OrganizationInvitationRow.id))).all() == []
     with pytest.raises(DBAPIError):
         app_session.add(
             OrganizationInvitationRow(
@@ -345,14 +352,14 @@ def test_a_client_cannot_see_or_create_invitations_from_staff(app_session: Sessi
                 created_at=NOW,
             )
         )
-        app_session.flush()
+        await app_session.flush()
 
 
-def test_module_access_is_set_by_staff_and_only_read_by_the_tenant(
-    app_session: Session, admin_engine: Engine
+async def test_module_access_is_set_by_staff_and_only_read_by_the_tenant(
+    app_session: AsyncSession, admin_engine: Engine
 ) -> None:
     _pending_tenant(admin_engine)
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
     desk = ModuleDesk(
@@ -360,54 +367,56 @@ def test_module_access_is_set_by_staff_and_only_read_by_the_tenant(
         modules=SqlModuleStore(app_session),
         audit=SqlAuditLog(app_session),
     )
-    desk.set(ADMIN, TENANT, module="calls", enabled=True, reason=REASON)
-    desk.set(ADMIN, TENANT, module="brain", enabled=True, reason=REASON)
-    result = desk.set(ADMIN, TENANT, module="brain", enabled=False, reason=REASON)
-    app_session.commit()
+    await desk.set(ADMIN, TENANT, module="calls", enabled=True, reason=REASON)
+    await desk.set(ADMIN, TENANT, module="brain", enabled=True, reason=REASON)
+    result = await desk.set(ADMIN, TENANT, module="brain", enabled=False, reason=REASON)
+    await app_session.commit()
     assert result.enabled == {"calls"}
 
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    page = desk.page(ADMIN, status=None, query="example", limit=25, offset=0)
+    page = await desk.page(ADMIN, status=None, query="example", limit=25, offset=0)
     assert [(item.tenant.id.value, item.enabled) for item in page.items] == [
         (TENANT, frozenset({"calls"}))
     ]
-    actions = app_session.scalars(select(AuditRow.action).order_by(AuditRow.occurred_at)).all()
+    actions = (
+        await app_session.scalars(select(AuditRow.action).order_by(AuditRow.occurred_at))
+    ).all()
     assert sorted(actions) == ["module.disable", "module.enable", "module.enable"]
-    app_session.rollback()
+    await app_session.rollback()
 
     # The tenant's own people can see what they have and cannot change it.
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="client", tenant_id=TENANT, tenant_ids=frozenset({TENANT})
     )
     store = SqlModuleStore(app_session)
-    assert store.enabled(TENANT) == {"calls"}
-    store.disable(TENANT, "calls")
-    assert store.enabled(TENANT) == {"calls"}
+    assert await store.enabled(TENANT) == {"calls"}
+    await store.disable(TENANT, "calls")
+    assert await store.enabled(TENANT) == {"calls"}
     with pytest.raises(DBAPIError):
-        store.enable(TENANT, "outreach", by=ADMIN.user_id, now=NOW)
-    app_session.rollback()
+        await store.enable(TENANT, "outreach", by=ADMIN.user_id, now=NOW)
+    await app_session.rollback()
 
     # Someone in another tenant sees nothing.
     other = UUID("22222222-2222-4222-8222-222222222222")
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="client", tenant_id=other, tenant_ids=frozenset({other})
     )
-    assert SqlModuleStore(app_session).enabled(TENANT) == frozenset()
+    assert await SqlModuleStore(app_session).enabled(TENANT) == frozenset()
 
 
-def test_staff_list_who_holds_which_role(app_session: Session) -> None:
-    _register(app_session)
-    apply_session_context(
+async def test_staff_list_who_holds_which_role(app_session: AsyncSession) -> None:
+    await _register(app_session)
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
     directory = RoleDirectory(
         memberships=SqlMembershipRegister(app_session), people=SqlPeopleDirectory(app_session)
     )
-    page = directory.members(ADMIN, role=None, limit=25, offset=0)
+    page = await directory.members(ADMIN, role=None, limit=25, offset=0)
     assert page.total == 1
     row = page.items[0]
     assert (row.email, row.full_name, row.record.role) == (EMAIL, "Sam Rivera", "owner")
     assert row.record.tenant_name == "Example Clinic"
-    assert directory.members(ADMIN, role="member", limit=25, offset=0).total == 0
+    assert (await directory.members(ADMIN, role="member", limit=25, offset=0)).total == 0

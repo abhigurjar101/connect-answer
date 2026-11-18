@@ -4,18 +4,18 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select, update
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.modules.concierge.application.ports import VoiceCallRecord
 from connect.modules.concierge.infrastructure.models import VoiceCallRow
 
 
 class SqlVoiceCallLog:
-    def __init__(self, sessions: sessionmaker[Session]) -> None:
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = sessions
 
-    def add(self, record: VoiceCallRecord) -> None:
-        with self._sessions.begin() as session:
+    async def add(self, record: VoiceCallRecord) -> None:
+        async with self._sessions.begin() as session:
             session.add(
                 VoiceCallRow(
                     id=record.id,
@@ -29,26 +29,26 @@ class SqlVoiceCallLog:
                 )
             )
 
-    def mark_placed(self, *, reference: UUID, provider_call_id: str) -> None:
-        with self._sessions.begin() as session:
-            session.execute(
+    async def mark_placed(self, *, reference: UUID, provider_call_id: str) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
                 update(VoiceCallRow)
                 .where(VoiceCallRow.id == reference)
                 .values(status="placed", provider_call_id=provider_call_id)
             )
 
-    def mark_failed(self, *, reference: UUID, reason: str) -> None:
-        with self._sessions.begin() as session:
-            session.execute(
+    async def mark_failed(self, *, reference: UUID, reason: str) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
                 update(VoiceCallRow)
                 .where(VoiceCallRow.id == reference)
                 .values(status="failed", failure_reason=reason[:80])
             )
 
-    def count_for_phone_since(self, phone: str, since: datetime) -> int:
-        with self._sessions() as session:
+    async def count_for_phone_since(self, phone: str, since: datetime) -> int:
+        async with self._sessions() as session:
             return int(
-                session.scalar(
+                await session.scalar(
                     select(func.count())
                     .select_from(VoiceCallRow)
                     .where(
@@ -60,10 +60,10 @@ class SqlVoiceCallLog:
                 or 0
             )
 
-    def count_since(self, since: datetime) -> int:
-        with self._sessions() as session:
+    async def count_since(self, since: datetime) -> int:
+        async with self._sessions() as session:
             return int(
-                session.scalar(
+                await session.scalar(
                     select(func.count())
                     .select_from(VoiceCallRow)
                     .where(VoiceCallRow.status != "failed", VoiceCallRow.created_at >= since)

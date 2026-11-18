@@ -49,10 +49,10 @@ class People:
         self._outbox = outbox
         self._clock = clock or utcnow
 
-    def members(self, actor: Actor, tenant_id: UUID) -> list[MemberView]:
+    async def members(self, actor: Actor, tenant_id: UUID) -> list[MemberView]:
         actor.require_administrator()
-        rows = self._members.list(tenant_id)
-        people = self._directory.describe([row.user_id for row in rows])
+        rows = await self._members.list(tenant_id)
+        people = await self._directory.describe([row.user_id for row in rows])
         views: list[MemberView] = []
         for row in rows:
             person = people.get(row.user_id)
@@ -67,18 +67,20 @@ class People:
             )
         return views
 
-    def invitations(self, actor: Actor, tenant_id: UUID) -> list[Invitation]:
+    async def invitations(self, actor: Actor, tenant_id: UUID) -> list[Invitation]:
         actor.require_administrator()
-        return self._invitations.list(tenant_id)
+        return await self._invitations.list(tenant_id)
 
-    def invite(self, actor: Actor, tenant_id: UUID, *, email: str, role: str) -> Invitation:
+    async def invite(self, actor: Actor, tenant_id: UUID, *, email: str, role: str) -> Invitation:
         actor.require_administrator()
         address = clean_invitation_email(email)
         invited_role = parse_invitable_role(role)
-        person = self._directory.find_by_email(address)
-        if person is not None and self._members.get(tenant_id, person.user_id) is not None:
+        person = await self._directory.find_by_email(address)
+        if person is not None and await self._members.get(tenant_id, person.user_id) is not None:
             raise ConflictError("this person is already a member")
-        open_invitations = [item for item in self._invitations.list(tenant_id) if item.is_open]
+        open_invitations = [
+            item for item in await self._invitations.list(tenant_id) if item.is_open
+        ]
         if any(item.email == address for item in open_invitations):
             raise ConflictError("an invitation is already open for this address. Resend it instead")
         if len(open_invitations) >= MAX_OPEN_INVITATIONS:
@@ -95,50 +97,50 @@ class People:
             accepted_at=None,
             revoked_at=None,
         )
-        self._invitations.add(invitation)
+        await self._invitations.add(invitation)
         self._queue(invitation, now)
         return invitation
 
-    def resend(self, actor: Actor, tenant_id: UUID, invitation_id: UUID) -> None:
+    async def resend(self, actor: Actor, tenant_id: UUID, invitation_id: UUID) -> None:
         """Send a fresh link. The worker replaces the token, so the old link stops working."""
         actor.require_administrator()
-        self._queue(self._open(tenant_id, invitation_id), self._clock())
+        self._queue(await self._open(tenant_id, invitation_id), self._clock())
 
-    def revoke(self, actor: Actor, tenant_id: UUID, invitation_id: UUID) -> None:
+    async def revoke(self, actor: Actor, tenant_id: UUID, invitation_id: UUID) -> None:
         actor.require_administrator()
-        invitation = self._open(tenant_id, invitation_id)
-        self._invitations.revoke(invitation.id, now=self._clock())
+        invitation = await self._open(tenant_id, invitation_id)
+        await self._invitations.revoke(invitation.id, now=self._clock())
 
-    def change_role(self, actor: Actor, tenant_id: UUID, user_id: UUID, role: str) -> None:
+    async def change_role(self, actor: Actor, tenant_id: UUID, user_id: UUID, role: str) -> None:
         actor.require_administrator()
         new_role = parse_invitable_role(role)
-        member = self._members.get(tenant_id, user_id)
+        member = await self._members.get(tenant_id, user_id)
         if member is None:
             raise NotFoundError("member not found")
         check_role_change(
             target_role=member.role,
             new_role=new_role,
-            administrators=self._administrators(tenant_id),
+            administrators=await self._administrators(tenant_id),
         )
-        self._members.set_role(tenant_id, user_id, new_role)
+        await self._members.set_role(tenant_id, user_id, new_role)
 
-    def remove(self, actor: Actor, tenant_id: UUID, user_id: UUID) -> None:
+    async def remove(self, actor: Actor, tenant_id: UUID, user_id: UUID) -> None:
         actor.require_administrator()
-        member = self._members.get(tenant_id, user_id)
+        member = await self._members.get(tenant_id, user_id)
         if member is None:
             raise NotFoundError("member not found")
         check_role_change(
             target_role=member.role,
             new_role=None,
-            administrators=self._administrators(tenant_id),
+            administrators=await self._administrators(tenant_id),
         )
-        self._members.remove(tenant_id, user_id)
+        await self._members.remove(tenant_id, user_id)
 
-    def _administrators(self, tenant_id: UUID) -> int:
-        return sum(1 for item in self._members.list(tenant_id) if is_administrator(item.role))
+    async def _administrators(self, tenant_id: UUID) -> int:
+        return sum(1 for item in await self._members.list(tenant_id) if is_administrator(item.role))
 
-    def _open(self, tenant_id: UUID, invitation_id: UUID) -> Invitation:
-        invitation = self._invitations.get(tenant_id, invitation_id)
+    async def _open(self, tenant_id: UUID, invitation_id: UUID) -> Invitation:
+        invitation = await self._invitations.get(tenant_id, invitation_id)
         if invitation is None:
             raise NotFoundError("invitation not found")
         if not invitation.is_open:

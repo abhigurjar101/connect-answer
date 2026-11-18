@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
@@ -46,17 +46,17 @@ class BffSession:
 
 
 class BffStore:
-    def __init__(self, platform: sessionmaker[Session], box: SecretBox) -> None:
+    def __init__(self, platform: async_sessionmaker[AsyncSession], box: SecretBox) -> None:
         self._platform = platform
         self._box = box
 
     # Pending sign-ins
 
-    def begin_login(self, *, verifier: str, return_to: str) -> str:
+    async def begin_login(self, *, verifier: str, return_to: str) -> str:
         """Remember the PKCE verifier and where to go after; returns the `state`."""
         state = secrets.token_urlsafe(32)
-        with self._platform() as session:
-            session.execute(
+        async with self._platform() as session:
+            await session.execute(
                 text(
                     "INSERT INTO bff_pending_login (state_hash, verifier_sealed, return_to,"
                     " created_at)"
@@ -70,31 +70,33 @@ class BffStore:
                 },
             )
             # Old, abandoned sign-ins go at the same time.
-            session.execute(
+            await session.execute(
                 text("DELETE FROM bff_pending_login WHERE created_at < :old"),
                 {"old": utcnow() - PENDING_LIFETIME},
             )
-            session.commit()
+            await session.commit()
         return state
 
-    def take_login(self, state: str) -> tuple[str, str] | None:
+    async def take_login(self, state: str) -> tuple[str, str] | None:
         """The verifier and return address for this `state`, once; None if unknown or old."""
-        with self._platform() as session:
-            row = session.execute(
-                text(
-                    "DELETE FROM bff_pending_login WHERE state_hash = :state"
-                    " RETURNING verifier_sealed, return_to, created_at"
-                ),
-                {"state": _hash(state)},
+        async with self._platform() as session:
+            row = (
+                await session.execute(
+                    text(
+                        "DELETE FROM bff_pending_login WHERE state_hash = :state"
+                        " RETURNING verifier_sealed, return_to, created_at"
+                    ),
+                    {"state": _hash(state)},
+                )
             ).one_or_none()
-            session.commit()
+            await session.commit()
         if row is None or row.created_at < utcnow() - PENDING_LIFETIME:
             return None
         return self._box.decrypt(row.verifier_sealed), str(row.return_to)
 
     # Sessions
 
-    def create(
+    async def create(
         self,
         *,
         user_id: UUID,
@@ -106,8 +108,8 @@ class BffStore:
         """Store a new session; returns the cookie value."""
         cookie = secrets.token_urlsafe(32)
         now = utcnow()
-        with self._platform() as session:
-            session.execute(
+        async with self._platform() as session:
+            await session.execute(
                 text(
                     "INSERT INTO bff_session (id, cookie_hash, user_id, tenant_key, hydra_sid,"
                     " access_token_sealed, refresh_token_sealed, id_token_sealed,"
@@ -129,31 +131,35 @@ class BffStore:
                     "absolute": now + absolute,
                 },
             )
-            session.commit()
+            await session.commit()
         return cookie
 
-    def get(self, cookie: str, *, idle: timedelta) -> BffSession | None:
+    async def get(self, cookie: str, *, idle: timedelta) -> BffSession | None:
         """The live session for this cookie, touched; None when unknown, idle too long or
         past its absolute limit (and then it is deleted)."""
         if not cookie:
             return None
         now = utcnow()
-        with self._platform() as session:
-            row = session.execute(
-                text("SELECT * FROM bff_session WHERE cookie_hash = :cookie"),
-                {"cookie": _hash(cookie)},
+        async with self._platform() as session:
+            row = (
+                await session.execute(
+                    text("SELECT * FROM bff_session WHERE cookie_hash = :cookie"),
+                    {"cookie": _hash(cookie)},
+                )
             ).one_or_none()
             if row is None:
                 return None
             if row.absolute_expires_at <= now or row.last_seen_at + idle <= now:
-                session.execute(text("DELETE FROM bff_session WHERE id = :id"), {"id": row.id})
-                session.commit()
+                await session.execute(
+                    text("DELETE FROM bff_session WHERE id = :id"), {"id": row.id}
+                )
+                await session.commit()
                 return None
-            session.execute(
+            await session.execute(
                 text("UPDATE bff_session SET last_seen_at = :now WHERE id = :id"),
                 {"id": row.id, "now": now},
             )
-            session.commit()
+            await session.commit()
         return BffSession(
             id=row.id,
             user_id=row.user_id,
@@ -169,10 +175,10 @@ class BffStore:
             absolute_expires_at=row.absolute_expires_at,
         )
 
-    def replace_tokens(self, session_id: UUID, tokens: Tokens) -> None:
+    async def replace_tokens(self, session_id: UUID, tokens: Tokens) -> None:
         """Keep the rotated refresh token and the new access token."""
-        with self._platform() as session:
-            session.execute(
+        async with self._platform() as session:
+            await session.execute(
                 text(
                     "UPDATE bff_session SET access_token_sealed = :access,"
                     " refresh_token_sealed = :refresh,"
@@ -185,26 +191,28 @@ class BffStore:
                     "expires": tokens.access_expires_at,
                 },
             )
-            session.commit()
+            await session.commit()
 
-    def delete(self, session_id: UUID) -> None:
-        with self._platform() as session:
-            session.execute(text("DELETE FROM bff_session WHERE id = :id"), {"id": session_id})
-            session.commit()
+    async def delete(self, session_id: UUID) -> None:
+        async with self._platform() as session:
+            await session.execute(
+                text("DELETE FROM bff_session WHERE id = :id"), {"id": session_id}
+            )
+            await session.commit()
 
-    def delete_for(self, *, hydra_sid: str = "", user_id: UUID | None = None) -> int:
+    async def delete_for(self, *, hydra_sid: str = "", user_id: UUID | None = None) -> int:
         """Back-channel logout: every session of this Hydra session, or of this person."""
-        with self._platform() as session:
+        async with self._platform() as session:
             if hydra_sid:
-                result = session.execute(
+                result = await session.execute(
                     text("DELETE FROM bff_session WHERE hydra_sid = :sid"), {"sid": hydra_sid}
                 )
             elif user_id is not None:
-                result = session.execute(
+                result = await session.execute(
                     text("DELETE FROM bff_session WHERE user_id = :user"), {"user": user_id}
                 )
             else:
                 return 0
-            session.commit()
+            await session.commit()
         count = getattr(result, "rowcount", 0)
         return count if isinstance(count, int) else 0

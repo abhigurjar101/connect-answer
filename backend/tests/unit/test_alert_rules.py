@@ -14,13 +14,13 @@ class MemoryAlerts:
         self.open: dict[tuple[str, str], Finding] = {}
         self.resolved: list[tuple[str, str]] = []
 
-    def open_keys(self, rule: str) -> set[str]:
+    async def open_keys(self, rule: str) -> set[str]:
         return {key for found_rule, key in self.open if found_rule == rule}
 
-    def raise_(self, finding: Finding, *, now: datetime) -> None:
+    async def raise_(self, finding: Finding, *, now: datetime) -> None:
         self.open[(finding.rule, finding.key)] = finding
 
-    def resolve(self, rule: str, keys: set[str], *, now: datetime) -> None:
+    async def resolve(self, rule: str, keys: set[str], *, now: datetime) -> None:
         for key in keys:
             del self.open[(rule, key)]
             self.resolved.append((rule, key))
@@ -32,32 +32,34 @@ def _failed(key: str, detail: str = "first") -> Finding:
     )
 
 
-def test_a_finding_opens_one_alert_and_seeing_it_again_does_not_open_another() -> None:
+async def test_a_finding_opens_one_alert_and_seeing_it_again_does_not_open_another() -> None:
     store = MemoryAlerts()
-    first = reconcile(store, rules=RULES, findings=[_failed("a")], now=NOW)
-    again = reconcile(store, rules=RULES, findings=[_failed("a", "second")], now=NOW)
+    first = await reconcile(store, rules=RULES, findings=[_failed("a")], now=NOW)
+    again = await reconcile(store, rules=RULES, findings=[_failed("a", "second")], now=NOW)
     assert (first.opened, first.resolved) == (1, 0)
     assert (again.opened, again.resolved) == (0, 0)
     assert store.open[("delivery.failed", "a")].detail == "second"
 
 
-def test_an_alert_resolves_when_its_finding_is_gone() -> None:
+async def test_an_alert_resolves_when_its_finding_is_gone() -> None:
     store = MemoryAlerts()
-    reconcile(store, rules=RULES, findings=[_failed("a"), _failed("b")], now=NOW)
-    outcome = reconcile(store, rules=RULES, findings=[_failed("b")], now=NOW)
+    await reconcile(store, rules=RULES, findings=[_failed("a"), _failed("b")], now=NOW)
+    outcome = await reconcile(store, rules=RULES, findings=[_failed("b")], now=NOW)
     assert (outcome.opened, outcome.resolved) == (0, 1)
     assert store.resolved == [("delivery.failed", "a")]
     assert list(store.open) == [("delivery.failed", "b")]
 
 
-def test_a_rule_that_was_not_checked_keeps_its_alerts() -> None:
+async def test_a_rule_that_was_not_checked_keeps_its_alerts() -> None:
     store = MemoryAlerts()
-    reconcile(store, rules=RULES, findings=[_failed("a")], now=NOW)
-    outcome = reconcile(store, rules=["approval.waiting"], findings=[], now=NOW)
+    await reconcile(store, rules=RULES, findings=[_failed("a")], now=NOW)
+    outcome = await reconcile(store, rules=["approval.waiting"], findings=[], now=NOW)
     assert outcome.resolved == 0
     assert ("delivery.failed", "a") in store.open
 
 
-def test_a_finding_for_a_rule_that_was_not_checked_is_a_bug() -> None:
+async def test_a_finding_for_a_rule_that_was_not_checked_is_a_bug() -> None:
     with pytest.raises(ValueError, match="not checked"):
-        reconcile(MemoryAlerts(), rules=["approval.waiting"], findings=[_failed("a")], now=NOW)
+        await reconcile(
+            MemoryAlerts(), rules=["approval.waiting"], findings=[_failed("a")], now=NOW
+        )

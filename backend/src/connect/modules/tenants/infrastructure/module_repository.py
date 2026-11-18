@@ -5,7 +5,8 @@ from uuid import UUID
 
 from sqlalchemy import DateTime, ForeignKey, Text, Uuid, delete, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
 
 from connect.platform.persistence.base import Base
 
@@ -22,13 +23,13 @@ class TenantModuleRow(Base):
 
 
 class SqlModuleStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def enabled_for(self, tenant_ids: list[UUID]) -> dict[UUID, frozenset[str]]:
+    async def enabled_for(self, tenant_ids: list[UUID]) -> dict[UUID, frozenset[str]]:
         if not tenant_ids:
             return {}
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(TenantModuleRow.tenant_id, TenantModuleRow.module_key).where(
                 TenantModuleRow.tenant_id.in_(tenant_ids)
             )
@@ -38,19 +39,19 @@ class SqlModuleStore:
             found.setdefault(tenant_id, set()).add(key)
         return {tenant_id: frozenset(keys) for tenant_id, keys in found.items()}
 
-    def enabled(self, tenant_id: UUID) -> frozenset[str]:
+    async def enabled(self, tenant_id: UUID) -> frozenset[str]:
         """The modules one tenant has. This is `ModuleAccess` from the platform."""
-        return self.enabled_for([tenant_id]).get(tenant_id, frozenset())
+        return (await self.enabled_for([tenant_id])).get(tenant_id, frozenset())
 
-    def enable(self, tenant_id: UUID, module: str, *, by: UUID, now: datetime) -> None:
-        self._session.execute(
+    async def enable(self, tenant_id: UUID, module: str, *, by: UUID, now: datetime) -> None:
+        await self._session.execute(
             insert(TenantModuleRow)
             .values(tenant_id=tenant_id, module_key=module, enabled_at=now, enabled_by=by)
             .on_conflict_do_nothing()
         )
 
-    def disable(self, tenant_id: UUID, module: str) -> None:
-        self._session.execute(
+    async def disable(self, tenant_id: UUID, module: str) -> None:
+        await self._session.execute(
             delete(TenantModuleRow).where(
                 TenantModuleRow.tenant_id == tenant_id, TenantModuleRow.module_key == module
             )

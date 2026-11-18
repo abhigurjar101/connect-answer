@@ -3,6 +3,7 @@
 Logs carry the event type and a reference id. They never carry a phone number or a name.
 """
 
+import asyncio
 import hashlib
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -64,7 +65,7 @@ class RequestVoiceCall:
         self._cooldown = number_cooldown
         self._lead_store = lead_store
 
-    def execute(self, command: RequestVoiceCallCommand) -> None:
+    async def execute(self, command: RequestVoiceCallCommand) -> None:
         if command.website.strip():
             _log.info("concierge.voice_call_discarded")
             return
@@ -78,14 +79,14 @@ class RequestVoiceCall:
         if not self._limits.voice_calls.allow(command.client_key):
             raise RateLimitedError(VOICE_RATE_LIMITED)
         now = self._clock()
-        if self._log.count_for_phone_since(request.phone, now - self._cooldown) > 0:
+        if await self._log.count_for_phone_since(request.phone, now - self._cooldown) > 0:
             raise RateLimitedError(VOICE_NUMBER_RECENT)
-        if self._log.count_since(now - DAY) >= self._daily_cap:
+        if await self._log.count_since(now - DAY) >= self._daily_cap:
             _log.warning("concierge.voice_call_daily_cap_reached")
             raise ServiceUnavailableError(VOICE_BUSY)
 
         reference = new_id()
-        self._log.add(
+        await self._log.add(
             VoiceCallRecord(
                 id=reference,
                 phone=request.phone,
@@ -96,21 +97,23 @@ class RequestVoiceCall:
             )
         )
         try:
-            provider_call_id = self._agent.place_call(
+            provider_call_id = await asyncio.to_thread(
+                self._agent.place_call,
                 to=request.phone,
                 first_message=opening_line(request.first_name),
                 reference=str(reference),
             )
         except ConnectError as exc:
-            self._log.mark_failed(reference=reference, reason=exc.code)
+            await self._log.mark_failed(reference=reference, reason=exc.code)
             _log.warning("concierge.voice_call_failed", reference=str(reference), reason=exc.code)
             raise ServiceUnavailableError(VOICE_UNAVAILABLE) from exc
-        self._log.mark_placed(reference=reference, provider_call_id=provider_call_id)
+        await self._log.mark_placed(reference=reference, provider_call_id=provider_call_id)
         _log.info("concierge.voice_call_placed", reference=str(reference))
 
-        saved = self._save_lead(reference, request.first_name, request.phone, now)
+        saved = await self._save_lead(reference, request.first_name, request.phone, now)
         try:
-            self._notifier.voice_call_requested(
+            await asyncio.to_thread(
+                self._notifier.voice_call_requested,
                 reference=reference,
                 first_name=request.first_name,
                 phone=request.phone,
@@ -121,16 +124,16 @@ class RequestVoiceCall:
             return
         if saved and self._lead_store is not None:
             try:
-                self._lead_store.mark_notified(reference=reference, at=self._clock())
+                await self._lead_store.mark_notified(reference=reference, at=self._clock())
             except LeadStorageError:
                 _log.warning("concierge.lead_notice_not_recorded", reference=str(reference))
 
-    def _save_lead(self, reference: UUID, first_name: str, phone: str, now: datetime) -> bool:
+    async def _save_lead(self, reference: UUID, first_name: str, phone: str, now: datetime) -> bool:
         """Each placed call is also a lead, filed under the same id as the call."""
         if self._lead_store is None:
             return False
         try:
-            self._lead_store.add(
+            await self._lead_store.add(
                 LeadRecord(
                     id=reference,
                     created_at=now,

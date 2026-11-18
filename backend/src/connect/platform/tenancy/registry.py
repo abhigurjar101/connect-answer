@@ -11,8 +11,8 @@ the secret store holds the value.
 
 from __future__ import annotations
 
+import asyncio
 import json
-import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
@@ -23,7 +23,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, OperationalError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.platform.common.errors import (
     TenantStateError,
@@ -93,7 +93,7 @@ class _Cached:
 class TenantRegistry:
     def __init__(
         self,
-        control_plane: sessionmaker[Session],
+        control_plane: async_sessionmaker[AsyncSession],
         secrets: SecretStore,
         *,
         ttl: float = 30.0,
@@ -109,39 +109,40 @@ class TenantRegistry:
         self._stale_max = stale_max
         self._max = max_entries
         self._clock = clock
-        self._lock = threading.Lock()
         self._cache: OrderedDict[str, _Cached] = OrderedDict()
+        # Secret values, kept 10 minutes (blueprint 16 §6) so a request never waits on the
+        # vault; a rotation clears them.
+        self._secret_ttl = 600.0
+        self._secret_values: dict[str, tuple[str, float]] = {}
 
     # Lookups
 
-    def by_id(self, tenant_id: UUID) -> TenantRecord:
-        return self._lookup(f"id:{tenant_id}", "t.id = :value", str(tenant_id))
+    async def by_id(self, tenant_id: UUID) -> TenantRecord:
+        return await self._lookup(f"id:{tenant_id}", "t.id = :value", str(tenant_id))
 
-    def by_key(self, key: str) -> TenantRecord:
-        return self._lookup(f"key:{key}", "t.key = :value", key)
+    async def by_key(self, key: str) -> TenantRecord:
+        return await self._lookup(f"key:{key}", "t.key = :value", key)
 
-    def _lookup(self, cache_key: str, where: str, value: str) -> TenantRecord:
+    async def _lookup(self, cache_key: str, where: str, value: str) -> TenantRecord:
         now = self._clock()
-        with self._lock:
-            cached = self._cache.get(cache_key)
+        cached = self._cache.get(cache_key)
         if cached is not None:
             age = now - cached.fetched_at
             fresh = self._ttl if cached.record is not None else self._negative_ttl
             if age <= fresh:
                 return self._found(cached.record)
         try:
-            record = self._fetch(where, value)
-        except (OperationalError, DBAPIError) as exc:
+            record = await self._fetch(where, value)
+        except (OperationalError, DBAPIError, OSError) as exc:
             # Fail closed, except for a tenant we saw recently (16 §6).
             stale_ok = cached is not None and now - cached.fetched_at <= self._stale_max
             if cached is not None and cached.record is not None and stale_ok:
                 return cached.record
             raise control_plane_unavailable() from exc
-        with self._lock:
-            self._cache[cache_key] = _Cached(record, now)
-            self._cache.move_to_end(cache_key)
-            while len(self._cache) > self._max:
-                self._cache.popitem(last=False)
+        self._cache[cache_key] = _Cached(record, now)
+        self._cache.move_to_end(cache_key)
+        while len(self._cache) > self._max:
+            self._cache.popitem(last=False)
         return self._found(record)
 
     @staticmethod
@@ -150,17 +151,15 @@ class TenantRegistry:
             raise tenant_not_found()
         return record
 
-    def _fetch(self, where: str, value: str) -> TenantRecord | None:
-        session = self._control_plane()
-        try:
+    async def _fetch(self, where: str, value: str) -> TenantRecord | None:
+        async with self._control_plane() as session:
             # The registry is read on behalf of the platform, not of a person.
-            apply_session_context(
+            await apply_session_context(
                 session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
             )
-            row = session.execute(text(f"{_SELECT} WHERE {where}"), {"value": value}).one_or_none()
-            session.rollback()
-        finally:
-            session.close()
+            found = await session.execute(text(f"{_SELECT} WHERE {where}"), {"value": value})
+            row = found.one_or_none()
+            await session.rollback()
         if row is None:
             return None
         return TenantRecord(
@@ -176,19 +175,30 @@ class TenantRegistry:
         )
 
     def invalidate(self, tenant_id: UUID | None = None, key: str | None = None) -> None:
-        with self._lock:
-            if tenant_id is not None:
-                self._cache.pop(f"id:{tenant_id}", None)
-            if key is not None:
-                self._cache.pop(f"key:{key}", None)
+        if tenant_id is not None:
+            self._cache.pop(f"id:{tenant_id}", None)
+        if key is not None:
+            self._cache.pop(f"key:{key}", None)
+        # A credential rotation goes through here too: forget cached secret values.
+        self._secret_values.clear()
 
     def clear(self) -> None:
-        with self._lock:
-            self._cache.clear()
+        self._cache.clear()
+        self._secret_values.clear()
+
+    async def _secret(self, name: str) -> str:
+        now = self._clock()
+        cached = self._secret_values.get(name)
+        if cached is not None and now - cached[1] <= self._secret_ttl:
+            return cached[0]
+        # The vault's client is synchronous; never let it block the event loop.
+        value = await asyncio.to_thread(self._secrets.get, name)
+        self._secret_values[name] = (value, now)
+        return value
 
     # Connecting
 
-    def database(
+    async def database(
         self, record: TenantRecord, *, role: DatabaseRole = "app", direct: bool = False
     ) -> TenantDatabase:
         """Where and as whom to connect. Raises `TenantStateError` 503 when the tenant has
@@ -197,9 +207,9 @@ class TenantRegistry:
             raise tenant_provisioning()
         endpoint_ref = record.direct_endpoint_ref if direct else record.pooled_endpoint_ref
         try:
-            base = self._secrets.get(endpoint_ref)
+            base = await self._secret(endpoint_ref)
             credentials = json.loads(
-                self._secrets.get(credential_name(record.database_reference, role))
+                await self._secret(credential_name(record.database_reference, role))
             )
         except (LookupError, ValueError) as exc:
             raise tenant_unavailable() from exc

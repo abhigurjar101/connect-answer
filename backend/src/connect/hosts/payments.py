@@ -3,10 +3,10 @@
 The plans module does not import the tenants module. The hosts join them here.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.payments.fluidpay.client import FluidPayPayments
 from connect.modules.identity.infrastructure.people import SqlPeopleDirectory
@@ -26,27 +26,27 @@ def build_payments(settings: Settings) -> FluidPayPayments:
 
 
 class _Audit:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self.record = SqlAuditLog(session).record_action
 
 
-def audit_recorder(session: Session) -> AuditRecorder:
+def audit_recorder(session: AsyncSession) -> AuditRecorder:
     return _Audit(session)
 
 
-def member_role(session: Session, tenant_id: UUID, user_id: UUID) -> str | None:
-    membership = SqlMemberStore(session).get(tenant_id, user_id)
+async def member_role(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> str | None:
+    membership = await SqlMemberStore(session).get(tenant_id, user_id)
     return None if membership is None else membership.role
 
 
-def setup_check(databases: Databases) -> Callable[[Session, UUID], bool]:
+def setup_check(databases: Databases) -> Callable[[AsyncSession, UUID], Awaitable[bool]]:
     """Whether the organization has finished every setup step of its own: each one is
     completed or, where that is allowed, skipped. `session` is the control plane; the
     profile and branches are read from the organization's own database."""
 
-    def setup_complete(session: Session, tenant_id: UUID) -> bool:
+    async def setup_complete(session: AsyncSession, tenant_id: UUID) -> bool:
         try:
-            with databases.tenant(tenant_id, require_serving=False) as tenant_session:
+            async with databases.tenant(tenant_id, require_serving=False) as tenant_session:
                 handlers = build_setup_handlers(
                     session,
                     tenant_session=tenant_session,
@@ -55,8 +55,8 @@ def setup_check(databases: Databases) -> Callable[[Session, UUID], bool]:
                     tenant_id=tenant_id,
                     directory=SqlPeopleDirectory(session),
                 )
-                _tenant, checklist = handlers.setup.checklist(handlers.actor, tenant_id)
-                tenant_session.rollback()
+                _tenant, checklist = await handlers.setup.checklist(handlers.actor, tenant_id)
+                await tenant_session.rollback()
         except TenantStateError:
             return False
         return checklist.completed == checklist.total
@@ -64,7 +64,7 @@ def setup_check(databases: Databases) -> Callable[[Session, UUID], bool]:
     return setup_complete
 
 
-def has_employee(session: Session, tenant_id: UUID, key: str) -> bool:
+async def has_employee(session: AsyncSession, tenant_id: UUID, key: str) -> bool:
     """Whether the organization is paying for this AI employee and may use it."""
-    subscription = SqlSubscriptionStore(session).get(tenant_id, key)
+    subscription = await SqlSubscriptionStore(session).get(tenant_id, key)
     return subscription is not None and subscription.gives_access

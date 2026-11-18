@@ -9,15 +9,17 @@ One dispatcher serves every tenant in v1 (ADR-017 D1), a batch at a time per ten
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Mapping
 from datetime import datetime
+from uuid import UUID
 
 import structlog
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.migrate.main import cluster_for
+from connect.hosts.migrate.main import cluster_for, fleet_for
 from connect.hosts.worker.handlers import build_handlers
 from connect.modules.tenants.infrastructure.fleet import (
     Fleet,
@@ -39,164 +41,171 @@ log = structlog.get_logger()
 SWEEP_SECONDS = 300.0
 
 
-def relay_pending(
-    session: Session,
+async def relay_pending(
+    session: AsyncSession,
     *,
     handlers: Mapping[str, OutboxHandler] | None = None,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
 ) -> int:
-    delivered = relay_once(session, now=utcnow(), handlers=handlers, max_attempts=max_attempts)
+    delivered = await relay_once(
+        session, now=utcnow(), handlers=handlers, max_attempts=max_attempts
+    )
     for fields in delivered:
         log.info("outbox.publish", **fields)
     return len(delivered)
 
 
-def _next_retry(session: Session) -> datetime | None:
+async def _next_retry(session: AsyncSession) -> datetime | None:
     """When the earliest waiting row of this outbox may be tried again, if any is waiting."""
-    return session.scalar(
+    return await session.scalar(
         select(func.min(OutboxRow.next_attempt_at)).where(
             OutboxRow.published_at.is_(None), OutboxRow.failed_at.is_(None)
         )
     )
 
 
-def relay_control_plane(
+async def relay_control_plane(
     databases: Databases, handlers: Mapping[str, OutboxHandler], max_attempts: int
 ) -> int:
     session = databases.control_plane()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             log.error("worker.rls_bypass")
             return 0
-        apply_session_context(
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
-        sent = relay_pending(session, handlers=handlers, max_attempts=max_attempts)
-        session.commit()
+        sent = await relay_pending(session, handlers=handlers, max_attempts=max_attempts)
+        await session.commit()
         return sent
     except Exception:
-        session.rollback()
+        await session.rollback()
         log.exception("outbox.relay_failed", database="control_plane")
         return 0
     finally:
-        session.close()
+        await session.close()
 
 
-def relay_platform(
+async def relay_platform(
     databases: Databases, handlers: Mapping[str, OutboxHandler], max_attempts: int
 ) -> int:
     session = databases.platform()
     try:
-        sent = relay_pending(session, handlers=handlers, max_attempts=max_attempts)
-        session.commit()
+        sent = await relay_pending(session, handlers=handlers, max_attempts=max_attempts)
+        await session.commit()
         return sent
     except Exception:
-        session.rollback()
+        await session.rollback()
         log.exception("outbox.relay_failed", database="platform")
         return 0
     finally:
-        session.close()
+        await session.close()
 
 
-def relay_tenants(
+async def relay_tenants(
     databases: Databases, handlers: Mapping[str, OutboxHandler], max_attempts: int
 ) -> int:
     """Relay the outbox of each tenant with announced work, then round-robin to the next."""
     sent = 0
-    for tenant_id in claim_due(databases.platform):
+    for tenant_id in await claim_due(databases.platform):
         next_due: datetime | None = None
         try:
-            with databases.tenant(tenant_id, role="worker", require_serving=False) as session:
+            async with databases.tenant(tenant_id, role="worker", require_serving=False) as session:
                 try:
-                    sent += relay_pending(session, handlers=handlers, max_attempts=max_attempts)
-                    next_due = _next_retry(session)
-                    session.commit()
+                    sent += await relay_pending(
+                        session, handlers=handlers, max_attempts=max_attempts
+                    )
+                    next_due = await _next_retry(session)
+                    await session.commit()
                 except Exception:
-                    session.rollback()
+                    await session.rollback()
                     raise
         except TenantStateError:
             # No database (yet), or it is down: the breaker and the sweep bring it back.
             log.warning("outbox.tenant_unavailable", tenant_id=str(tenant_id))
         except Exception:
             log.exception("outbox.relay_failed", database="tenant", tenant_id=str(tenant_id))
-        finish(databases.platform, tenant_id, next_due=next_due)
+        await finish(databases.platform, tenant_id, next_due=next_due)
     return sent
 
 
-def sweep(databases: Databases) -> int:
+async def sweep(databases: Databases) -> int:
     """Announce every active tenant, so work whose announcement was lost is found."""
     session = databases.control_plane()
     try:
-        apply_session_context(
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
         tenants = (
-            session.execute(text("SELECT id FROM tenants WHERE status IN ('active', 'suspended')"))
+            (
+                await session.execute(
+                    text("SELECT id FROM tenants WHERE status IN ('active', 'suspended')")
+                )
+            )
             .scalars()
             .all()
         )
-        session.rollback()
+        await session.rollback()
     finally:
-        session.close()
+        await session.close()
     for tenant_id in tenants:
-        announce(databases.platform, tenant_id)
+        await announce(databases.platform, tenant_id)
     return len(tenants)
 
 
-def provision_waiting(databases: Databases, settings: Settings) -> int:
+def provision_waiting(fleet: Fleet, settings: Settings) -> list[UUID]:
     """Create the databases of organizations waiting for one (a verified sign-up, or one
-    staff created). Returns how many became active."""
-    claimed = claim_provisioning(databases.control_plane)
+    staff created). Returns the tenants that became active.
+
+    Provisioning is DDL on its own synchronous connections (like migrations): the async
+    worker runs this in a worker thread."""
+    claimed = claim_provisioning(fleet.control_plane)
     if not claimed:
-        return 0
-    fleet = Fleet(
-        control_plane=databases.control_plane,
-        admin_url=settings.tenant_cluster_direct_url,
-        secrets=databases.secrets,
-    )
+        return []
     cluster = cluster_for(settings, fleet)
-    done = 0
+    done: list[UUID] = []
     for tenant_id in claimed:
         try:
             fleet.provision(tenant_id, cluster=cluster)
         except Exception as exc:
             log.exception("tenant.provision_failed", tenant_id=str(tenant_id))
-            finish_provisioning(databases.control_plane, tenant_id, error=type(exc).__name__)
+            finish_provisioning(fleet.control_plane, tenant_id, error=type(exc).__name__)
             continue
-        finish_provisioning(databases.control_plane, tenant_id)
-        databases.registry.invalidate(tenant_id=tenant_id)
-        done += 1
+        finish_provisioning(fleet.control_plane, tenant_id)
+        done.append(tenant_id)
     return done
 
 
-def run_forever(settings: Settings, *, sleep_seconds: float = 2.0) -> None:
+async def run_forever(settings: Settings, *, sleep_seconds: float = 2.0) -> None:
     databases = get_databases(settings)
+    fleet = fleet_for(settings)
     handlers = build_handlers(settings)
     log.info("worker.started", handlers=sorted(handlers), web_base_url=settings.web_base_url)
     swept_at = 0.0
     while True:
         if time.monotonic() - swept_at >= SWEEP_SECONDS:
             try:
-                sweep(databases)
+                await sweep(databases)
             except Exception:
                 log.exception("outbox.sweep_failed")
             swept_at = time.monotonic()
         try:
-            provision_waiting(databases, settings)
+            for tenant_id in await asyncio.to_thread(provision_waiting, fleet, settings):
+                databases.registry.invalidate(tenant_id=tenant_id)
         except Exception:
             log.exception("tenant.provision_pass_failed")
         attempts = settings.outbox_max_attempts
-        relay_control_plane(databases, handlers, attempts)
-        relay_platform(databases, handlers, attempts)
+        await relay_control_plane(databases, handlers, attempts)
+        await relay_platform(databases, handlers, attempts)
         try:
-            relay_tenants(databases, handlers, attempts)
+            await relay_tenants(databases, handlers, attempts)
         except Exception:
             log.exception("outbox.tenant_pass_failed")
-        databases.tenant_engines.sweep()
-        time.sleep(sleep_seconds)
+        await databases.tenant_engines.sweep()
+        await asyncio.sleep(sleep_seconds)
 
 
 def main() -> None:
     settings = load_settings()
     configure_logging(settings)
-    run_forever(settings)
+    asyncio.run(run_forever(settings))

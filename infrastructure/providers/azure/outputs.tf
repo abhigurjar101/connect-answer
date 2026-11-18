@@ -46,3 +46,8 @@ output "workload_identity_client_ids" {
   description = "identity => client id for the overlay's ServiceAccounts and SecretProviderClasses."
   value       = module.workload_identity.client_ids
 }
+
+output "image_signing_public_key_pem" {
+  description = "The cosign public key Kyverno verifies images with (empty outside prod)."
+  value       = module.key_vault.image_signing_public_key_pem
+}

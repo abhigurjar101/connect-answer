@@ -1,11 +1,11 @@
 """Composition root for tenant HTTP routes."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.application.services import (
     AddMembership,
@@ -34,7 +34,7 @@ class TenantHandlers:
     add_membership: AddMembership
 
 
-def build_handlers(session: Session) -> TenantHandlers:
+def build_handlers(session: AsyncSession) -> TenantHandlers:
     tenants = SqlTenantRepository(session)
     memberships = SqlMembershipRepository(session)
     outbox = SqlOutbox(session)
@@ -46,25 +46,25 @@ def build_handlers(session: Session) -> TenantHandlers:
     )
 
 
-def get_handlers(
+async def get_handlers(
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
-) -> Iterator[TenantHandlers]:
+) -> AsyncIterator[TenantHandlers]:
     session = get_sessionmaker(settings)()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
         active_tenant = next(iter(sorted(principal.tenant_ids)), None)
-        apply_session_context(
+        await apply_session_context(
             session,
             principal_kind=principal.kind,
             tenant_id=active_tenant,
             tenant_ids=principal.tenant_ids,
         )
         yield build_handlers(session)
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()

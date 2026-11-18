@@ -57,7 +57,7 @@ class Backend:
     commits: int = 0
 
     def handlers(self) -> IdentityHandlers:
-        def commit() -> None:
+        async def commit() -> None:
             self.commits += 1
 
         return IdentityHandlers(
@@ -76,11 +76,11 @@ class Backend:
             users=self.users,
         )
 
-    def authenticate(self, token: str) -> Principal | None:
-        resolved = self.handlers().resolve.execute(token)
+    async def authenticate(self, token: str) -> Principal | None:
+        resolved = await self.handlers().resolve.execute(token)
         if resolved is None:
             return None
-        tenants = self.directory.tenants_for(resolved.user.id)
+        tenants = await self.directory.tenants_for(resolved.user.id)
         return Principal(
             user_id=resolved.user.id,
             email=resolved.user.email,
@@ -102,16 +102,16 @@ def _settings(env: str = "local") -> Settings:
     )
 
 
-def _app(backend: Backend, env: str = "local") -> FastAPI:
+async def _app(backend: Backend, env: str = "local") -> FastAPI:
     app = create_app(_settings(env))
     app.dependency_overrides[get_handlers] = backend.handlers
     app.state.session_authenticator = backend
     return app
 
 
-def _signed_up(backend: Backend, *, verified: bool = True) -> UUID:
+async def _signed_up(backend: Backend, *, verified: bool = True) -> UUID:
     user = make_user(verified=verified)
-    backend.users.add(user)
+    await backend.users.add(user)
     backend.credentials.hashes[user.id] = backend.hasher.hash(PASSWORD)
     return user.id
 
@@ -123,9 +123,9 @@ def _login(client: TestClient, password: str = PASSWORD) -> int:
     return response.status_code
 
 
-def test_login_sets_an_http_only_cookie_and_returns_the_user_and_tenants() -> None:
+async def test_login_sets_an_http_only_cookie_and_returns_the_user_and_tenants() -> None:
     backend = Backend()
-    user_id = _signed_up(backend)
+    user_id = await _signed_up(backend)
     tenant_id = UUID("11111111-1111-4111-8111-111111111111")
     backend.directory.rows[user_id] = [
         TenantAccess(
@@ -137,7 +137,7 @@ def test_login_sets_an_http_only_cookie_and_returns_the_user_and_tenants() -> No
             lifecycle_status="onboarding",
         )
     ]
-    client = TestClient(_app(backend))
+    client = TestClient(await _app(backend))
     response = client.post(
         LOGIN, json={"email": "Owner@Example.test", "password": PASSWORD}, headers=HEADERS
     )
@@ -165,10 +165,10 @@ def test_login_sets_an_http_only_cookie_and_returns_the_user_and_tenants() -> No
     assert PASSWORD not in response.text
 
 
-def test_the_cookie_is_secure_and_host_bound_outside_local() -> None:
+async def test_the_cookie_is_secure_and_host_bound_outside_local() -> None:
     backend = Backend()
-    _signed_up(backend)
-    client = TestClient(_app(backend, env="prod"), base_url="https://testserver")
+    await _signed_up(backend)
+    client = TestClient(await _app(backend, env="prod"), base_url="https://testserver")
     response = client.post(
         LOGIN, json={"email": "owner@example.test", "password": PASSWORD}, headers=HEADERS
     )
@@ -179,10 +179,10 @@ def test_the_cookie_is_secure_and_host_bound_outside_local() -> None:
     assert "Domain" not in cookie
 
 
-def test_a_wrong_password_and_an_unknown_email_get_the_same_answer() -> None:
+async def test_a_wrong_password_and_an_unknown_email_get_the_same_answer() -> None:
     backend = Backend()
-    _signed_up(backend)
-    client = TestClient(_app(backend))
+    await _signed_up(backend)
+    client = TestClient(await _app(backend))
     wrong = client.post(
         LOGIN, json={"email": "owner@example.test", "password": "nope"}, headers=HEADERS
     )
@@ -195,36 +195,36 @@ def test_a_wrong_password_and_an_unknown_email_get_the_same_answer() -> None:
     assert "set-cookie" not in wrong.headers
 
 
-def test_a_failed_attempt_is_committed_before_the_error_is_returned() -> None:
+async def test_a_failed_attempt_is_committed_before_the_error_is_returned() -> None:
     backend = Backend()
-    _signed_up(backend)
-    assert _login(TestClient(_app(backend)), password="nope") == 401
+    await _signed_up(backend)
+    assert _login(TestClient(await _app(backend)), password="nope") == 401
     assert backend.commits == 1
     assert backend.events.types() == ["login_failed"]
 
 
-def test_an_unverified_account_is_told_to_verify() -> None:
+async def test_an_unverified_account_is_told_to_verify() -> None:
     backend = Backend()
-    _signed_up(backend, verified=False)
-    response = TestClient(_app(backend)).post(
+    await _signed_up(backend, verified=False)
+    response = TestClient(await _app(backend)).post(
         LOGIN, json={"email": "owner@example.test", "password": PASSWORD}, headers=HEADERS
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "email_not_verified"
 
 
-def test_repeated_failures_are_rate_limited() -> None:
+async def test_repeated_failures_are_rate_limited() -> None:
     backend = Backend()
-    _signed_up(backend)
-    client = TestClient(_app(backend))
+    await _signed_up(backend)
+    client = TestClient(await _app(backend))
     assert [_login(client, password="nope") for _ in range(5)] == [401] * 5
     assert _login(client) == 429
 
 
-def test_login_from_another_site_is_refused() -> None:
+async def test_login_from_another_site_is_refused() -> None:
     backend = Backend()
-    _signed_up(backend)
-    client = TestClient(_app(backend))
+    await _signed_up(backend)
+    client = TestClient(await _app(backend))
     body = {"email": "owner@example.test", "password": PASSWORD}
     other = client.post(LOGIN, json=body, headers={"origin": "https://evil.example"})
     missing = client.post(LOGIN, json=body)
@@ -232,10 +232,10 @@ def test_login_from_another_site_is_refused() -> None:
     assert backend.sessions.rows == {}
 
 
-def test_me_needs_a_live_session() -> None:
+async def test_me_needs_a_live_session() -> None:
     backend = Backend()
-    _signed_up(backend)
-    client = TestClient(_app(backend))
+    await _signed_up(backend)
+    client = TestClient(await _app(backend))
     assert client.get(ME).status_code == 401
     assert _login(client) == 200
     response = client.get(ME)
@@ -243,10 +243,10 @@ def test_me_needs_a_live_session() -> None:
     assert response.json()["user"]["email"] == "owner@example.test"
 
 
-def test_logout_ends_the_session_and_clears_the_cookie() -> None:
+async def test_logout_ends_the_session_and_clears_the_cookie() -> None:
     backend = Backend()
-    _signed_up(backend)
-    client = TestClient(_app(backend))
+    await _signed_up(backend)
+    client = TestClient(await _app(backend))
     assert _login(client) == 200
     token = client.cookies[COOKIE]
     response = client.post("/api/v1/auth/logout", headers=HEADERS)
@@ -257,10 +257,10 @@ def test_logout_ends_the_session_and_clears_the_cookie() -> None:
     assert client.get(ME).status_code == 401
 
 
-def test_logout_everywhere_ends_other_browsers_too() -> None:
+async def test_logout_everywhere_ends_other_browsers_too() -> None:
     backend = Backend()
-    _signed_up(backend)
-    app = _app(backend)
+    await _signed_up(backend)
+    app = await _app(backend)
     laptop, phone = TestClient(app), TestClient(app)
     assert _login(laptop) == 200
     assert _login(phone) == 200
@@ -270,16 +270,18 @@ def test_logout_everywhere_ends_other_browsers_too() -> None:
     assert phone.get(ME).status_code == 401
 
 
-def test_logout_all_without_a_session_is_unauthorized() -> None:
-    client = TestClient(_app(Backend()))
+async def test_logout_all_without_a_session_is_unauthorized() -> None:
+    client = TestClient(await _app(Backend()))
     assert client.post("/api/v1/auth/logout-all", headers=HEADERS).status_code == 401
 
 
-def _tenant_handlers() -> tuple[TenantHandlers, UUID, UUID]:
+async def _tenant_handlers() -> tuple[TenantHandlers, UUID, UUID]:
     tenants, memberships, outbox = MemoryTenants(), MemoryMemberships(), MemoryOutbox()
     create = CreateTenant(tenants, outbox)
-    mine = create.execute(CreateTenantCommand(name="Mine", slug="mine", healthcare_enabled=True))
-    other = create.execute(
+    mine = await create.execute(
+        CreateTenantCommand(name="Mine", slug="mine", healthcare_enabled=True)
+    )
+    other = await create.execute(
         CreateTenantCommand(name="Other", slug="other", healthcare_enabled=False)
     )
     handlers = TenantHandlers(
@@ -291,14 +293,14 @@ def _tenant_handlers() -> tuple[TenantHandlers, UUID, UUID]:
     return handlers, mine.id.value, other.id.value
 
 
-def test_a_session_cookie_gives_a_client_principal_limited_to_its_tenants() -> None:
+async def test_a_session_cookie_gives_a_client_principal_limited_to_its_tenants() -> None:
     backend = Backend()
-    user_id = _signed_up(backend)
-    handlers, mine, other = _tenant_handlers()
+    user_id = await _signed_up(backend)
+    handlers, mine, other = await _tenant_handlers()
     backend.directory.rows[user_id] = [
         TenantAccess(tenant_id=mine, name="Mine", slug="mine", role="owner")
     ]
-    app = _app(backend)
+    app = await _app(backend)
     app.dependency_overrides[get_tenant_handlers] = lambda: handlers
     client = TestClient(app)
 
@@ -311,11 +313,11 @@ def test_a_session_cookie_gives_a_client_principal_limited_to_its_tenants() -> N
     assert client.get(f"/api/v1/tenants/{other}").status_code == 403
 
 
-def test_a_cookie_backed_change_from_another_site_is_refused() -> None:
+async def test_a_cookie_backed_change_from_another_site_is_refused() -> None:
     backend = Backend()
-    _signed_up(backend)
-    handlers, _mine, _other = _tenant_handlers()
-    app = _app(backend)
+    await _signed_up(backend)
+    handlers, _mine, _other = await _tenant_handlers()
+    app = await _app(backend)
     app.dependency_overrides[get_tenant_handlers] = lambda: handlers
     client = TestClient(app)
     assert _login(client) == 200

@@ -31,7 +31,7 @@ postgres_storage_mb                 = 131072
 postgres_high_availability          = false
 postgres_backup_retention_days      = 35
 postgres_entra_admin_object_id      = "00000000-0000-0000-0000-000000000000" # REPLACE
-postgres_entra_admin_principal_name = "sg-connect-dev-postgres-admins"        # REPLACE
+postgres_entra_admin_principal_name = "sg-connect-dev-postgres-admins"       # REPLACE
 
 postgres_geo_redundant_backup = false
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.modules.identity.infrastructure.repository import SqlUserRepository
 from connect.platform.auth.hydra import TokenClaims
@@ -19,36 +19,38 @@ from connect.platform.auth.principal import Principal
 from connect.platform.tenancy.context import apply_session_context
 from connect.platform.tenancy.directory import ACCESSIBLE_STATUSES, MembershipDirectory
 
-DirectoryFactory = Callable[[Session], MembershipDirectory]
+DirectoryFactory = Callable[[AsyncSession], MembershipDirectory]
 
 
 class SqlTokenPrincipalResolver:
     def __init__(
-        self, control_plane: sessionmaker[Session], *, directory: DirectoryFactory
+        self, control_plane: async_sessionmaker[AsyncSession], *, directory: DirectoryFactory
     ) -> None:
         self._control_plane = control_plane
         self._directory = directory
 
-    def resolve(self, claims: TokenClaims) -> Principal | None:
-        with self._control_plane() as session:
-            apply_session_context(
+    async def resolve(self, claims: TokenClaims) -> Principal | None:
+        async with self._control_plane() as session:
+            await apply_session_context(
                 session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
             )
-            tenant_id = session.execute(
-                text("SELECT id FROM tenants WHERE key = :key AND status = 'active'"),
-                {"key": claims.tenant_key},
+            tenant_id = (
+                await session.execute(
+                    text("SELECT id FROM tenants WHERE key = :key AND status = 'active'"),
+                    {"key": claims.tenant_key},
+                )
             ).scalar()
-            session.rollback()
+            await session.rollback()
             if tenant_id is None:
                 return None
-            user = SqlUserRepository(session).get(claims.user_id)
+            user = await SqlUserRepository(session).get(claims.user_id)
             if user is None or not user.is_active:
                 return None
             member = any(
                 item.tenant_id == tenant_id and item.lifecycle_status in ACCESSIBLE_STATUSES
-                for item in self._directory(session).tenants_for(user.id)
+                for item in await self._directory(session).tenants_for(user.id)
             )
-            session.rollback()
+            await session.rollback()
         if not member:
             return None
         # A token is bound to one tenant: the principal reaches that tenant only.

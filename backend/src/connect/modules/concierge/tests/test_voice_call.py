@@ -131,9 +131,9 @@ def _command(**changes: object) -> RequestVoiceCallCommand:
     return RequestVoiceCallCommand(**values)  # type: ignore[arg-type]
 
 
-def test_places_the_call_records_consent_and_tells_the_team() -> None:
+async def test_places_the_call_records_consent_and_tells_the_team() -> None:
     service, agent, log, notifier, _ = _service()
-    service.execute(_command())
+    await service.execute(_command())
     assert len(agent.placed) == 1
     to, first_message, _reference = agent.placed[0]
     assert to == "+17036297311"
@@ -147,85 +147,85 @@ def test_places_the_call_records_consent_and_tells_the_team() -> None:
     assert notifier.voice_calls == [("Sam", "+17036297311")]
 
 
-def test_no_call_without_consent() -> None:
+async def test_no_call_without_consent() -> None:
     service, agent, log, _, _ = _service()
     with pytest.raises(ConciergeInputError):
-        service.execute(_command(consent=False))
+        await service.execute(_command(consent=False))
     assert agent.placed == []
     assert log.records == {}
 
 
-def test_a_filled_honeypot_is_accepted_and_dropped() -> None:
+async def test_a_filled_honeypot_is_accepted_and_dropped() -> None:
     service, agent, log, _, _ = _service()
-    service.execute(_command(website="https://spam.example"))
+    await service.execute(_command(website="https://spam.example"))
     assert agent.placed == []
     assert log.records == {}
 
 
-def test_a_number_is_not_called_again_inside_the_cooldown() -> None:
+async def test_a_number_is_not_called_again_inside_the_cooldown() -> None:
     service, agent, _, _, clock = _service()
-    service.execute(_command(client_key="a"))
+    await service.execute(_command(client_key="a"))
     with pytest.raises(RateLimitedError):
-        service.execute(_command(client_key="b"))
+        await service.execute(_command(client_key="b"))
     assert len(agent.placed) == 1
     clock.advance(timedelta(hours=13))
-    service.execute(_command(client_key="c"))
+    await service.execute(_command(client_key="c"))
     assert len(agent.placed) == 2
 
 
-def test_mistyped_requests_do_not_use_up_the_visitor_allowance() -> None:
+async def test_mistyped_requests_do_not_use_up_the_visitor_allowance() -> None:
     service, agent, _, _, _ = _service()
     for _ in range(5):
         with pytest.raises(ConciergeInputError):
-            service.execute(_command(phone="12345"))
-    service.execute(_command())
+            await service.execute(_command(phone="12345"))
+    await service.execute(_command())
     assert len(agent.placed) == 1
 
 
-def test_one_visitor_address_is_limited() -> None:
+async def test_one_visitor_address_is_limited() -> None:
     service, agent, _, _, _ = _service()
-    service.execute(_command(phone="(703) 629-7311"))
-    service.execute(_command(phone="(703) 629-7312"))
+    await service.execute(_command(phone="(703) 629-7311"))
+    await service.execute(_command(phone="(703) 629-7312"))
     with pytest.raises(RateLimitedError) as excinfo:
-        service.execute(_command(phone="(703) 629-7313"))
+        await service.execute(_command(phone="(703) 629-7313"))
     assert excinfo.value.message == VOICE_RATE_LIMITED
     assert len(agent.placed) == 2
 
 
-def test_daily_cap_stops_new_calls() -> None:
+async def test_daily_cap_stops_new_calls() -> None:
     service, agent, _, _, _ = _service(daily_cap=2)
-    service.execute(_command(phone="(703) 629-7311", client_key="a"))
-    service.execute(_command(phone="(703) 629-7312", client_key="b"))
+    await service.execute(_command(phone="(703) 629-7311", client_key="a"))
+    await service.execute(_command(phone="(703) 629-7312", client_key="b"))
     with pytest.raises(ServiceUnavailableError):
-        service.execute(_command(phone="(703) 629-7313", client_key="c"))
+        await service.execute(_command(phone="(703) 629-7313", client_key="c"))
     assert len(agent.placed) == 2
 
 
-def test_a_failed_call_is_recorded_and_does_not_use_up_the_number() -> None:
+async def test_a_failed_call_is_recorded_and_does_not_use_up_the_number() -> None:
     failing = FakeVoiceAgent(error=ServiceUnavailableError("down"))
     service, agent, log, notifier, _ = _service(agent=failing)
     with pytest.raises(ServiceUnavailableError) as excinfo:
-        service.execute(_command())
+        await service.execute(_command())
     assert excinfo.value.message == VOICE_UNAVAILABLE
     (record,) = log.records.values()
     assert log.status[record.id] == "failed"
     assert log.failures[record.id] == "service_unavailable"
     assert notifier.voice_calls == []
     failing.error = None
-    service.execute(_command(client_key="other"))
+    await service.execute(_command(client_key="other"))
     assert len(agent.placed) == 1
 
 
-def test_an_unconfigured_agent_is_reported_without_the_provider_detail() -> None:
+async def test_an_unconfigured_agent_is_reported_without_the_provider_detail() -> None:
     service, _, _, _, _ = _service(agent=FakeVoiceAgent(error=IntegrationNotConfigured("no key")))
     with pytest.raises(ServiceUnavailableError) as excinfo:
-        service.execute(_command())
+        await service.execute(_command())
     assert "no key" not in excinfo.value.message
 
 
-def test_the_call_stands_when_the_team_notice_fails() -> None:
+async def test_the_call_stands_when_the_team_notice_fails() -> None:
     service, agent, log, _, _ = _service(notifier=MemoryNotifier(fail=True))
-    service.execute(_command())
+    await service.execute(_command())
     assert len(agent.placed) == 1
     (record,) = log.records.values()
     assert log.status[record.id] == "placed"

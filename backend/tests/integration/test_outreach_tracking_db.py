@@ -30,7 +30,7 @@ PERSON = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120"}
 SCANNER = {"user-agent": "Mozilla/5.0 (compatible; ProofpointURLDefense)"}
 
 
-def _send(rig: Rig, lead_id: UUID, *, test: bool = False) -> UUID:
+async def _send(rig: Rig, lead_id: UUID, *, test: bool = False) -> UUID:
     """A finished email, an hour ago, as the real clock sees it."""
     rig.use()
     when = utcnow() - timedelta(hours=1)
@@ -49,24 +49,26 @@ def _send(rig: Rig, lead_id: UUID, *, test: bool = False) -> UUID:
         finished_at=when,
     )
     store = SqlSendStore(rig.session)
-    assert store.begin(send)
-    store.finish(send.id, status="sent", message_id="m1", error="", now=when)
-    rig.session.commit()
+    assert await store.begin(send)
+    await store.finish(send.id, status="sent", message_id="m1", error="", now=when)
+    await rig.session.commit()
     return send.id
 
 
-def _events(rig: Rig) -> list[tuple[str, bool]]:
+async def _events(rig: Rig) -> list[tuple[str, bool]]:
     rig.use()
-    rows = rig.session.execute(
-        text("SELECT kind, likely_scanner FROM sales_events ORDER BY created_at")
+    rows = (
+        await rig.session.execute(
+            text("SELECT kind, likely_scanner FROM sales_events ORDER BY created_at")
+        )
     ).all()
-    rig.session.rollback()
+    await rig.session.rollback()
     return [(str(kind), bool(scanner)) for kind, scanner in rows]
 
 
-def test_an_open_is_recorded_and_a_forged_link_still_gets_the_image(rig: Rig) -> None:
-    lead = rig.hire("Example Co")
-    send = _send(rig, lead)
+async def test_an_open_is_recorded_and_a_forged_link_still_gets_the_image(rig: Rig) -> None:
+    lead = await rig.hire("Example Co")
+    send = await _send(rig, lead)
     good = open_url(rig.secrets, API, tenant_id=TENANT, send_id=send).replace(API, "")
 
     reply = rig.client.get(good, headers=PERSON)
@@ -74,26 +76,26 @@ def test_an_open_is_recorded_and_a_forged_link_still_gets_the_image(rig: Rig) ->
     assert reply.headers["content-type"] == "image/gif"
     assert reply.content.startswith(b"GIF89a")
     assert "no-store" in reply.headers["cache-control"]
-    assert _events(rig) == [("open", False)]
+    assert await _events(rig) == [("open", False)]
 
     forged = good[:-4] + "0000"
     again = rig.client.get(forged, headers=PERSON)
     assert again.status_code == 200
     assert again.content.startswith(b"GIF89a")
-    assert _events(rig) == [("open", False)]
+    assert await _events(rig) == [("open", False)]
 
 
-def test_a_visit_from_a_mail_scanner_is_marked_and_left_out_of_the_numbers(rig: Rig) -> None:
-    lead = rig.hire("Example Co")
-    send = _send(rig, lead)
+async def test_a_visit_from_a_mail_scanner_is_marked_and_left_out_of_the_numbers(rig: Rig) -> None:
+    lead = await rig.hire("Example Co")
+    send = await _send(rig, lead)
     link = open_url(rig.secrets, API, tenant_id=TENANT, send_id=send).replace(API, "")
     rig.client.get(link, headers=SCANNER)
     rig.client.get(link, headers=PERSON)
-    assert _events(rig) == [("open", True), ("open", False)]
+    assert await _events(rig) == [("open", True), ("open", False)]
 
     rig.use()
     store = SqlReportStore(rig.session)
-    [row] = store.contacts(
+    [row] = await store.contacts(
         TENANT,
         query="",
         since=None,
@@ -104,7 +106,7 @@ def test_a_visit_from_a_mail_scanner_is_marked_and_left_out_of_the_numbers(rig: 
         offset=0,
     )
     assert (row.opens, row.emails_sent) == (1, 1)
-    [with_scanners] = store.contacts(
+    [with_scanners] = await store.contacts(
         TENANT,
         query="",
         since=None,
@@ -115,12 +117,12 @@ def test_a_visit_from_a_mail_scanner_is_marked_and_left_out_of_the_numbers(rig: 
         offset=0,
     )
     assert with_scanners.opens == 2
-    rig.session.rollback()
+    await rig.session.rollback()
 
 
-def test_a_click_is_recorded_then_goes_only_to_the_address_that_was_signed(rig: Rig) -> None:
-    lead = rig.hire("Example Co")
-    send = _send(rig, lead)
+async def test_a_click_is_recorded_then_goes_only_to_the_address_that_was_signed(rig: Rig) -> None:
+    lead = await rig.hire("Example Co")
+    send = await _send(rig, lead)
     link = click_url(rig.secrets, API, tenant_id=TENANT, send_id=send, target=TARGET).replace(
         API, ""
     )
@@ -128,7 +130,7 @@ def test_a_click_is_recorded_then_goes_only_to_the_address_that_was_signed(rig: 
     moved = rig.client.get(link, headers=PERSON, follow_redirects=False)
     assert moved.status_code == 302
     assert moved.headers["location"] == TARGET
-    assert _events(rig) == [("click", False)]
+    assert await _events(rig) == [("click", False)]
 
     # The same token with another address is refused, so this is no open redirect.
     token = link.split("?")[0]
@@ -144,20 +146,20 @@ def test_a_click_is_recorded_then_goes_only_to_the_address_that_was_signed(rig: 
             f"{token}?u={quote(bad, safe='')}", headers=PERSON, follow_redirects=False
         )
         assert refused.status_code == 404
-    assert _events(rig) == [("click", False)]
+    assert await _events(rig) == [("click", False)]
 
 
-def test_a_test_email_is_never_tracked(rig: Rig) -> None:
-    lead = rig.hire("Example Co")
-    send = _send(rig, lead, test=True)
+async def test_a_test_email_is_never_tracked(rig: Rig) -> None:
+    lead = await rig.hire("Example Co")
+    send = await _send(rig, lead, test=True)
     link = open_url(rig.secrets, API, tenant_id=TENANT, send_id=send).replace(API, "")
     rig.client.get(link, headers=PERSON)
-    assert _events(rig) == []
+    assert await _events(rig) == []
 
 
-def test_results_are_private_to_the_organization(rig: Rig) -> None:
-    lead = rig.hire("Example Co")
-    send = _send(rig, lead)
+async def test_results_are_private_to_the_organization(rig: Rig) -> None:
+    lead = await rig.hire("Example Co")
+    send = await _send(rig, lead)
     rig.client.get(
         open_url(rig.secrets, API, tenant_id=TENANT, send_id=send).replace(API, ""),
         headers=PERSON,
@@ -165,7 +167,7 @@ def test_results_are_private_to_the_organization(rig: Rig) -> None:
     rig.use(OTHER)
     store = SqlReportStore(rig.session)
     assert (
-        store.contacts(
+        await store.contacts(
             OTHER,
             query="",
             since=None,
@@ -177,12 +179,14 @@ def test_results_are_private_to_the_organization(rig: Rig) -> None:
         )
         == []
     )
-    assert store.count_contacts(OTHER, query="", since=None, until=None, include_test=True) == 0
-    totals = store.totals(
+    assert (
+        await store.count_contacts(OTHER, query="", since=None, until=None, include_test=True) == 0
+    )
+    totals = await store.totals(
         OTHER, utcnow() - timedelta(days=1), utcnow() + timedelta(days=1), include_scanners=True
     )
     assert (totals.sent, totals.opened) == (0, 0)
     for table in ("sales_events", "sales_sends"):
-        assert rig.session.scalar(text(f"SELECT count(*) FROM {table}")) == 0
-    rig.session.rollback()
-    assert _events(rig) == [("open", False)]
+        assert await rig.session.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+    await rig.session.rollback()
+    assert await _events(rig) == [("open", False)]

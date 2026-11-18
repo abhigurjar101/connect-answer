@@ -1,6 +1,7 @@
 """Billing use cases: what staff do in the admin portal and what a tenant's administrator
 does on their own billing page. Every staff change needs a reason and is audited."""
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -101,11 +102,11 @@ class BillingDesk:
 
     # Plans
 
-    def plans(self, actor: BillingActor) -> list[Plan]:
+    async def plans(self, actor: BillingActor) -> list[Plan]:
         actor.require("billing.read")
-        return self._plans.list()
+        return await self._plans.list()
 
-    def update_plan(
+    async def update_plan(
         self,
         actor: BillingActor,
         plan_id: UUID,
@@ -120,7 +121,7 @@ class BillingDesk:
         """Change a plan. Existing subscriptions keep the price they were given."""
         actor.require("billing.manage")
         why = clean_reason(reason)
-        plan = self._plans.get(plan_id)
+        plan = await self._plans.get(plan_id)
         if plan is None:
             raise NotFoundError("plan not found")
         cleaned = validate_plan(
@@ -138,8 +139,8 @@ class BillingDesk:
             active=active,
         )
         now = self._clock()
-        self._plans.save(updated, now=now)
-        self._record(
+        await self._plans.save(updated, now=now)
+        await self._record(
             actor,
             action="billing.plan_updated",
             tenant_id=None,
@@ -153,14 +154,16 @@ class BillingDesk:
 
     # Accounts
 
-    def accounts(self, actor: BillingActor, *, query: str, limit: int, offset: int) -> AccountPage:
+    async def accounts(
+        self, actor: BillingActor, *, query: str, limit: int, offset: int
+    ) -> AccountPage:
         """One page of organizations with the plan and card each has, if any."""
         actor.require("billing.read")
         size, start = _page(limit, offset)
-        tenants, total = self._tenants.page(query=query.strip(), limit=size, offset=start)
+        tenants, total = await self._tenants.page(query=query.strip(), limit=size, offset=start)
         ids = [item.tenant_id for item in tenants]
-        subscriptions = self._subscriptions.for_tenants(ids)
-        cards = self._cards.for_tenants(ids)
+        subscriptions = await self._subscriptions.for_tenants(ids)
+        cards = await self._cards.for_tenants(ids)
         return AccountPage(
             items=[
                 Account(
@@ -173,7 +176,7 @@ class BillingDesk:
             total=total,
         )
 
-    def set_plan(
+    async def set_plan(
         self, actor: BillingActor, tenant_id: UUID, *, plan_id: UUID, reason: str
     ) -> Subscription:
         """Put an organization on a plan.
@@ -184,10 +187,10 @@ class BillingDesk:
         """
         actor.require("billing.manage")
         why = clean_reason(reason)
-        tenant = self._tenant(tenant_id)
+        tenant = await self._tenant(tenant_id)
         if tenant.lifecycle_status == "archived":
             raise ConflictError("this organization is archived")
-        plan = self._plans.get(plan_id)
+        plan = await self._plans.get(plan_id)
         if plan is None:
             raise NotFoundError("plan not found")
         if plan.kind != "organization":
@@ -197,7 +200,7 @@ class BillingDesk:
         if not plan.active:
             raise ConflictError("this plan is retired. Choose an active plan")
         now = self._clock()
-        current = self._subscriptions.get(tenant_id)
+        current = await self._subscriptions.get(tenant_id)
         if current is None:
             trial_ends = now + timedelta(days=plan.trial_days) if plan.trial_days else None
             updated = Subscription(
@@ -233,8 +236,8 @@ class BillingDesk:
                 plan_name=plan.name,
                 monthly_price_cents=plan.monthly_price_cents,
             )
-        self._subscriptions.save(updated, now=now)
-        self._record(
+        await self._subscriptions.save(updated, now=now)
+        await self._record(
             actor,
             action="billing.plan_set",
             tenant_id=tenant_id,
@@ -245,18 +248,18 @@ class BillingDesk:
         )
         return updated
 
-    def cancel(self, actor: BillingActor, tenant_id: UUID, *, reason: str) -> Subscription:
+    async def cancel(self, actor: BillingActor, tenant_id: UUID, *, reason: str) -> Subscription:
         """Stop charging an organization. It does not close the organization."""
         actor.require("billing.manage")
         why = clean_reason(reason)
-        tenant = self._tenant(tenant_id)
-        current = self._subscription(tenant_id)
+        tenant = await self._tenant(tenant_id)
+        current = await self._subscription(tenant_id)
         if current.status == "canceled":
             raise ConflictError("this subscription is already canceled")
         now = self._clock()
         updated = replace(current, status="canceled", canceled_at=now, retry_at=None)
-        self._subscriptions.save(updated, now=now)
-        self._record(
+        await self._subscriptions.save(updated, now=now)
+        await self._record(
             actor,
             action="billing.canceled",
             tenant_id=tenant_id,
@@ -266,18 +269,18 @@ class BillingDesk:
         )
         return updated
 
-    def retry(self, actor: BillingActor, tenant_id: UUID, *, reason: str) -> Subscription:
+    async def retry(self, actor: BillingActor, tenant_id: UUID, *, reason: str) -> Subscription:
         """Ask for a past-due subscription to be charged again on the next run."""
         actor.require("billing.manage")
         why = clean_reason(reason)
-        tenant = self._tenant(tenant_id)
-        current = self._subscription(tenant_id)
+        tenant = await self._tenant(tenant_id)
+        current = await self._subscription(tenant_id)
         if current.status != "past_due":
             raise ConflictError("only a past-due subscription can be retried")
         now = self._clock()
         updated = replace(current, retry_at=now)
-        self._subscriptions.save(updated, now=now)
-        self._record(
+        await self._subscriptions.save(updated, now=now)
+        await self._record(
             actor,
             action="billing.retry_requested",
             tenant_id=tenant_id,
@@ -289,36 +292,38 @@ class BillingDesk:
 
     # Invoices
 
-    def invoices(
+    async def invoices(
         self, actor: BillingActor, *, status: str | None, limit: int, offset: int
     ) -> InvoicePage:
         actor.require("billing.read")
         if status is not None and status not in INVOICE_STATUSES:
             raise ValidationError("unknown invoice status")
         size, start = _page(limit, offset)
-        found = self._invoices.list(tenant_id=None, status=status, limit=size, offset=start)
-        labels = self._tenants.describe(list({item.tenant_id for item in found}))
+        found = await self._invoices.list(tenant_id=None, status=status, limit=size, offset=start)
+        labels = await self._tenants.describe(list({item.tenant_id for item in found}))
         return InvoicePage(
             items=[InvoiceRow(invoice=item, tenant=labels.get(item.tenant_id)) for item in found],
-            total=self._invoices.count(tenant_id=None, status=status),
+            total=await self._invoices.count(tenant_id=None, status=status),
         )
 
-    def settle(self, actor: BillingActor, invoice_id: UUID, *, paid: bool, reason: str) -> Invoice:
+    async def settle(
+        self, actor: BillingActor, invoice_id: UUID, *, paid: bool, reason: str
+    ) -> Invoice:
         """Close an invoice whose charge has an unknown result, after staff looked it up
         in FluidPay. Nothing is charged here."""
         actor.require("billing.manage")
         why = clean_reason(reason)
-        invoice = self._invoices.get(invoice_id)
+        invoice = await self._invoices.get(invoice_id)
         if invoice is None:
             raise NotFoundError("invoice not found")
         if invoice.status not in ("uncertain", "charging"):
             raise ConflictError("this invoice has a known result")
         now = self._clock()
-        subscription = self._subscriptions.get(invoice.tenant_id, invoice.item)
+        subscription = await self._subscriptions.get(invoice.tenant_id, invoice.item)
         if paid:
             updated = replace(invoice, status="paid", paid_at=now, failure="")
             if subscription and subscription.next_charge_at == invoice.period_start:
-                self._subscriptions.save(
+                await self._subscriptions.save(
                     replace(
                         subscription,
                         status="active"
@@ -335,12 +340,12 @@ class BillingDesk:
                 invoice, status="failed", failure="Staff confirmed the charge did not go through."
             )
             if subscription and subscription.status in ("trialing", "active"):
-                self._subscriptions.save(
+                await self._subscriptions.save(
                     replace(subscription, status="past_due", retry_at=now), now=now
                 )
-        self._invoices.save(updated)
-        tenant = self._tenants.describe([invoice.tenant_id]).get(invoice.tenant_id)
-        self._record(
+        await self._invoices.save(updated)
+        tenant = (await self._tenants.describe([invoice.tenant_id])).get(invoice.tenant_id)
+        await self._record(
             actor,
             action="billing.invoice_settled_paid" if paid else "billing.invoice_settled_failed",
             tenant_id=invoice.tenant_id,
@@ -351,19 +356,19 @@ class BillingDesk:
         )
         return updated
 
-    def _tenant(self, tenant_id: UUID) -> TenantLabel:
-        tenant = self._tenants.describe([tenant_id]).get(tenant_id)
+    async def _tenant(self, tenant_id: UUID) -> TenantLabel:
+        tenant = (await self._tenants.describe([tenant_id])).get(tenant_id)
         if tenant is None:
             raise NotFoundError("tenant not found")
         return tenant
 
-    def _subscription(self, tenant_id: UUID) -> Subscription:
-        current = self._subscriptions.get(tenant_id)
+    async def _subscription(self, tenant_id: UUID) -> Subscription:
+        current = await self._subscriptions.get(tenant_id)
         if current is None:
             raise NotFoundError("this organization has no subscription")
         return current
 
-    def _record(
+    async def _record(
         self,
         actor: BillingActor,
         *,
@@ -373,7 +378,7 @@ class BillingDesk:
         reason: str,
         now: datetime,
     ) -> None:
-        self._audit.record(
+        await self._audit.record(
             actor_id=actor.user_id,
             actor_email=actor.email,
             action=action,
@@ -410,16 +415,18 @@ class TenantBilling:
         self._payments = payments
         self._clock = clock or utcnow
 
-    def overview(self, tenant_id: UUID, *, administrator: bool) -> BillingOverview:
+    async def overview(self, tenant_id: UUID, *, administrator: bool) -> BillingOverview:
         if not administrator:
             raise PermissionDeniedError("only a tenant administrator can see billing")
         return BillingOverview(
-            subscription=self._subscriptions.get(tenant_id),
-            card=self._cards.get(tenant_id),
-            invoices=self._invoices.list(tenant_id=tenant_id, status=None, limit=24, offset=0),
+            subscription=await self._subscriptions.get(tenant_id),
+            card=await self._cards.get(tenant_id),
+            invoices=await self._invoices.list(
+                tenant_id=tenant_id, status=None, limit=24, offset=0
+            ),
         )
 
-    def save_card(
+    async def save_card(
         self,
         tenant_id: UUID,
         *,
@@ -436,8 +443,10 @@ class TenantBilling:
         cleaned = token.strip()
         if not cleaned or len(cleaned) > 200:
             raise ValidationError("the card could not be read. Enter it again")
-        previous = self._cards.get(tenant_id)
-        saved = self._payments.save_card(token=cleaned, description=organization, email=email)
+        previous = await self._cards.get(tenant_id)
+        saved = await asyncio.to_thread(
+            self._payments.save_card, token=cleaned, description=organization, email=email
+        )
         card = Card(
             tenant_id=tenant_id,
             customer_id=saved.customer_id,
@@ -447,7 +456,7 @@ class TenantBilling:
             expires=saved.expires,
             updated_at=self._clock(),
         )
-        self._cards.save(card, by=by)
+        await self._cards.save(card, by=by)
         if previous is not None and previous.customer_id != card.customer_id:
-            self._payments.forget_card(customer_id=previous.customer_id)
+            await asyncio.to_thread(self._payments.forget_card, customer_id=previous.customer_id)
         return card

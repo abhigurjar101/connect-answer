@@ -8,7 +8,7 @@ AI being down or switched off, and the monthly limits.
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -132,9 +132,9 @@ class Rig:
             assert self.add(item["text"], item["kind"]).status_code == 201
 
 
-def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
-    with tenant_dbs.session(tenant) as session:
-        SalesDesk(
+async def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
+    async with tenant_dbs.session(tenant) as session:
+        await SalesDesk(
             agents=SqlAgentStore(session),
             leads=SqlLeadStore(session),
             templates=SqlTemplateStore(session),
@@ -143,16 +143,16 @@ def _hire(tenant_dbs: TenantDatabases, tenant: UUID) -> None:
             groups=SqlGroupStore(session),
             clock=lambda: NOW,
         ).hire(Actor(user_id=USER, administrator=True), tenant, business_name="Example Co")
-        session.commit()
+        await session.commit()
 
 
 @pytest.fixture
-def rig(
+async def rig(
     database_urls: DatabaseUrls,
     admin_engine: Engine,
     tenant_dbs: TenantDatabases,
     clean_database: None,
-) -> Iterator[Rig]:
+) -> AsyncIterator[Rig]:
     with admin_engine.begin() as connection:
         for tenant, slug in ((A, "alpha"), (B, "beta"), (NOT_HIRED, "gamma")):
             connection.execute(
@@ -164,10 +164,10 @@ def rig(
                 {"id": tenant, "name": slug.title(), "slug": slug, "now": NOW},
             )
     tenant_dbs.provision_all()
-    _hire(tenant_dbs, A)
-    _hire(tenant_dbs, B)
+    await _hire(tenant_dbs, A)
+    await _hire(tenant_dbs, B)
     dispose_engine()
-    set_databases(None)
+    await set_databases(None)
     app = create_app(
         database_urls.settings(
             auth_dev_bypass=True,
@@ -180,12 +180,19 @@ def rig(
     writer = FakeWriter()
     pages = FakePages()
     state: dict[str, Rig] = {}
+
+    async def role(_s: Any, _t: Any, _u: Any) -> str | None:
+        return state["rig"].role
+
+    async def paid(_s: Any, _t: Any, _k: Any) -> bool:
+        return state["rig"].paid
+
     app.state.outreach = replace(
         app.state.outreach,
         writer=writer,
         pages=pages,
-        member_role=lambda _s, _t, _u: state["rig"].role,
-        has_employee=lambda _s, _t, _k: state["rig"].paid,
+        member_role=role,
+        has_employee=paid,
     )
     state["rig"] = Rig(TestClient(app), tenant_dbs, writer, pages)
     try:
@@ -331,7 +338,7 @@ def test_bad_facts_are_refused_with_a_reason(rig: Rig) -> None:
     assert rig.facts() == []
 
 
-def test_one_organization_cannot_see_or_change_anothers_facts(rig: Rig) -> None:
+async def test_one_organization_cannot_see_or_change_anothers_facts(rig: Rig) -> None:
     mine = rig.add("Only organization Alpha should ever see this.").json()
     assert rig.facts(tenant=B) == []
     assert rig.get("/brain", tenant=B).json()["used"] == 0
@@ -347,8 +354,8 @@ def test_one_organization_cannot_see_or_change_anothers_facts(rig: Rig) -> None:
     # And a Beta caller cannot use Alpha's route.
     assert rig.get("/brain", tenant=A, allowed=B).status_code == 403
     # Beta's own database never held the fact.
-    with rig.tenant_dbs.session(B) as session:
-        assert session.scalar(text("SELECT count(*) FROM sales_brain_facts")) == 0
+    async with rig.tenant_dbs.session(B) as session:
+        assert await session.scalar(text("SELECT count(*) FROM sales_brain_facts")) == 0
 
 
 # Teaching
@@ -478,7 +485,7 @@ def test_asking_sam(rig: Rig) -> None:
     assert rig.post("/brain/ask", {}).status_code == 400
 
 
-def test_asking_when_the_ai_is_down_or_the_month_is_used_up(rig: Rig) -> None:
+async def test_asking_when_the_ai_is_down_or_the_month_is_used_up(rig: Rig) -> None:
     rig.teach_five()
     before = rig.left("ask")
     rig.writer.error = "The AI service did not answer. Try again in a minute."
@@ -487,11 +494,11 @@ def test_asking_when_the_ai_is_down_or_the_month_is_used_up(rig: Rig) -> None:
 
     rig.writer.error = ""
     period = datetime.now(UTC).strftime("%Y-%m")
-    with rig.tenant_dbs.session(A) as session:
+    async with rig.tenant_dbs.session(A) as session:
         usage = SqlUsageStore(session)
         for _ in range(LIMITS["ask"]):
-            usage.use(A, period, "ask", LIMITS["ask"])
-        session.commit()
+            await usage.use(A, period, "ask", LIMITS["ask"])
+        await session.commit()
     spent = rig.post("/brain/ask", {"question": "One too many?"})
     assert spent.status_code == 409 and "most questions" in spent.json()["error"]["message"]
     assert rig.left("ask") == 0
@@ -623,10 +630,10 @@ def test_a_read_that_cannot_work_says_why(rig: Rig) -> None:
     assert rig.get("/brain/profile").json()["found"] is False
 
 
-def test_only_one_read_at_a_time(rig: Rig) -> None:
+async def test_only_one_read_at_a_time(rig: Rig) -> None:
     _site(rig.pages)
-    with rig.tenant_dbs.session(A) as session:
-        session.execute(
+    async with rig.tenant_dbs.session(A) as session:
+        await session.execute(
             text(
                 "INSERT INTO sales_brain_crawls (id, tenant_id, url, status, pages_found,"
                 " pages_read, facts_added, error, created_at) VALUES (gen_random_uuid(), :t,"
@@ -634,7 +641,7 @@ def test_only_one_read_at_a_time(rig: Rig) -> None:
             ),
             {"t": A, "u": SITE},
         )
-        session.commit()
+        await session.commit()
     busy = rig.post("/brain/crawl", {"url": SITE})
     assert busy.status_code == 409 and "already reading" in busy.json()["error"]["message"]
     # Another organization is not held up by it.
@@ -651,13 +658,13 @@ def test_the_website_read_works_without_an_ai_key(rig: Rig) -> None:
     assert "your prices" in profile["missing"]
 
 
-def test_the_profile_and_reads_belong_to_one_organization(rig: Rig) -> None:
+async def test_the_profile_and_reads_belong_to_one_organization(rig: Rig) -> None:
     _site(rig.pages)
     rig.writer.answers = [PROFILE, CRAWL_FACTS]
     rig.post("/brain/crawl", {"url": SITE})
     other = rig.get("/brain/profile", tenant=B).json()
     assert other["found"] is False and other["crawls"] == []
     assert rig.facts(tenant=B) == []
-    with rig.tenant_dbs.session(B) as session:
+    async with rig.tenant_dbs.session(B) as session:
         for table in ("sales_brain_crawls", "sales_business_profiles", "sales_brain_pages"):
-            assert session.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+            assert await session.scalar(text(f"SELECT count(*) FROM {table}")) == 0

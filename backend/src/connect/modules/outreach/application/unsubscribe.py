@@ -66,23 +66,23 @@ class UnsubscribeDesk:
         self._leads = leads
         self._clock = clock or utcnow
 
-    def lookup(self, tenant_id: UUID, lead_id: UUID) -> Subscriber | None:
-        lead = self._leads.get(tenant_id, lead_id)
+    async def lookup(self, tenant_id: UUID, lead_id: UUID) -> Subscriber | None:
+        lead = await self._leads.get(tenant_id, lead_id)
         if lead is None:
             return None
-        agent = self._agents.get(tenant_id)
+        agent = await self._agents.get(tenant_id)
         return Subscriber(
             masked_address=mask(lead.email),
             business_name=agent.settings.business_name if agent else "",
             already_stopped=lead.status != "active",
         )
 
-    def confirm(self, tenant_id: UUID, lead_id: UUID) -> bool:
+    async def confirm(self, tenant_id: UUID, lead_id: UUID) -> bool:
         """Stop emails to this lead for good. Doing it twice changes nothing. A lead who
         was already stopped for another reason stays stopped. False for an unknown lead."""
-        lead = self._leads.get(tenant_id, lead_id)
+        lead = await self._leads.get(tenant_id, lead_id)
         if lead is None:
             return False
         if lead.status == "active":
-            self._leads.set_status(tenant_id, lead_id, "unsubscribed", now=self._clock())
+            await self._leads.set_status(tenant_id, lead_id, "unsubscribed", now=self._clock())
         return True

@@ -6,18 +6,18 @@ from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.common.ids import new_id
 from connect.platform.messaging.models import InboxRow, OutboxRow
 
 
 class Inbox(Protocol):
-    def record(self, *, tenant_id: UUID, message_id: UUID, received_at: datetime) -> bool: ...
+    async def record(self, *, tenant_id: UUID, message_id: UUID, received_at: datetime) -> bool: ...
 
 
 class SqlOutbox:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     def append(
@@ -44,12 +44,12 @@ class SqlOutbox:
 
 
 class SqlInbox:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def record(self, *, tenant_id: UUID, message_id: UUID, received_at: datetime) -> bool:
+    async def record(self, *, tenant_id: UUID, message_id: UUID, received_at: datetime) -> bool:
         try:
-            with self._session.begin_nested():
+            async with self._session.begin_nested():
                 self._session.add(
                     InboxRow(
                         id=new_id(),
@@ -58,7 +58,7 @@ class SqlInbox:
                         received_at=received_at,
                     )
                 )
-                self._session.flush()
+                await self._session.flush()
         except IntegrityError:
             return False
         return True

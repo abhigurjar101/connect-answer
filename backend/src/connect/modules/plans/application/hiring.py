@@ -90,27 +90,27 @@ class EmployeeDesk:
         self._charger = charger
         self._clock = clock or utcnow
 
-    def team(self, tenant_id: UUID, *, setup_complete: bool) -> Team:
-        hired = {item.item: item for item in self._subscriptions.employees(tenant_id)}
+    async def team(self, tenant_id: UUID, *, setup_complete: bool) -> Team:
+        hired = {item.item: item for item in await self._subscriptions.employees(tenant_id)}
         return Team(
             offers=[
                 Offer(
                     employee=employee,
-                    plan=self._plan(employee.key),
+                    plan=await self._plan(employee.key),
                     subscription=hired.get(employee.key),
                 )
                 for employee in CATALOG
             ],
-            card=self._cards.get(tenant_id),
+            card=await self._cards.get(tenant_id),
             setup_complete=setup_complete,
         )
 
-    def has(self, tenant_id: UUID, key: str) -> bool:
+    async def has(self, tenant_id: UUID, key: str) -> bool:
         """Whether the organization has paid for this employee and may use it."""
-        current = self._subscriptions.get(tenant_id, key)
+        current = await self._subscriptions.get(tenant_id, key)
         return current is not None and current.gives_access
 
-    def hire(
+    async def hire(
         self,
         tenant_id: UUID,
         key: str,
@@ -132,24 +132,24 @@ class EmployeeDesk:
         employee = find_employee(key)
         if employee is None:
             raise NotFoundError("AI employee not found")
-        plan = self._plan(employee.key)
+        plan = await self._plan(employee.key)
         if not employee.available or plan is None:
             raise ConflictError(f"{employee.name} cannot be hired yet")
-        current = self._subscriptions.get(tenant_id, employee.key)
+        current = await self._subscriptions.get(tenant_id, employee.key)
         if current is not None and current.gives_access:
             return HireResult(hired=True, message="")
         if complimentary:
             # The price is fixed at zero on the subscription, so the monthly run moves
             # it on each month without an invoice, whatever the list price becomes.
             plan = replace(plan, monthly_price_cents=0, trial_days=0)
-        if plan.monthly_price_cents > 0 and self._cards.get(tenant_id) is None:
+        if plan.monthly_price_cents > 0 and await self._cards.get(tenant_id) is None:
             raise ValidationError("add a card first")
 
         now = self._clock()
         # A trial is given once. Hiring again after canceling is charged at once.
         if current is None and plan.trial_days > 0:
             trial_ends = now + timedelta(days=plan.trial_days)
-            self._subscriptions.save(
+            await self._subscriptions.save(
                 self._new(tenant_id, employee, plan, now=now, trial_ends=trial_ends), now=now
             )
             return HireResult(hired=True, message="")
@@ -163,15 +163,15 @@ class EmployeeDesk:
             # saved a new card since the last try".
             last_attempt_at=now,
         )
-        self._subscriptions.save(pending, now=now)
-        outcome = self._charger.charge(pending, now=now)
+        await self._subscriptions.save(pending, now=now)
+        outcome = await self._charger.charge(pending, now=now)
         if outcome == "paid" or (outcome == "skipped" and plan.monthly_price_cents == 0):
             return HireResult(hired=True, message="")
         if outcome == "failed":
-            invoice = self._invoices.for_period(tenant_id, now, employee.key)
+            invoice = await self._invoices.for_period(tenant_id, now, employee.key)
             # Stop here. A declined hire is not retried days later behind the
             # customer's back: they fix the card and press Hire again.
-            self._subscriptions.save(
+            await self._subscriptions.save(
                 replace(
                     pending,
                     status="canceled",
@@ -189,20 +189,20 @@ class EmployeeDesk:
             )
         return HireResult(hired=False, message=UNCERTAIN)
 
-    def cancel(self, tenant_id: UUID, key: str, *, administrator: bool) -> Subscription:
+    async def cancel(self, tenant_id: UUID, key: str, *, administrator: bool) -> Subscription:
         """Stop paying for an AI employee. Access ends now and nothing is refunded."""
         if not administrator:
             raise PermissionDeniedError("only a tenant administrator can cancel an AI employee")
-        current = self._subscriptions.get(tenant_id, key)
+        current = await self._subscriptions.get(tenant_id, key)
         if current is None or current.status == "canceled":
             raise ConflictError("this AI employee is not hired")
         now = self._clock()
         updated = replace(current, status="canceled", canceled_at=now, retry_at=None)
-        self._subscriptions.save(updated, now=now)
+        await self._subscriptions.save(updated, now=now)
         return updated
 
-    def _plan(self, key: str) -> Plan | None:
-        plan = self._plans.by_key(key)
+    async def _plan(self, key: str) -> Plan | None:
+        plan = await self._plans.by_key(key)
         if plan is None or plan.kind != "employee" or not plan.active:
             return None
         return plan

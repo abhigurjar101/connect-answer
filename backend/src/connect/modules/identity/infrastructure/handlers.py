@@ -5,10 +5,11 @@ transaction and sends the email. If sending fails, the relay rolls the token bac
 retries, so a stored token always belongs to an email that left.
 """
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.ports import EmailSender
 from connect.modules.identity.application.emails import (
@@ -29,7 +30,7 @@ from connect.platform.messaging.contracts import (
 )
 from connect.platform.messaging.relay import OutboxHandler, OutboxMessage
 
-Compose = Callable[[Session, User], Email | None]
+Compose = Callable[[AsyncSession, User], Awaitable[Email | None]]
 
 
 def _user_id(message: OutboxMessage) -> UUID:
@@ -40,35 +41,37 @@ def _user_id(message: OutboxMessage) -> UUID:
 
 
 def _handler(sender: EmailSender, compose: Compose) -> OutboxHandler:
-    def handle(session: Session, message: OutboxMessage) -> None:
-        user = SqlUserRepository(session).get(_user_id(message))
+    async def handle(session: AsyncSession, message: OutboxMessage) -> None:
+        user = await SqlUserRepository(session).get(_user_id(message))
         # The account may have been removed or disabled since the event was queued.
         if user is None or not user.is_active:
             return
-        email = compose(session, user)
+        email = await compose(session, user)
         if email is not None:
-            sender.send(to=user.email, subject=email.subject, body=email.body)
+            await asyncio.to_thread(
+                sender.send, to=user.email, subject=email.subject, body=email.body
+            )
 
     return handle
 
 
 def build_account_handlers(sender: EmailSender, *, web_base_url: str) -> dict[str, OutboxHandler]:
-    def verification(session: Session, user: User) -> Email | None:
+    async def verification(session: AsyncSession, user: User) -> Email | None:
         if user.is_verified:
             return None
-        token = IssueToken(tokens=SqlTokenStore(session)).execute(user.id, "verify_email")
+        token = await IssueToken(tokens=SqlTokenStore(session)).execute(user.id, "verify_email")
         return verification_email(full_name=user.full_name, web_base_url=web_base_url, token=token)
 
-    def password_reset(session: Session, user: User) -> Email | None:
-        token = IssueToken(tokens=SqlTokenStore(session)).execute(user.id, "reset_password")
+    async def password_reset(session: AsyncSession, user: User) -> Email | None:
+        token = await IssueToken(tokens=SqlTokenStore(session)).execute(user.id, "reset_password")
         return password_reset_email(
             full_name=user.full_name, web_base_url=web_base_url, token=token
         )
 
-    def duplicate(_session: Session, user: User) -> Email | None:
+    async def duplicate(_session: AsyncSession, user: User) -> Email | None:
         return duplicate_registration_email(full_name=user.full_name, web_base_url=web_base_url)
 
-    def changed(_session: Session, user: User) -> Email | None:
+    async def changed(_session: AsyncSession, user: User) -> Email | None:
         return password_changed_email(full_name=user.full_name)
 
     return {

@@ -111,70 +111,70 @@ def test_settings_check_links_alert_addresses_and_hot_rules() -> None:
 # Several emails
 
 
-def test_up_to_ten_emails_and_the_first_is_the_default() -> None:
+async def test_up_to_ten_emails_and_the_first_is_the_default() -> None:
     world = World()
-    world.hired()
-    first = world.desk.add_template(
+    await world.hired()
+    first = await world.desk.add_template(
         TENANT, name="Intro", template=clean_template(subject="A", body="Body A")
     )
     assert first.is_default
     for number in range(9):
-        world.desk.add_template(
+        await world.desk.add_template(
             TENANT, name=f"Email {number}", template=clean_template(subject="B", body="Body B")
         )
     with pytest.raises(ConflictError, match="at most 10"):
-        world.desk.add_template(
+        await world.desk.add_template(
             TENANT, name="Too many", template=clean_template(subject="C", body="C")
         )
     with pytest.raises(ConflictError, match="name"):
-        world.desk.update_template(
+        await world.desk.update_template(
             TENANT,
-            world.desk.templates(TENANT)[1].id,
+            (await world.desk.templates(TENANT))[1].id,
             name="intro",
             template=clean_template(subject="B", body="B"),
         )
 
 
-def test_the_default_cannot_be_removed_until_another_is_default() -> None:
+async def test_the_default_cannot_be_removed_until_another_is_default() -> None:
     world = World()
-    world.hired()
-    first = world.desk.add_template(
+    await world.hired()
+    first = await world.desk.add_template(
         TENANT, name="One", template=clean_template(subject="A", body="A")
     )
-    second = world.desk.add_template(
+    second = await world.desk.add_template(
         TENANT, name="Two", template=clean_template(subject="B", body="B")
     )
     with pytest.raises(ConflictError, match="default"):
-        world.desk.delete_template(TENANT, first.id)
-    world.desk.make_default(TENANT, second.id)
-    world.desk.delete_template(TENANT, first.id)
-    assert [item.name for item in world.desk.templates(TENANT)] == ["Two"]
-    assert world.templates.get(TENANT) is not None
+        await world.desk.delete_template(TENANT, first.id)
+    await world.desk.make_default(TENANT, second.id)
+    await world.desk.delete_template(TENANT, first.id)
+    assert [item.name for item in await world.desk.templates(TENANT)] == ["Two"]
+    assert await world.templates.get(TENANT) is not None
 
 
 # Groups and who gets which email
 
 
-def _world_with_groups() -> tuple[World, dict[str, object]]:
+async def _world_with_groups() -> tuple[World, dict[str, object]]:
     world = World()
-    _ready(world, leads=4)
+    await _ready(world, leads=4)
     desk = world.desk
-    other = desk.add_template(
+    other = await desk.add_template(
         TENANT,
         name="Dentists",
         template=clean_template(
             subject="Dentists, {{firstName}}", body="Hi dentist {{firstName}}."
         ),
     )
-    group = desk.add_group(TENANT, name="Dentists", template_id=other.id)
+    group = await desk.add_group(TENANT, name="Dentists", template_id=other.id)
     leads = sorted(world.leads.rows.values(), key=lambda item: item.email)
-    desk.change_members(TENANT, group.id, [leads[0].id, leads[1].id], add=True)
+    await desk.change_members(TENANT, group.id, [leads[0].id, leads[1].id], add=True)
     return world, {"template": other, "group": group, "leads": leads}
 
 
-def test_a_group_with_an_email_sends_that_email_to_its_members() -> None:
-    world, made = _world_with_groups()
-    world.sender.run(TENANT, administrator=True)
+async def test_a_group_with_an_email_sends_that_email_to_its_members() -> None:
+    world, made = await _world_with_groups()
+    await world.sender.run(TENANT, administrator=True)
     subjects = sorted(item.subject for item in world.sends.rows.values())
     assert subjects == [
         "Dentists, Lead0",
@@ -186,19 +186,19 @@ def test_a_group_with_an_email_sends_that_email_to_its_members() -> None:
     assert {item.template_id for item in world.sends.rows.values()} >= {template.id}  # type: ignore[attr-defined]
 
 
-def test_sending_to_one_group_reaches_only_that_group() -> None:
-    world, made = _world_with_groups()
+async def test_sending_to_one_group_reaches_only_that_group() -> None:
+    world, made = await _world_with_groups()
     group = made["group"]
-    result = world.sender.run(TENANT, administrator=True, group_id=group.id)  # type: ignore[attr-defined]
+    result = await world.sender.run(TENANT, administrator=True, group_id=group.id)  # type: ignore[attr-defined]
     assert result.sent == 2
-    assert world.sender.overview(TENANT).waiting == 2
+    assert (await world.sender.overview(TENANT)).waiting == 2
 
 
-def test_sending_one_email_to_chosen_leads() -> None:
-    world, made = _world_with_groups()
+async def test_sending_one_email_to_chosen_leads() -> None:
+    world, made = await _world_with_groups()
     leads = made["leads"]
-    default = world.desk.templates(TENANT)[0]
-    result = world.sender.run(
+    default = (await world.desk.templates(TENANT))[0]
+    result = await world.sender.run(
         TENANT,
         administrator=True,
         lead_ids=[leads[0].id, leads[3].id],  # type: ignore[index]
@@ -208,59 +208,59 @@ def test_sending_one_email_to_chosen_leads() -> None:
     assert all(item.subject.startswith("Quick question") for item in world.sends.rows.values())
 
 
-def test_a_lead_of_its_own_email_beats_its_group() -> None:
-    world, made = _world_with_groups()
+async def test_a_lead_of_its_own_email_beats_its_group() -> None:
+    world, made = await _world_with_groups()
     leads = made["leads"]
-    third = world.desk.add_template(
+    third = await world.desk.add_template(
         TENANT, name="VIP", template=clean_template(subject="VIP {{firstName}}", body="Hello VIP.")
     )
     lead = leads[0]  # type: ignore[index]
     world.leads.rows[lead.id] = replace(world.leads.rows[lead.id], template_id=third.id)
-    world.sender.run(TENANT, administrator=True, lead_ids=[lead.id])
+    await world.sender.run(TENANT, administrator=True, lead_ids=[lead.id])
     assert [item.subject for item in world.sends.rows.values()] == ["VIP Lead0"]
 
 
-def test_a_deleted_email_falls_back_to_the_default() -> None:
-    world, made = _world_with_groups()
+async def test_a_deleted_email_falls_back_to_the_default() -> None:
+    world, made = await _world_with_groups()
     template = made["template"]
-    world.desk.delete_template(TENANT, template.id)  # type: ignore[attr-defined]
-    world.sender.run(TENANT, administrator=True)
+    await world.desk.delete_template(TENANT, template.id)  # type: ignore[attr-defined]
+    await world.sender.run(TENANT, administrator=True)
     assert all(item.subject.startswith("Quick question") for item in world.sends.rows.values())
 
 
-def test_unknown_groups_and_emails_are_refused() -> None:
-    world, _ = _world_with_groups()
+async def test_unknown_groups_and_emails_are_refused() -> None:
+    world, _ = await _world_with_groups()
     with pytest.raises(NotFoundError):
-        world.sender.run(TENANT, administrator=True, group_id=uuid4())
+        await world.sender.run(TENANT, administrator=True, group_id=uuid4())
     with pytest.raises(NotFoundError):
-        world.sender.run(TENANT, administrator=True, template_id=uuid4())
+        await world.sender.run(TENANT, administrator=True, template_id=uuid4())
     with pytest.raises(NotFoundError):
-        world.desk.add_group(TENANT, name="X", template_id=uuid4())
+        await world.desk.add_group(TENANT, name="X", template_id=uuid4())
 
 
-def test_group_names_are_unique_and_removing_a_group_keeps_its_leads() -> None:
-    world, made = _world_with_groups()
+async def test_group_names_are_unique_and_removing_a_group_keeps_its_leads() -> None:
+    world, made = await _world_with_groups()
     with pytest.raises(ConflictError):
-        world.desk.add_group(TENANT, name="dentists", template_id=None)
+        await world.desk.add_group(TENANT, name="dentists", template_id=None)
     group = made["group"]
-    world.desk.delete_group(TENANT, group.id)  # type: ignore[attr-defined]
+    await world.desk.delete_group(TENANT, group.id)  # type: ignore[attr-defined]
     assert len(world.leads.rows) == 4
-    assert world.desk.groups(TENANT) == []
+    assert await world.desk.groups(TENANT) == []
 
 
-def test_members_can_be_added_once_and_removed() -> None:
-    world, made = _world_with_groups()
+async def test_members_can_be_added_once_and_removed() -> None:
+    world, made = await _world_with_groups()
     leads = made["leads"]
     group = made["group"]
     ids = [lead.id for lead in leads]  # type: ignore[attr-defined]
-    assert world.desk.change_members(TENANT, group.id, ids, add=True) == 2  # type: ignore[attr-defined]
-    assert world.desk.change_members(TENANT, group.id, ids[:1], add=False) == 1  # type: ignore[attr-defined]
-    assert world.desk.groups(TENANT)[0].size == 3
+    assert await world.desk.change_members(TENANT, group.id, ids, add=True) == 2  # type: ignore[attr-defined]
+    assert await world.desk.change_members(TENANT, group.id, ids[:1], add=False) == 1  # type: ignore[attr-defined]
+    assert (await world.desk.groups(TENANT))[0].size == 3
 
 
-def test_a_test_send_can_use_any_saved_email() -> None:
-    world, made = _world_with_groups()
+async def test_a_test_send_can_use_any_saved_email() -> None:
+    world, made = await _world_with_groups()
     template = made["template"]
-    world.sender.send_test(TENANT, template_id=template.id)  # type: ignore[attr-defined]
+    await world.sender.send_test(TENANT, template_id=template.id)  # type: ignore[attr-defined]
     assert b"Dentists" in world.google.sent[-1]
     assert clean_lead is not None and OWNER is not None

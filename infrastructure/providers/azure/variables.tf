@@ -227,3 +227,15 @@ variable "budget_contact_emails" {
   type    = list(string)
   default = []
 }
+
+variable "image_signing_key" {
+  description = "Create the cosign image-signing key in this environment's Key Vault (prod only)."
+  type        = bool
+  default     = false
+}
+
+variable "image_signer_principal_ids" {
+  description = "Object ids allowed to sign with that key (the pipeline's signing service connection)."
+  type        = list(string)
+  default     = []
+}

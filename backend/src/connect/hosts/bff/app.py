@@ -19,6 +19,9 @@ grants nothing itself: who may do what is decided by the API on every call.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -133,29 +136,42 @@ def _identity(bff: Bff) -> IdentityRuntime:
     )
 
 
-def _tenant_keys(bff: Bff, tenant_ids: list[UUID]) -> dict[UUID, tuple[str, str]]:
+async def _tenant_keys(bff: Bff, tenant_ids: list[UUID]) -> dict[UUID, tuple[str, str]]:
     """Registry key and name of each tenant, for active tenants only."""
     if not tenant_ids:
         return {}
     session = bff.databases.control_plane()
     try:
-        apply_session_context(
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
-        rows = session.execute(
-            text("SELECT id, key, name FROM tenants WHERE id = ANY(:ids) AND status = 'active'"),
-            {"ids": tenant_ids},
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT id, key, name FROM tenants WHERE id = ANY(:ids) AND status = 'active'"
+                ),
+                {"ids": tenant_ids},
+            )
         ).all()
-        session.rollback()
+        await session.rollback()
     finally:
-        session.close()
+        await session.close()
     return {row.id: (row.key, row.name) for row in rows}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings or load_settings()
     configure_logging(resolved)
-    app = FastAPI(title="Connect Answer BFF", version="0.1.0", openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        app.state.http = httpx.AsyncClient(timeout=30.0)
+        try:
+            yield
+        finally:
+            await app.state.http.aclose()
+
+    app = FastAPI(title="Connect Answer BFF", version="0.1.0", openapi_url=None, lifespan=lifespan)
     install_error_handlers(app)
     app.add_middleware(
         CORSMiddleware,
@@ -177,24 +193,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.bff = Bff(resolved, databases, hydra, BffStore(databases.platform, box))
         app.state.backchannel = HydraTokenVerifier(issuer=resolved.hydra_public_url)
-    app.state.http = httpx.Client(timeout=30.0)
 
     @app.get("/health/live")
     def live() -> dict[str, str]:
         return {"status": "live"}
 
     @app.get("/health/ready")
-    def ready(bff: BffDep) -> dict[str, str]:
-        with bff.databases.platform() as session:
-            session.execute(text("SELECT 1"))
+    async def ready(bff: BffDep) -> dict[str, str]:
+        async with bff.databases.platform() as session:
+            await session.execute(text("SELECT 1"))
         return {"status": "ready"}
 
-    # Signing in
+    # Signing in. Hydra's admin and token endpoints are called through a blocking client,
+    # so those calls run in a worker thread.
 
     @app.get("/bff/login")
-    def login(bff: BffDep, return_to: str = "/") -> RedirectResponse:
+    async def login(bff: BffDep, return_to: str = "/") -> RedirectResponse:
         verifier, challenge = pkce_pair()
-        state = bff.store.begin_login(
+        state = await bff.store.begin_login(
             verifier=verifier, return_to=safe_return_to(return_to, bff.settings)
         )
         return RedirectResponse(
@@ -202,29 +218,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/bff/hydra/login")
-    def hydra_login(bff: BffDep, login_challenge: str) -> RedirectResponse:
-        found = bff.hydra.login_request(login_challenge)
+    async def hydra_login(bff: BffDep, login_challenge: str) -> RedirectResponse:
+        found = await asyncio.to_thread(bff.hydra.login_request, login_challenge)
         if found.get("skip"):
             # Hydra remembers this person: carry on with the same tenant.
             context = found.get("context") or {}
             tenant = str(context.get("tid", "")) if isinstance(context, dict) else ""
-            return RedirectResponse(
-                bff.hydra.accept_login(
-                    login_challenge, subject=str(found["subject"]), tenant_key=tenant, amr=["pwd"]
-                ),
-                status_code=303,
+            redirect = await asyncio.to_thread(
+                bff.hydra.accept_login,
+                login_challenge,
+                subject=str(found["subject"]),
+                tenant_key=tenant,
+                amr=["pwd"],
             )
+            return RedirectResponse(redirect, status_code=303)
         query = urlencode({"login_challenge": login_challenge})
         return RedirectResponse(f"{bff.settings.login_page_url}?{query}", status_code=303)
 
     @app.post("/bff/hydra/login")
-    def hydra_login_submit(request: Request, body: LoginBody, bff: BffDep) -> dict[str, Any]:
+    async def hydra_login_submit(request: Request, body: LoginBody, bff: BffDep) -> dict[str, Any]:
         runtime = _identity(bff)
         session = bff.databases.control_plane()
         try:
             handlers = build_handlers(session, runtime)
             client = request.client.host if request.client else ""
-            result = handlers.sign_in.execute(
+            result = await handlers.sign_in.execute(
                 SignInCommand(
                     email=body.email,
                     password=body.password,
@@ -232,22 +250,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     user_agent=request.headers.get("user-agent", ""),
                 )
             )
-            handlers.commit()
+            await handlers.commit()
             if result.outcome == "throttled":
                 raise RateLimitedError("too many attempts; try again later")
             if result.outcome == "unverified":
                 raise PermissionDeniedError("confirm your email address first")
             if result.outcome != "signed_in" or result.user is None:
                 raise UnauthorizedError("the email or password is not right")
+            user_id = result.user.id
             access = [
                 item
-                for item in handlers.directory.tenants_for(result.user.id)
+                for item in await handlers.directory.tenants_for(user_id)
                 if item.lifecycle_status in ACCESSIBLE_STATUSES
             ]
-            session.commit()
+            await session.commit()
         finally:
-            session.close()
-        keys = _tenant_keys(bff, [item.tenant_id for item in access])
+            await session.close()
+        keys = await _tenant_keys(bff, [item.tenant_id for item in access])
         choices = [{"key": key, "name": name} for key, name in keys.values()]
         if not choices:
             raise PermissionDeniedError("your workspace is not ready yet; try again in a minute")
@@ -260,19 +279,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "tenants": choices,
                 },
             )
-        redirect = bff.hydra.accept_login(
-            body.login_challenge, subject=str(result.user.id), tenant_key=chosen, amr=["pwd"]
+        redirect = await asyncio.to_thread(
+            bff.hydra.accept_login,
+            body.login_challenge,
+            subject=str(user_id),
+            tenant_key=chosen,
+            amr=["pwd"],
         )
         return {"redirect_to": redirect}
 
     @app.get("/bff/hydra/consent")
-    def hydra_consent(bff: BffDep, consent_challenge: str) -> RedirectResponse:
-        found = bff.hydra.consent_request(consent_challenge)
-        return RedirectResponse(bff.hydra.accept_consent(consent_challenge, found), status_code=303)
+    async def hydra_consent(bff: BffDep, consent_challenge: str) -> RedirectResponse:
+        found = await asyncio.to_thread(bff.hydra.consent_request, consent_challenge)
+        redirect = await asyncio.to_thread(bff.hydra.accept_consent, consent_challenge, found)
+        return RedirectResponse(redirect, status_code=303)
 
     @app.get("/bff/hydra/logout")
-    def hydra_logout(bff: BffDep, logout_challenge: str) -> RedirectResponse:
-        return RedirectResponse(bff.hydra.accept_logout(logout_challenge), status_code=303)
+    async def hydra_logout(bff: BffDep, logout_challenge: str) -> RedirectResponse:
+        redirect = await asyncio.to_thread(bff.hydra.accept_logout, logout_challenge)
+        return RedirectResponse(redirect, status_code=303)
 
     @app.get("/bff/hydra/error")
     def hydra_error(bff: BffDep, error: str = "") -> RedirectResponse:
@@ -281,19 +306,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse(f"{bff.settings.login_page_url}?{query}", status_code=303)
 
     @app.get("/bff/callback")
-    def callback(bff: BffDep, code: str = "", state: str = "", error: str = "") -> RedirectResponse:
-        pending = bff.store.take_login(state) if state else None
+    async def callback(
+        bff: BffDep, code: str = "", state: str = "", error: str = ""
+    ) -> RedirectResponse:
+        pending = await bff.store.take_login(state) if state else None
         if error or not code or pending is None:
             return RedirectResponse(
                 f"{bff.settings.login_page_url}?error=signin_failed", status_code=303
             )
         verifier, return_to = pending
-        tokens = bff.hydra.exchange(code=code, verifier=verifier)
+        tokens = await asyncio.to_thread(bff.hydra.exchange, code=code, verifier=verifier)
         claims = bff.hydra.claims(tokens.access_token)
         ext = claims.get("ext") if isinstance(claims.get("ext"), dict) else {}
         tenant_key = str(claims.get("tid") or (ext or {}).get("tid") or "")
         id_claims = bff.hydra.claims(tokens.id_token) if tokens.id_token else {}
-        cookie = bff.store.create(
+        cookie = await bff.store.create(
             user_id=UUID(str(claims["sub"])),
             tenant_key=tenant_key,
             hydra_sid=str(id_claims.get("sid", "")),
@@ -315,13 +342,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # The session
 
-    def current(request: Request, bff: Bff) -> BffSession:
-        found = bff.store.get(request.cookies.get(cookie_name(bff.settings), ""), idle=bff.idle)
+    async def current(request: Request, bff: Bff) -> BffSession:
+        found = await bff.store.get(
+            request.cookies.get(cookie_name(bff.settings), ""), idle=bff.idle
+        )
         if found is None:
             raise UnauthorizedError("sign-in required")
         if expires_soon(found.tokens.access_expires_at):
-            tokens = bff.hydra.refresh(found.tokens.refresh_token)
-            bff.store.replace_tokens(found.id, tokens)
+            tokens = await asyncio.to_thread(bff.hydra.refresh, found.tokens.refresh_token)
+            await bff.store.replace_tokens(found.id, tokens)
             found = BffSession(
                 id=found.id,
                 user_id=found.user_id,
@@ -338,8 +367,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise PermissionDeniedError("missing the X-Connect-Bff header")
 
     @app.get("/bff/session")
-    def session_info(request: Request, bff: BffDep) -> dict[str, Any]:
-        found = current(request, bff)
+    async def session_info(request: Request, bff: BffDep) -> dict[str, Any]:
+        found = await current(request, bff)
         return {
             "authenticated": True,
             "user_id": str(found.user_id),
@@ -348,13 +377,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.post("/bff/logout")
-    def logout(request: Request, bff: BffDep) -> JSONResponse:
+    async def logout(request: Request, bff: BffDep) -> JSONResponse:
         require_csrf(request)
-        found = bff.store.get(request.cookies.get(cookie_name(bff.settings), ""), idle=bff.idle)
+        found = await bff.store.get(
+            request.cookies.get(cookie_name(bff.settings), ""), idle=bff.idle
+        )
         logout_url = bff.settings.login_page_url
         if found is not None:
-            bff.hydra.revoke(found.tokens.refresh_token)
-            bff.store.delete(found.id)
+            await asyncio.to_thread(bff.hydra.revoke, found.tokens.refresh_token)
+            await bff.store.delete(found.id)
             logout_url = bff.hydra.logout_url(
                 id_token=found.tokens.id_token,
                 post_logout_redirect_uri=f"{bff.settings.bff_public_url.rstrip('/')}/bff/logged-out",
@@ -369,24 +400,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse(bff.settings.cors_origin_list[0] + "/", status_code=303)
 
     @app.post("/bff/backchannel-logout")
-    def backchannel_logout(request: Request, bff: BffDep) -> Response:
+    async def backchannel_logout(request: Request, bff: BffDep) -> Response:
         """OIDC back-channel logout: a form with one `logout_token` field."""
-        fields = parse_qs(_read_body(request).decode("utf-8", errors="replace"))
+        fields = parse_qs((await request.body()).decode("utf-8", errors="replace"))
         logout_token = (fields.get("logout_token") or [""])[0]
         verifier: HydraTokenVerifier = request.app.state.backchannel
         try:
             sid, user_id = verifier.verify_logout(logout_token, audience=bff.settings.bff_client_id)
         except UnauthorizedError:
             return Response(status_code=400)
-        bff.store.delete_for(hydra_sid=sid, user_id=None if sid else user_id)
+        await bff.store.delete_for(hydra_sid=sid, user_id=None if sid else user_id)
         return Response(status_code=200)
 
     # The API, as the signed-in person
 
     @app.api_route("/bff/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
-    def proxy(path: str, request: Request, bff: BffDep) -> Response:
+    async def proxy(path: str, request: Request, bff: BffDep) -> Response:
         require_csrf(request)
-        found = current(request, bff)
+        found = await current(request, bff)
         headers = {"authorization": f"Bearer {found.tokens.access_token}"}
         for name in (
             "content-type",
@@ -399,9 +430,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ):
             if name in request.headers:
                 headers[name] = request.headers[name]
-        body = _read_body(request)
+        body = await request.body()
+        client: httpx.AsyncClient = request.app.state.http
         try:
-            upstream = request.app.state.http.request(
+            upstream = await client.request(
                 request.method,
                 f"{bff.settings.bff_api_url.rstrip('/')}/api/v1/{path}",
                 params=list(request.query_params.multi_items()),
@@ -418,13 +450,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     return app
-
-
-def _read_body(request: Request) -> bytes:
-    """The request body, read in the threadpool this sync route runs in."""
-    import anyio.from_thread
-
-    return anyio.from_thread.run(request.body)
 
 
 def main() -> None:

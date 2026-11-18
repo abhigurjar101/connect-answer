@@ -64,16 +64,16 @@ class MemoryPlans:
     def __init__(self) -> None:
         self.rows: dict[UUID, Plan] = {STARTER.id: STARTER, BUSINESS.id: BUSINESS, SAM.id: SAM}
 
-    def list(self) -> list[Plan]:
+    async def list(self) -> list[Plan]:
         return sorted(self.rows.values(), key=lambda item: item.sort)
 
-    def get(self, plan_id: UUID) -> Plan | None:
+    async def get(self, plan_id: UUID) -> Plan | None:
         return self.rows.get(plan_id)
 
-    def by_key(self, key: str) -> Plan | None:
+    async def by_key(self, key: str) -> Plan | None:
         return next((item for item in self.rows.values() if item.key == key), None)
 
-    def save(self, plan: Plan, *, now: datetime) -> None:
+    async def save(self, plan: Plan, *, now: datetime) -> None:
         self.rows[plan.id] = plan
 
 
@@ -81,13 +81,13 @@ class MemoryCards:
     def __init__(self) -> None:
         self.rows: dict[UUID, Card] = {}
 
-    def get(self, tenant_id: UUID) -> Card | None:
+    async def get(self, tenant_id: UUID) -> Card | None:
         return self.rows.get(tenant_id)
 
-    def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Card]:
+    async def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Card]:
         return {key: self.rows[key] for key in tenant_ids if key in self.rows}
 
-    def save(self, card: Card, *, by: UUID) -> None:
+    async def save(self, card: Card, *, by: UUID) -> None:
         self.rows[card.tenant_id] = card
 
 
@@ -98,28 +98,28 @@ class MemorySubscriptions:
         self.hires: dict[tuple[UUID, str], Subscription] = {}
         self._cards = cards
 
-    def get(self, tenant_id: UUID, item: str = "") -> Subscription | None:
+    async def get(self, tenant_id: UUID, item: str = "") -> Subscription | None:
         return self.hires.get((tenant_id, item)) if item else self.rows.get(tenant_id)
 
-    def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Subscription]:
+    async def for_tenants(self, tenant_ids: list[UUID]) -> dict[UUID, Subscription]:
         return {key: self.rows[key] for key in tenant_ids if key in self.rows}
 
-    def employees(self, tenant_id: UUID) -> list[Subscription]:
+    async def employees(self, tenant_id: UUID) -> list[Subscription]:
         return [item for (owner, _key), item in self.hires.items() if owner == tenant_id]
 
-    def save(self, subscription: Subscription, *, now: datetime) -> None:
+    async def save(self, subscription: Subscription, *, now: datetime) -> None:
         if subscription.item:
             self.hires[(subscription.tenant_id, subscription.item)] = subscription
         else:
             self.rows[subscription.tenant_id] = subscription
 
-    def due(self, *, now: datetime, limit: int) -> list[Subscription]:
+    async def due(self, *, now: datetime, limit: int) -> list[Subscription]:
         found: list[Subscription] = []
         for item in [*self.rows.values(), *self.hires.values()]:
             if item.status in ("trialing", "active") and item.next_charge_at <= now:
                 found.append(item)
             elif item.status == "past_due":
-                card = self._cards.get(item.tenant_id)
+                card = await self._cards.get(item.tenant_id)
                 newer_card = (
                     item.retry_at is None
                     and card is not None
@@ -134,10 +134,12 @@ class MemoryInvoices:
     def __init__(self) -> None:
         self.rows: dict[UUID, Invoice] = {}
 
-    def get(self, invoice_id: UUID) -> Invoice | None:
+    async def get(self, invoice_id: UUID) -> Invoice | None:
         return self.rows.get(invoice_id)
 
-    def for_period(self, tenant_id: UUID, period_start: datetime, item: str = "") -> Invoice | None:
+    async def for_period(
+        self, tenant_id: UUID, period_start: datetime, item: str = ""
+    ) -> Invoice | None:
         return next(
             (
                 found
@@ -149,7 +151,7 @@ class MemoryInvoices:
             None,
         )
 
-    def save(self, invoice: Invoice) -> None:
+    async def save(self, invoice: Invoice) -> None:
         self.rows[invoice.id] = invoice
 
     def _matching(self, tenant_id: UUID | None, status: str | None) -> list[Invoice]:
@@ -164,12 +166,12 @@ class MemoryInvoices:
             reverse=True,
         )
 
-    def list(
+    async def list(
         self, *, tenant_id: UUID | None, status: str | None, limit: int, offset: int
     ) -> list[Invoice]:
         return self._matching(tenant_id, status)[offset : offset + limit]
 
-    def count(self, *, tenant_id: UUID | None, status: str | None) -> int:
+    async def count(self, *, tenant_id: UUID | None, status: str | None) -> int:
         return len(self._matching(tenant_id, status))
 
 
@@ -177,17 +179,17 @@ class MemoryTenants:
     def __init__(self) -> None:
         self.rows: dict[UUID, TenantLabel] = {}
 
-    def add(self, name: str = "Example Clinic", status: str = "active") -> UUID:
+    async def add(self, name: str = "Example Clinic", status: str = "active") -> UUID:
         tenant_id = uuid4()
         self.rows[tenant_id] = TenantLabel(
             tenant_id=tenant_id, name=name, code="CA-7KQ2M9XA", lifecycle_status=status
         )
         return tenant_id
 
-    def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
+    async def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]:
         return {key: self.rows[key] for key in tenant_ids if key in self.rows}
 
-    def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
+    async def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
         found = sorted(
             (item for item in self.rows.values() if query.lower() in item.name.lower()),
             key=lambda item: item.name,
@@ -208,7 +210,7 @@ class MemoryAudit:
     def __init__(self) -> None:
         self.rows: list[AuditLine] = []
 
-    def record(
+    async def record(
         self,
         *,
         actor_id: UUID,
@@ -281,7 +283,7 @@ class World:
     def __post_init__(self) -> None:
         self.subscriptions = MemorySubscriptions(self.cards)
 
-    def _checkpoint(self) -> None:
+    async def _checkpoint(self) -> None:
         self.checkpoints += 1
         self.saved_states.append([item.status for item in self.invoices.rows.values()])
 
@@ -329,8 +331,8 @@ class World:
             clock=lambda: self.now,
         )
 
-    def save_card(self, tenant_id: UUID, token: str = "tok_test") -> Card:
-        return self.tenant_billing.save_card(
+    async def save_card(self, tenant_id: UUID, token: str = "tok_test") -> Card:
+        return await self.tenant_billing.save_card(
             tenant_id,
             administrator=True,
             by=uuid4(),

@@ -10,7 +10,7 @@ def main() -> None:
     root = Path(__file__).resolve().parents[2]
     destination = root / "contracts" / "openapi.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
-    document = create_app().openapi()
+    document = (create_app()).openapi()
     destination.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 

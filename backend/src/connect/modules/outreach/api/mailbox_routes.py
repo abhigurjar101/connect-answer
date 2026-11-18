@@ -223,16 +223,16 @@ class TestSendResponse(BaseModel):
 
 
 @router.get("/mailbox")
-def get_mailbox(client: Client) -> MailboxResponse:
-    return MailboxResponse.of(client.mailbox.status(client.tenant_id))
+async def get_mailbox(client: Client) -> MailboxResponse:
+    return MailboxResponse.of(await client.mailbox.status(client.tenant_id))
 
 
 @router.put("/mailbox/app")
-def save_mailbox_app(body: MailboxAppBody, client: Client) -> MailboxResponse:
+async def save_mailbox_app(body: MailboxAppBody, client: Client) -> MailboxResponse:
     """Keep the customer's Google client id and secret, encrypted. The secret is never
     sent back."""
     return MailboxResponse.of(
-        client.mailbox.save_app(
+        await client.mailbox.save_app(
             client.tenant_id,
             administrator=client.actor.administrator,
             client_id=body.client_id,
@@ -242,11 +242,11 @@ def save_mailbox_app(body: MailboxAppBody, client: Client) -> MailboxResponse:
 
 
 @router.post("/mailbox/connect")
-def connect_mailbox(client: Client) -> ConnectResponse:
+async def connect_mailbox(client: Client) -> ConnectResponse:
     """The link to Google's approval page. It works once, for 15 minutes. Google sends
     the person back to the API, which sends them on to the app."""
     return ConnectResponse(
-        url=client.mailbox.start(
+        url=await client.mailbox.start(
             client.tenant_id,
             administrator=client.actor.administrator,
             user_id=client.actor.user_id,
@@ -255,11 +255,11 @@ def connect_mailbox(client: Client) -> ConnectResponse:
 
 
 @router.post("/mailbox/microsoft/connect")
-def connect_microsoft_mailbox(body: MicrosoftConnectBody, client: Client) -> ConnectResponse:
+async def connect_microsoft_mailbox(body: MicrosoftConnectBody, client: Client) -> ConnectResponse:
     """The link to Microsoft's sign-in page. It works once, for 15 minutes. Microsoft
     sends the person back to the API, which sends them on to the app."""
     return ConnectResponse(
-        url=client.mailbox.start_microsoft(
+        url=await client.mailbox.start_microsoft(
             client.tenant_id,
             administrator=client.actor.administrator,
             user_id=client.actor.user_id,
@@ -284,24 +284,26 @@ def microsoft_admin_consent(client: Client) -> AdminConsentResponse:
 
 
 @router.post("/mailbox/microsoft/check")
-def check_shared_mailbox(client: Client) -> MailboxResponse:
+async def check_shared_mailbox(client: Client) -> MailboxResponse:
     """Once IT has given "Send As" on the shared mailbox: try sending as it again."""
     return MailboxResponse.of(
-        client.mailbox.check_shared(client.tenant_id, administrator=client.actor.administrator)
+        await client.mailbox.check_shared(
+            client.tenant_id, administrator=client.actor.administrator
+        )
     )
 
 
 @router.delete("/mailbox")
-def disconnect_mailbox(client: Client) -> MailboxResponse:
+async def disconnect_mailbox(client: Client) -> MailboxResponse:
     """Forget the client id, secret and sign-in."""
     return MailboxResponse.of(
-        client.mailbox.disconnect(client.tenant_id, administrator=client.actor.administrator)
+        await client.mailbox.disconnect(client.tenant_id, administrator=client.actor.administrator)
     )
 
 
 @router.get("/send")
-def get_send_overview(client: Client) -> SendOverviewResponse:
-    return SendOverviewResponse.of(client.sender.overview(client.tenant_id))
+async def get_send_overview(client: Client) -> SendOverviewResponse:
+    return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
 
 class TestSendBody(BaseModel):
@@ -320,42 +322,42 @@ class RunBody(BaseModel):
 
 
 @router.post("/send/test")
-def send_test_email(client: Client, body: TestSendBody | None = None) -> TestSendResponse:
+async def send_test_email(client: Client, body: TestSendBody | None = None) -> TestSendResponse:
     """Send an email to the test address, to see how it looks. Contacts nobody."""
     chosen = body.template_id if body else None
     return TestSendResponse(
-        to_address=client.sender.send_test(client.tenant_id, template_id=chosen).to_address
+        to_address=(await client.sender.send_test(client.tenant_id, template_id=chosen)).to_address
     )
 
 
 @router.post("/send")
-def send_to_leads(client: Client, body: RunBody | None = None) -> RunResponse:
+async def send_to_leads(client: Client, body: RunBody | None = None) -> RunResponse:
     """Send what is due, up to today's limit. With a group or leads chosen, only first
     emails to those leads. In test mode it sends up to three samples to the test
     address and contacts nobody."""
     chosen = body or RunBody()
-    result = client.sender.run(
+    result = await client.sender.run(
         client.tenant_id,
         administrator=client.actor.administrator,
         group_id=chosen.group_id,
         lead_ids=chosen.lead_ids,
         template_id=chosen.template_id,
     )
-    return RunResponse.of(result, client.sender.overview(client.tenant_id))
+    return RunResponse.of(result, await client.sender.overview(client.tenant_id))
 
 
 @router.post("/send/start")
-def start_sending(client: Client) -> SendOverviewResponse:
+async def start_sending(client: Client) -> SendOverviewResponse:
     """Let Sam send by itself, inside the sending hours and under the daily limit."""
-    client.sender.start(client.tenant_id, administrator=client.actor.administrator)
-    return SendOverviewResponse.of(client.sender.overview(client.tenant_id))
+    await client.sender.start(client.tenant_id, administrator=client.actor.administrator)
+    return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
 
 @router.post("/send/pause")
-def pause_sending(client: Client) -> SendOverviewResponse:
+async def pause_sending(client: Client) -> SendOverviewResponse:
     """Stop sending by itself. Settings, leads and history are kept."""
-    client.sender.pause(client.tenant_id, administrator=client.actor.administrator)
-    return SendOverviewResponse.of(client.sender.overview(client.tenant_id))
+    await client.sender.pause(client.tenant_id, administrator=client.actor.administrator)
+    return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
 
 # Public: Google's return
@@ -375,7 +377,7 @@ def _back(runtime: OutreachRuntime, **query: str) -> RedirectResponse:
 
 
 @public_router.get("/google/callback")
-def google_callback(
+async def google_callback(
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     code: str = "",
@@ -394,7 +396,7 @@ def google_callback(
         )
     message = ""
     address = ""
-    with tenant_session(settings, parsed.tenant_id) as session:
+    async with tenant_session(settings, parsed.tenant_id) as session:
         desk = MailboxDesk(
             mailboxes=SqlMailboxStore(session),
             google=runtime.google,
@@ -404,10 +406,10 @@ def google_callback(
         try:
             if error or not code:
                 # Whatever happens, the link is used up. Say so and let them start again.
-                SqlMailboxStore(session).clear_pending(parsed.tenant_id)
+                await SqlMailboxStore(session).clear_pending(parsed.tenant_id)
                 message = "Google sign-in was cancelled."
             else:
-                address = desk.finish(state, code)
+                address = await desk.finish(state, code)
         except ValidationError as failure:
             # Caught here so the work above is kept: the link must be used up.
             message = failure.message
@@ -417,7 +419,7 @@ def google_callback(
 
 
 @public_router.get("/microsoft/callback")
-def microsoft_callback(
+async def microsoft_callback(
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     code: str = "",
@@ -446,7 +448,7 @@ def microsoft_callback(
         return _back(
             runtime, mailbox="error", message="This sign-in link has expired. Start again."
         )
-    with tenant_session(settings, parsed.tenant_id) as session:
+    async with tenant_session(settings, parsed.tenant_id) as session:
         desk = MailboxDesk(
             mailboxes=SqlMailboxStore(session),
             google=runtime.google,
@@ -457,11 +459,11 @@ def microsoft_callback(
         try:
             if error or not code:
                 # Whatever happens, the link is used up.
-                refusal = desk.refused_microsoft(state, error, error_description)
+                refusal = await desk.refused_microsoft(state, error, error_description)
                 outcome = "admin_consent" if admin_consent_needed(refusal) else "error"
                 result = {"mailbox": outcome, "message": str(refusal)}
             else:
-                connected = desk.finish_microsoft(state, code)
+                connected = await desk.finish_microsoft(state, code)
                 result = {
                     "mailbox": "connected" if connected.state == "connected" else "needs_it_setup",
                     "address": connected.address,
@@ -517,7 +519,7 @@ def _who(business: str) -> str:
 
 
 @public_router.get("/unsubscribe/{token}")
-def unsubscribe_page(
+async def unsubscribe_page(
     token: str,
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
@@ -528,10 +530,10 @@ def unsubscribe_page(
     if named is None:
         return _bad_link()
     tenant_id, lead_id = named
-    with tenant_session(settings, tenant_id) as session:
-        found = UnsubscribeDesk(agents=SqlAgentStore(session), leads=SqlLeadStore(session)).lookup(
-            tenant_id, lead_id
-        )
+    async with tenant_session(settings, tenant_id) as session:
+        found = await UnsubscribeDesk(
+            agents=SqlAgentStore(session), leads=SqlLeadStore(session)
+        ).lookup(tenant_id, lead_id)
     if found is None:
         return _bad_link()
     if found.already_stopped:
@@ -549,7 +551,7 @@ def unsubscribe_page(
 
 
 @public_router.post("/unsubscribe/{token}")
-def unsubscribe(
+async def unsubscribe(
     token: str,
     runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
@@ -560,10 +562,10 @@ def unsubscribe(
     if named is None:
         return _bad_link()
     tenant_id, lead_id = named
-    with tenant_session(settings, tenant_id) as session:
+    async with tenant_session(settings, tenant_id) as session:
         desk = UnsubscribeDesk(agents=SqlAgentStore(session), leads=SqlLeadStore(session))
-        found = desk.lookup(tenant_id, lead_id)
-        done = desk.confirm(tenant_id, lead_id)
+        found = await desk.lookup(tenant_id, lead_id)
+        done = await desk.confirm(tenant_id, lead_id)
     if not done or found is None:
         return _bad_link()
     return _html(

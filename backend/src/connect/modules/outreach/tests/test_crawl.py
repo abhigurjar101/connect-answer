@@ -88,9 +88,9 @@ FACTS = json.dumps(
 )
 
 
-def _ready() -> World:
+async def _ready() -> World:
     world = World()
-    world.hired()
+    await world.hired()
     _site(world)
     return world
 
@@ -137,12 +137,12 @@ def test_a_bad_profile_answer_leaves_fields_empty() -> None:
 # The whole read
 
 
-def test_a_website_read_builds_the_profile_and_the_brain() -> None:
-    world = _ready()
+async def test_a_website_read_builds_the_profile_and_the_brain() -> None:
+    world = await _ready()
     assert world.writer is not None
     world.writer.answers = [PROFILE, FACTS]
-    crawl = world.crawler.queue(TENANT, "acme-dental.test")
-    done = world.crawler.run(TENANT, crawl.id)
+    crawl = await world.crawler.queue(TENANT, "acme-dental.test")
+    done = await world.crawler.run(TENANT, crawl.id)
     assert done.status == "done"
     assert done.pages_read == 5
     # The blocked page and other sites were never read.
@@ -152,12 +152,12 @@ def test_a_website_read_builds_the_profile_and_the_brain() -> None:
     order = [url for url in world.pages.read_urls if url.startswith(SITE) and "." not in url[-5:]]
     assert order.index(f"{SITE}/pricing") < order.index(f"{SITE}/blog/post-1")
 
-    profile = world.crawler.profile(TENANT)
+    profile = await world.crawler.profile(TENANT)
     assert profile is not None
     assert profile.owner is not None and profile.owner.name == "Maria Lopez"
     assert [member.name for member in profile.team] == ["Sam Patel"]
     assert profile.pricing == ("Starter box: $49 a month",)
-    texts = [fact.text for fact in world.brain.view(TENANT).facts]
+    texts = [fact.text for fact in (await world.brain.view(TENANT)).facts]
     assert "Maria Lopez, Owner, leads Acme Dental Supply." in texts
     assert "Orders ship the next business day." in texts
     assert done.facts_added == len(texts)
@@ -167,19 +167,19 @@ def test_a_website_read_builds_the_profile_and_the_brain() -> None:
     assert "<page url=" in user
 
 
-def test_reading_again_adds_only_what_is_new() -> None:
-    world = _ready()
+async def test_reading_again_adds_only_what_is_new() -> None:
+    world = await _ready()
     assert world.writer is not None
     world.writer.answers = [PROFILE, FACTS]
-    world.crawler.run(TENANT, world.crawler.queue(TENANT, SITE).id)
-    before = len(world.brain.view(TENANT).facts)
+    await world.crawler.run(TENANT, (await world.crawler.queue(TENANT, SITE)).id)
+    before = len((await world.brain.view(TENANT)).facts)
 
     # Nothing changed: no model call, no new facts.
     asked = len(world.writer.asked)
-    again = world.crawler.run(TENANT, world.crawler.queue(TENANT, SITE).id)
+    again = await world.crawler.run(TENANT, (await world.crawler.queue(TENANT, SITE)).id)
     assert again.facts_added == 0
     assert len(world.writer.asked) == asked
-    assert len(world.brain.view(TENANT).facts) == before
+    assert len((await world.brain.view(TENANT)).facts) == before
 
     # One page changed: only new facts are kept, and the profile keeps what it knew.
     world.pages.pages[f"{SITE}/pricing"] = _page("/pricing", "Pricing", "Pro box: $89 a month.")
@@ -192,73 +192,77 @@ def test_reading_again_adds_only_what_is_new() -> None:
             ]
         ),
     ]
-    third = world.crawler.run(TENANT, world.crawler.queue(TENANT, SITE).id)
+    third = await world.crawler.run(TENANT, (await world.crawler.queue(TENANT, SITE)).id)
     assert third.facts_added >= 1
-    profile = world.crawler.profile(TENANT)
+    profile = await world.crawler.profile(TENANT)
     assert profile is not None
     assert profile.owner is not None and profile.owner.name == "Maria Lopez"
     assert profile.pricing == ("Pro box: $89 a month",)
-    texts = [fact.text.lower() for fact in world.brain.view(TENANT).facts]
+    texts = [fact.text.lower() for fact in (await world.brain.view(TENANT)).facts]
     assert len(texts) == len(set(texts))
 
 
-def test_without_ai_the_contacts_and_main_pages_are_still_kept() -> None:
-    world = _ready()
+async def test_without_ai_the_contacts_and_main_pages_are_still_kept() -> None:
+    world = await _ready()
     world.writer = None
-    done = world.crawler.run(TENANT, world.crawler.queue(TENANT, SITE).id)
+    done = await world.crawler.run(TENANT, (await world.crawler.queue(TENANT, SITE)).id)
     assert done.status == "done"
-    profile = world.crawler.profile(TENANT)
+    profile = await world.crawler.profile(TENANT)
     assert profile is not None
     assert "hello@acme-dental.test" in profile.emails
     assert "your prices" in profile.missing
 
 
-def test_a_site_that_cannot_be_opened_fails_with_a_reason() -> None:
+async def test_a_site_that_cannot_be_opened_fails_with_a_reason() -> None:
     world = World()
-    world.hired()
-    done = world.crawler.run(TENANT, world.crawler.queue(TENANT, "https://nowhere.test").id)
+    await world.hired()
+    done = await world.crawler.run(
+        TENANT, (await world.crawler.queue(TENANT, "https://nowhere.test")).id
+    )
     assert done.status == "failed"
     assert "could not open" in done.error
 
 
-def test_one_read_at_a_time_and_a_read_runs_once() -> None:
-    world = _ready()
+async def test_one_read_at_a_time_and_a_read_runs_once() -> None:
+    world = await _ready()
     assert world.writer is not None
     world.writer.answers = [PROFILE, FACTS]
-    crawl = world.crawler.queue(TENANT, SITE)
+    crawl = await world.crawler.queue(TENANT, SITE)
     with pytest.raises(ConflictError, match="already reading"):
-        world.crawler.queue(TENANT, SITE)
-    world.crawler.run(TENANT, crawl.id)
+        await world.crawler.queue(TENANT, SITE)
+    await world.crawler.run(TENANT, crawl.id)
     pages = len(world.pages.read_urls)
-    world.crawler.run(TENANT, crawl.id)
+    await world.crawler.run(TENANT, crawl.id)
     assert len(world.pages.read_urls) == pages
 
 
-def test_the_prompt_gets_the_facts_that_matter_to_the_question() -> None:
-    world = _ready()
+async def test_the_prompt_gets_the_facts_that_matter_to_the_question() -> None:
+    world = await _ready()
     for number in range(40):
-        world.brain.add_fact(
+        await world.brain.add_fact(
             TENANT, kind="other", text=f"Filler fact number {number}. " + "x" * 400
         )
-    world.brain.add_fact(TENANT, kind="offer", text="Gloves cost $12 a box.")
-    chosen = select_facts(world.brain.view(TENANT).facts, "how much do gloves cost", budget=2000)
+    await world.brain.add_fact(TENANT, kind="offer", text="Gloves cost $12 a box.")
+    chosen = select_facts(
+        (await world.brain.view(TENANT)).facts, "how much do gloves cost", budget=2000
+    )
     assert chosen[0].text == "Gloves cost $12 a box."
     assert sum(len(fact.text) for fact in chosen) <= 2000
 
 
-def test_a_site_that_gives_almost_no_text_is_flagged() -> None:
+async def test_a_site_that_gives_almost_no_text_is_flagged() -> None:
     world = World()
-    world.hired()
+    await world.hired()
     world.writer = None
     world.pages.pages[f"{SITE}/"] = _page("/", "Home", "Loading...")
-    done = world.crawler.run(TENANT, world.crawler.queue(TENANT, SITE).id)
+    done = await world.crawler.run(TENANT, (await world.crawler.queue(TENANT, SITE)).id)
     assert done.status == "done"
     assert "JavaScript" in done.error
 
 
-def test_a_site_with_plenty_of_text_has_no_notice() -> None:
-    world = _ready()
+async def test_a_site_with_plenty_of_text_has_no_notice() -> None:
+    world = await _ready()
     world.writer = None
     world.pages.pages[f"{SITE}/about"] = _page("/about", "About", "We make supplies. " * 60)
-    done = world.crawler.run(TENANT, world.crawler.queue(TENANT, SITE).id)
+    done = await world.crawler.run(TENANT, (await world.crawler.queue(TENANT, SITE)).id)
     assert done.error == ""

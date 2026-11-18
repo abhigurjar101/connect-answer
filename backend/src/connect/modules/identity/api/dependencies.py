@@ -1,13 +1,13 @@
 """Composition root for account HTTP routes."""
 
-from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.identity.application.invitations import Invitations
 from connect.modules.identity.application.ports import PasswordHasher, UserRepository
@@ -45,9 +45,9 @@ from connect.platform.tenancy.directory import (
     OrganizationRegistrar,
 )
 
-RegistrarFactory = Callable[[Session], OrganizationRegistrar]
-InvitationDeskFactory = Callable[[Session], InvitationDesk]
-OrganizationInvitationDeskFactory = Callable[[Session], OrganizationInvitationDesk]
+RegistrarFactory = Callable[[AsyncSession], OrganizationRegistrar]
+InvitationDeskFactory = Callable[[AsyncSession], InvitationDesk]
+OrganizationInvitationDeskFactory = Callable[[AsyncSession], OrganizationInvitationDesk]
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +69,7 @@ class IdentityHandlers:
     resolve: ResolveSession
     sign_out: SignOut
     directory: MembershipDirectory
-    commit: Callable[[], None]
+    commit: Callable[[], Awaitable[None]]
     users: UserRepository
 
 
@@ -95,7 +95,7 @@ def sign_in_policy(settings: Settings) -> SignInPolicy:
     )
 
 
-def build_handlers(session: Session, runtime: IdentityRuntime) -> IdentityHandlers:
+def build_handlers(session: AsyncSession, runtime: IdentityRuntime) -> IdentityHandlers:
     users = SqlUserRepository(session)
     sessions = SqlSessionStore(session)
     events = SqlAuthEventLog(session)
@@ -116,7 +116,7 @@ def build_handlers(session: Session, runtime: IdentityRuntime) -> IdentityHandle
     )
 
 
-def build_account_handlers(session: Session, runtime: IdentityRuntime) -> AccountHandlers:
+def build_account_handlers(session: AsyncSession, runtime: IdentityRuntime) -> AccountHandlers:
     users = SqlUserRepository(session)
     credentials = SqlCredentialStore(session)
     tokens = SqlTokenStore(session)
@@ -170,37 +170,39 @@ def get_runtime(request: Request) -> IdentityRuntime:
     return runtime
 
 
-@contextmanager
-def _session(settings: Settings, kind: SessionKind) -> Generator[Session]:
+@asynccontextmanager
+async def _session(settings: Settings, kind: SessionKind) -> AsyncGenerator[AsyncSession]:
     """Commit when the request succeeds, roll back when it raises."""
     session = get_sessionmaker(settings)()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
-        apply_session_context(session, principal_kind=kind, tenant_id=None, tenant_ids=frozenset())
+        await apply_session_context(
+            session, principal_kind=kind, tenant_id=None, tenant_ids=frozenset()
+        )
         yield session
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()
 
 
-def get_handlers(
+async def get_handlers(
     runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
-) -> Iterator[IdentityHandlers]:
-    with _session(settings, "client") as session:
+) -> AsyncIterator[IdentityHandlers]:
+    async with _session(settings, "client") as session:
         yield build_handlers(session, runtime)
 
 
-def get_account_handlers(
+async def get_account_handlers(
     runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
-) -> Iterator[AccountHandlers]:
+) -> AsyncIterator[AccountHandlers]:
     """Runs as the `registration` kind: see `platform/tenancy/context.py`."""
-    with _session(settings, "registration") as session:
+    async with _session(settings, "registration") as session:
         yield build_account_handlers(session, runtime)
 
 

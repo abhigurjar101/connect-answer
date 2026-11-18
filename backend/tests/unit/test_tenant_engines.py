@@ -23,7 +23,7 @@ class _Engine:
         self.url = url
         self.disposed = False
 
-    def dispose(self) -> None:
+    async def dispose(self) -> None:
         self.disposed = True
 
 
@@ -53,37 +53,37 @@ def _db(key: str, generation: int = 1) -> TenantDatabase:
     )
 
 
-def test_one_engine_per_tenant_reused() -> None:
+async def test_one_engine_per_tenant_reused() -> None:
     cache, _, made = _cache()
-    first = cache.engine(_db("a"))
-    assert cache.engine(_db("a")) is first and len(made) == 1
+    first = await cache.engine(_db("a"))
+    assert await cache.engine(_db("a")) is first and len(made) == 1
 
 
-def test_the_least_recently_used_engine_goes_past_the_limit() -> None:
+async def test_the_least_recently_used_engine_goes_past_the_limit() -> None:
     cache, clock, made = _cache(max_engines=2)
-    cache.engine(_db("a"))
+    await cache.engine(_db("a"))
     clock.now += 1
-    cache.engine(_db("b"))
+    await cache.engine(_db("b"))
     clock.now += 1
-    cache.engine(_db("a"))
+    await cache.engine(_db("a"))
     clock.now += 1
-    cache.engine(_db("c"))
+    await cache.engine(_db("c"))
     assert len(cache) == 2
     assert made[1].disposed and not made[0].disposed
 
 
-def test_idle_engines_are_disposed() -> None:
+async def test_idle_engines_are_disposed() -> None:
     cache, clock, made = _cache(idle_seconds=300)
-    cache.engine(_db("a"))
+    await cache.engine(_db("a"))
     clock.now += 301
-    cache.sweep()
+    await cache.sweep()
     assert len(cache) == 0 and made[0].disposed
 
 
-def test_new_credentials_mean_a_new_engine() -> None:
+async def test_new_credentials_mean_a_new_engine() -> None:
     cache, _, made = _cache()
-    cache.engine(_db("a", generation=1))
-    cache.engine(_db("a", generation=2))
+    await cache.engine(_db("a", generation=1))
+    await cache.engine(_db("a", generation=2))
     assert len(made) == 2 and made[0].disposed and len(cache) == 1
 
 
@@ -147,7 +147,7 @@ def test_each_state_answers_as_the_blueprint_says(
     check_serving(_record("active"))
 
 
-def test_a_tenant_address_is_built_from_the_secret_store_never_the_registry() -> None:
+async def test_a_tenant_address_is_built_from_the_secret_store_never_the_registry() -> None:
     secrets = MemorySecretStore(
         {
             "clusters/c1/pooled": "postgresql+psycopg://pool.example.test:6432",
@@ -157,18 +157,18 @@ def test_a_tenant_address_is_built_from_the_secret_store_never_the_registry() ->
         }
     )
     registry = TenantRegistry(lambda: None, secrets)  # type: ignore[arg-type, return-value]
-    app = registry.database(_record("active"))
+    app = await registry.database(_record("active"))
     assert app.url == "postgresql+psycopg://t_acme_app:s3cret@pool.example.test:6432/t_acme"
     assert app.credential_generation == 3
-    worker = registry.database(_record("active"), role="worker", direct=True)
+    worker = await registry.database(_record("active"), role="worker", direct=True)
     assert worker.url == "postgresql+psycopg://t_acme_worker:w0rk@db.example.test:5432/t_acme"
     assert app.tenant_key != worker.tenant_key
 
 
-def test_a_tenant_without_a_database_or_credentials_is_unavailable() -> None:
+async def test_a_tenant_without_a_database_or_credentials_is_unavailable() -> None:
     registry = TenantRegistry(lambda: None, MemorySecretStore())  # type: ignore[arg-type, return-value]
     with pytest.raises(TenantStateError, match="being set up"):
-        registry.database(_record("active", database_name=""))
+        await registry.database(_record("active", database_name=""))
     with pytest.raises(TenantStateError) as caught:
-        registry.database(_record("active"))
+        await registry.database(_record("active"))
     assert caught.value.code == "tenant_unavailable"

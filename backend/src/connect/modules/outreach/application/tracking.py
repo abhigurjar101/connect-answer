@@ -84,18 +84,18 @@ class TrackingDesk:
         self._hot = hot
         self._clock = clock or utcnow
 
-    def record(
+    async def record(
         self, tenant_id: UUID, send_id: UUID, *, kind: str, url: str, user_agent: str
     ) -> bool:
         """Save a visit. False when the email is not one of ours or was not a real send."""
-        send = self._sends.get(tenant_id, send_id)
+        send = await self._sends.get(tenant_id, send_id)
         if send is None or send.is_test or send.lead_id is None or send.status != "sent":
             return False
         now = self._clock()
         automatic = looks_automatic(
             user_agent=user_agent, sent_at=send.finished_at or send.created_at, now=now
         )
-        self._events.add(
+        await self._events.add(
             Event(
                 id=new_id(),
                 tenant_id=tenant_id,
@@ -108,18 +108,20 @@ class TrackingDesk:
             )
         )
         if kind == "click" and not automatic:
-            self._booking_click(tenant_id, send.lead_id, url)
+            await self._booking_click(tenant_id, send.lead_id, url)
         return True
 
-    def _booking_click(self, tenant_id: UUID, lead_id: UUID, url: str) -> None:
+    async def _booking_click(self, tenant_id: UUID, lead_id: UUID, url: str) -> None:
         """A person who clicks the booking link is ready to talk."""
         if self._agents is None or self._hot is None:
             return
-        agent = self._agents.get(tenant_id)
+        agent = await self._agents.get(tenant_id)
         if agent is None or "booking_click" not in agent.settings.hot_on:
             return
         if same_link(url, agent.settings.booking_url):
-            self._hot.raise_hot(tenant_id, lead_id, reason="booking_click", said="", reply_id=None)
+            await self._hot.raise_hot(
+                tenant_id, lead_id, reason="booking_click", said="", reply_id=None
+            )
 
 
 def checked_target(url: str) -> str | None:

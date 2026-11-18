@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     # Bounded per-process cache of tenant engines (blueprint 17 §1).
     tenant_engine_cache_size: int = Field(default=150, ge=1)
     tenant_engine_idle_seconds: int = Field(default=300, ge=10)
+    # Tests run each request on its own event loop; pooled asyncpg connections belong to the
+    # loop that opened them, so tests open a fresh connection per session instead.
+    database_null_pool: bool = False
     # Ory Hydra, the platform's authorization server (ADR-003). Empty switches the platform
     # sign-in off and the API accepts no Hydra tokens.
     hydra_public_url: str = ""

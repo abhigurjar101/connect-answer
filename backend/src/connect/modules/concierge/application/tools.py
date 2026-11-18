@@ -70,15 +70,15 @@ class ConciergeTools:
             for tool in concierge_tool_registry().tools_for(CONCIERGE)
         ]
 
-    def run(self, call: LlmToolCall, *, client_key: str) -> ToolOutcome:
+    async def run(self, call: LlmToolCall, *, client_key: str) -> ToolOutcome:
         if call.name == SHOW_SECTION:
             return self._show_section(call.arguments)
         if call.name == SAVE_LEAD:
-            return self._save_lead(call.arguments, client_key)
+            return await self._save_lead(call.arguments, client_key)
         if call.name == GET_OPEN_SLOTS:
             return self._get_open_slots(call.arguments)
         if call.name == BOOK_CALL:
-            return self._book_call(call.arguments, client_key)
+            return await self._book_call(call.arguments, client_key)
         return _failed("Unknown tool.")
 
     def _show_section(self, arguments: Mapping[str, object]) -> ToolOutcome:
@@ -90,7 +90,7 @@ class ConciergeTools:
             events=(ChatEvent.action(section),),
         )
 
-    def _save_lead(self, arguments: Mapping[str, object], client_key: str) -> ToolOutcome:
+    async def _save_lead(self, arguments: Mapping[str, object], client_key: str) -> ToolOutcome:
         if not self._limits.submissions.allow(client_key):
             return _failed(_TOO_MANY)
         try:
@@ -101,7 +101,7 @@ class ConciergeTools:
                 company=arguments.get("company"),
                 interest=arguments.get("interest"),
             )
-            self._desk.submit_lead(lead, "chat")
+            await self._desk.submit_lead(lead, "chat")
         except ConciergeInputError as exc:
             return _failed(exc.message)
         except LeadDeliveryError:
@@ -129,7 +129,7 @@ class ConciergeTools:
             events=(ChatEvent.slots([slot.label for slot in slots]),),
         )
 
-    def _book_call(self, arguments: Mapping[str, object], client_key: str) -> ToolOutcome:
+    async def _book_call(self, arguments: Mapping[str, object], client_key: str) -> ToolOutcome:
         if not self._limits.submissions.allow(client_key):
             return _failed(_TOO_MANY)
         slot = find_open_slot(self._clock(), arguments.get("date"), arguments.get("time"))
@@ -143,7 +143,7 @@ class ConciergeTools:
                 company=arguments.get("company"),
                 topic=arguments.get("topic"),
             )
-            self._desk.request_call(slot, details)
+            await self._desk.request_call(slot, details)
         except ConciergeInputError as exc:
             return _failed(exc.message)
         except LeadDeliveryError:

@@ -54,10 +54,10 @@ def test_money_and_decline_wording() -> None:
 # Staff: plans
 
 
-def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> None:
+async def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> None:
     world = World()
     with pytest.raises(PermissionDeniedError):
-        world.desk.update_plan(
+        await world.desk.update_plan(
             READER,
             STARTER.id,
             name="Starter",
@@ -68,7 +68,7 @@ def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> No
             reason=REASON,
         )
     with pytest.raises(ValidationError):
-        world.desk.update_plan(
+        await world.desk.update_plan(
             MANAGER,
             STARTER.id,
             name="Starter",
@@ -79,7 +79,7 @@ def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> No
             reason="ok",
         )
     with pytest.raises(ValidationError):
-        world.desk.update_plan(
+        await world.desk.update_plan(
             MANAGER,
             STARTER.id,
             name="Starter",
@@ -92,7 +92,7 @@ def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> No
     assert world.plans.rows[STARTER.id] == STARTER
     assert world.audit.rows == []
 
-    updated = world.desk.update_plan(
+    updated = await world.desk.update_plan(
         MANAGER,
         STARTER.id,
         name="  Essentials ",
@@ -111,7 +111,7 @@ def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> No
     assert line.action == "billing.plan_updated"
     assert "$349.00" in line.subject
     assert line.reason == REASON
-    assert [item.name for item in world.desk.plans(READER)] == [
+    assert [item.name for item in await world.desk.plans(READER)] == [
         "Essentials",
         "Business",
         "Sam (Outbound Sales)",
@@ -121,10 +121,10 @@ def test_editing_a_plan_needs_the_permission_and_a_reason_and_is_audited() -> No
 # Staff: subscriptions
 
 
-def test_a_first_subscription_starts_with_the_trial() -> None:
+async def test_a_first_subscription_starts_with_the_trial() -> None:
     world = World()
-    tenant = world.tenants.add()
-    subscription = world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
+    tenant = await world.tenants.add()
+    subscription = await world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
     assert subscription.status == "trialing"
     assert subscription.trial_ends_at == NOW + timedelta(days=14)
     assert subscription.next_charge_at == NOW + timedelta(days=14)
@@ -132,18 +132,17 @@ def test_a_first_subscription_starts_with_the_trial() -> None:
     assert world.audit.rows[0].action == "billing.plan_set"
     assert world.audit.rows[0].tenant_id == tenant
 
-    no_trial = world.tenants.add("Second Clinic")
+    no_trial = await world.tenants.add("Second Clinic")
     assert (
-        world.desk.set_plan(MANAGER, no_trial, plan_id=BUSINESS.id, reason=REASON).status
-        == "active"
-    )
+        await world.desk.set_plan(MANAGER, no_trial, plan_id=BUSINESS.id, reason=REASON)
+    ).status == "active"
 
 
-def test_a_plan_price_change_does_not_touch_existing_subscriptions() -> None:
+async def test_a_plan_price_change_does_not_touch_existing_subscriptions() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
-    world.desk.update_plan(
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
+    await world.desk.update_plan(
         MANAGER,
         STARTER.id,
         name="Starter",
@@ -156,82 +155,82 @@ def test_a_plan_price_change_does_not_touch_existing_subscriptions() -> None:
     assert world.subscriptions.rows[tenant].monthly_price_cents == 29900
 
 
-def test_changing_the_plan_keeps_the_billing_date() -> None:
+async def test_changing_the_plan_keeps_the_billing_date() -> None:
     world = World()
-    tenant = world.tenants.add()
-    first = world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
+    tenant = await world.tenants.add()
+    first = await world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
     world.now = NOW + timedelta(days=3)
-    changed = world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    changed = await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
     assert changed.plan_name == "Business"
     assert changed.monthly_price_cents == 79900
     assert changed.next_charge_at == first.next_charge_at
     assert changed.status == "trialing"
 
 
-def test_set_plan_refusals() -> None:
+async def test_set_plan_refusals() -> None:
     world = World()
-    tenant = world.tenants.add()
-    archived = world.tenants.add("Closed Clinic", status="archived")
+    tenant = await world.tenants.add()
+    archived = await world.tenants.add("Closed Clinic", status="archived")
     world.plans.rows[BUSINESS.id] = replace(BUSINESS, active=False)
     with pytest.raises(PermissionDeniedError):
-        world.desk.set_plan(READER, tenant, plan_id=STARTER.id, reason=REASON)
+        await world.desk.set_plan(READER, tenant, plan_id=STARTER.id, reason=REASON)
     with pytest.raises(NotFoundError):
-        world.desk.set_plan(MANAGER, uuid4(), plan_id=STARTER.id, reason=REASON)
+        await world.desk.set_plan(MANAGER, uuid4(), plan_id=STARTER.id, reason=REASON)
     with pytest.raises(NotFoundError):
-        world.desk.set_plan(MANAGER, tenant, plan_id=uuid4(), reason=REASON)
+        await world.desk.set_plan(MANAGER, tenant, plan_id=uuid4(), reason=REASON)
     with pytest.raises(ConflictError):
-        world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+        await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
     with pytest.raises(ConflictError):
-        world.desk.set_plan(MANAGER, archived, plan_id=STARTER.id, reason=REASON)
+        await world.desk.set_plan(MANAGER, archived, plan_id=STARTER.id, reason=REASON)
     assert world.subscriptions.rows == {}
     assert world.audit.rows == []
 
 
-def test_canceling_stops_charges_and_setting_a_plan_restarts_them() -> None:
+async def test_canceling_stops_charges_and_setting_a_plan_restarts_them() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
-    canceled = world.desk.cancel(MANAGER, tenant, reason=REASON)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
+    canceled = await world.desk.cancel(MANAGER, tenant, reason=REASON)
     assert canceled.status == "canceled"
-    assert world.charger.charge_due(now=NOW + timedelta(days=40)).paid == 0
+    assert (await world.charger.charge_due(now=NOW + timedelta(days=40))).paid == 0
     assert world.payments.charges == []
     with pytest.raises(ConflictError):
-        world.desk.cancel(MANAGER, tenant, reason=REASON)
+        await world.desk.cancel(MANAGER, tenant, reason=REASON)
 
     world.now = NOW + timedelta(days=50)
-    restarted = world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    restarted = await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
     assert restarted.status == "active"
     assert restarted.next_charge_at == world.now
-    assert world.charger.charge_due(now=world.now).paid == 1
+    assert (await world.charger.charge_due(now=world.now)).paid == 1
 
 
-def test_the_accounts_page_lists_every_organization() -> None:
+async def test_the_accounts_page_lists_every_organization() -> None:
     world = World()
-    with_plan = world.tenants.add("Alpha Clinic")
-    world.tenants.add("Beta Clinic")
-    world.desk.set_plan(MANAGER, with_plan, plan_id=STARTER.id, reason=REASON)
-    world.save_card(with_plan)
-    page = world.desk.accounts(READER, query="", limit=25, offset=0)
+    with_plan = await world.tenants.add("Alpha Clinic")
+    await world.tenants.add("Beta Clinic")
+    await world.desk.set_plan(MANAGER, with_plan, plan_id=STARTER.id, reason=REASON)
+    await world.save_card(with_plan)
+    page = await world.desk.accounts(READER, query="", limit=25, offset=0)
     assert page.total == 2
     assert [item.tenant.name for item in page.items] == ["Alpha Clinic", "Beta Clinic"]
     assert page.items[0].subscription is not None
     assert page.items[0].card is not None
     assert page.items[0].card.last4 == "1111"
     assert page.items[1].subscription is None
-    assert world.desk.accounts(READER, query="beta", limit=25, offset=0).total == 1
+    assert (await world.desk.accounts(READER, query="beta", limit=25, offset=0)).total == 1
 
 
 # The tenant's own administrators
 
 
-def test_only_an_administrator_sees_billing_or_saves_a_card() -> None:
+async def test_only_an_administrator_sees_billing_or_saves_a_card() -> None:
     world = World()
-    tenant = world.tenants.add()
+    tenant = await world.tenants.add()
     with pytest.raises(PermissionDeniedError):
-        world.tenant_billing.overview(tenant, administrator=False)
+        await world.tenant_billing.overview(tenant, administrator=False)
     with pytest.raises(PermissionDeniedError):
-        world.tenant_billing.save_card(
+        await world.tenant_billing.save_card(
             tenant,
             administrator=False,
             by=uuid4(),
@@ -241,18 +240,18 @@ def test_only_an_administrator_sees_billing_or_saves_a_card() -> None:
         )
     assert world.payments.saved == []
     with pytest.raises(ValidationError):
-        world.save_card(tenant, token="   ")
+        await world.save_card(tenant, token="   ")
 
 
-def test_saving_a_new_card_replaces_the_old_one_at_the_provider() -> None:
+async def test_saving_a_new_card_replaces_the_old_one_at_the_provider() -> None:
     world = World()
-    tenant = world.tenants.add()
-    first = world.save_card(tenant, "tok_one")
-    second = world.save_card(tenant, "tok_two")
+    tenant = await world.tenants.add()
+    first = await world.save_card(tenant, "tok_one")
+    second = await world.save_card(tenant, "tok_two")
     assert (first.customer_id, second.customer_id) == ("cus_1", "cus_2")
     assert world.cards.rows[tenant].customer_id == "cus_2"
     assert world.payments.forgotten == ["cus_1"]
-    overview = world.tenant_billing.overview(tenant, administrator=True)
+    overview = await world.tenant_billing.overview(tenant, administrator=True)
     assert overview.card is not None
     assert overview.card.brand == "visa"
 
@@ -260,13 +259,13 @@ def test_saving_a_new_card_replaces_the_old_one_at_the_provider() -> None:
 # The monthly charge
 
 
-def test_a_due_subscription_is_charged_once_and_moves_on_a_month() -> None:
+async def test_a_due_subscription_is_charged_once_and_moves_on_a_month() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
 
-    run = world.charger.charge_due(now=NOW)
+    run = await world.charger.charge_due(now=NOW)
     assert (run.paid, run.failed, run.uncertain) == (1, 0, 0)
     assert [(customer, amount) for customer, amount, _key in world.payments.charges] == [
         ("cus_1", 79900)
@@ -280,40 +279,40 @@ def test_a_due_subscription_is_charged_once_and_moves_on_a_month() -> None:
     assert subscription.next_charge_at == add_month(NOW)
 
     # Nothing is due until next month.
-    assert world.charger.charge_due(now=NOW + timedelta(days=5)).paid == 0
-    assert world.charger.charge_due(now=add_month(NOW)).paid == 1
+    assert (await world.charger.charge_due(now=NOW + timedelta(days=5))).paid == 0
+    assert (await world.charger.charge_due(now=add_month(NOW))).paid == 1
     assert len(world.payments.charges) == 2
     assert len(world.invoices.rows) == 2
 
 
-def test_the_invoice_is_saved_as_charging_before_the_provider_is_called() -> None:
+async def test_the_invoice_is_saved_as_charging_before_the_provider_is_called() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
-    world.charger.charge_due(now=NOW)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
+    await world.charger.charge_due(now=NOW)
     assert world.saved_states == [["charging"], ["paid"]]
 
 
-def test_a_trial_is_not_charged_until_it_ends() -> None:
+async def test_a_trial_is_not_charged_until_it_ends() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
-    world.save_card(tenant)
-    assert world.charger.charge_due(now=NOW + timedelta(days=13)).paid == 0
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=STARTER.id, reason=REASON)
+    await world.save_card(tenant)
+    assert (await world.charger.charge_due(now=NOW + timedelta(days=13))).paid == 0
     assert world.payments.charges == []
-    assert world.charger.charge_due(now=NOW + timedelta(days=14)).paid == 1
+    assert (await world.charger.charge_due(now=NOW + timedelta(days=14))).paid == 1
     assert world.subscriptions.rows[tenant].status == "active"
 
 
-def test_a_decline_is_retried_on_a_schedule_and_then_stops() -> None:
+async def test_a_decline_is_retried_on_a_schedule_and_then_stops() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
     world.payments.code = 202
 
-    assert world.charger.charge_due(now=NOW).failed == 1
+    assert (await world.charger.charge_due(now=NOW)).failed == 1
     subscription = world.subscriptions.rows[tenant]
     assert subscription.status == "past_due"
     assert subscription.retry_at == NOW + timedelta(days=1)
@@ -322,15 +321,15 @@ def test_a_decline_is_retried_on_a_schedule_and_then_stops() -> None:
     assert "insufficient funds" in invoice.failure
 
     # Not before the retry date.
-    assert world.charger.charge_due(now=NOW + timedelta(hours=12)).failed == 0
+    assert (await world.charger.charge_due(now=NOW + timedelta(hours=12))).failed == 0
     moment = NOW
     for wait in (1, 3, 5):
         moment = moment + timedelta(days=wait)
-        assert world.charger.charge_due(now=moment).failed == 1
+        assert (await world.charger.charge_due(now=moment)).failed == 1
     subscription = world.subscriptions.rows[tenant]
     assert subscription.failed_attempts == 4
     assert subscription.retry_at is None
-    assert world.charger.charge_due(now=moment + timedelta(days=30)).failed == 0
+    assert (await world.charger.charge_due(now=moment + timedelta(days=30))).failed == 0
     assert len(world.payments.charges) == 4
     # One invoice for the period, however many tries.
     assert len(world.invoices.rows) == 1
@@ -338,15 +337,15 @@ def test_a_decline_is_retried_on_a_schedule_and_then_stops() -> None:
     assert len({key for _customer, _amount, key in world.payments.charges}) == 4
 
 
-def test_a_retry_that_succeeds_clears_the_past_due_state() -> None:
+async def test_a_retry_that_succeeds_clears_the_past_due_state() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
     world.payments.code = 225
-    world.charger.charge_due(now=NOW)
+    await world.charger.charge_due(now=NOW)
     world.payments.code = 100
-    assert world.charger.charge_due(now=NOW + timedelta(days=1)).paid == 1
+    assert (await world.charger.charge_due(now=NOW + timedelta(days=1))).paid == 1
     subscription = world.subscriptions.rows[tenant]
     assert (subscription.status, subscription.failed_attempts, subscription.retry_at) == (
         "active",
@@ -359,116 +358,116 @@ def test_a_retry_that_succeeds_clears_the_past_due_state() -> None:
     assert (invoice.status, invoice.attempts) == ("paid", 2)
 
 
-def test_no_card_means_past_due_until_a_card_is_saved() -> None:
+async def test_no_card_means_past_due_until_a_card_is_saved() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    assert world.charger.charge_due(now=NOW).failed == 1
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    assert (await world.charger.charge_due(now=NOW)).failed == 1
     assert world.payments.charges == []
     assert world.subscriptions.rows[tenant].status == "past_due"
-    assert world.charger.charge_due(now=NOW + timedelta(days=2)).failed == 0
+    assert (await world.charger.charge_due(now=NOW + timedelta(days=2))).failed == 0
 
     world.now = NOW + timedelta(days=3)
-    world.save_card(tenant)
-    assert world.charger.charge_due(now=world.now + timedelta(minutes=30)).paid == 1
+    await world.save_card(tenant)
+    assert (await world.charger.charge_due(now=world.now + timedelta(minutes=30))).paid == 1
     assert world.subscriptions.rows[tenant].status == "active"
 
 
-def test_staff_can_ask_for_a_retry_after_the_schedule_ran_out() -> None:
+async def test_staff_can_ask_for_a_retry_after_the_schedule_ran_out() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
     with pytest.raises(ConflictError):
-        world.desk.retry(MANAGER, tenant, reason=REASON)
+        await world.desk.retry(MANAGER, tenant, reason=REASON)
     world.payments.code = 202
     moment = NOW
     for wait in (0, 1, 3, 5):
         moment = moment + timedelta(days=wait)
-        world.charger.charge_due(now=moment)
+        await world.charger.charge_due(now=moment)
     assert world.subscriptions.rows[tenant].retry_at is None
 
     world.now = moment + timedelta(days=10)
     world.payments.code = 100
-    world.desk.retry(MANAGER, tenant, reason=REASON)
-    assert world.charger.charge_due(now=world.now).paid == 1
+    await world.desk.retry(MANAGER, tenant, reason=REASON)
+    assert (await world.charger.charge_due(now=world.now)).paid == 1
     assert world.audit.rows[-1].action == "billing.retry_requested"
 
 
-def test_an_unknown_result_is_never_charged_again_until_staff_settle_it() -> None:
+async def test_an_unknown_result_is_never_charged_again_until_staff_settle_it() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
     world.payments.broken = True
-    assert world.charger.charge_due(now=NOW).uncertain == 1
+    assert (await world.charger.charge_due(now=NOW)).uncertain == 1
     invoice = next(iter(world.invoices.rows.values()))
     assert invoice.status == "uncertain"
 
     world.payments.broken = False
     for days in (1, 5, 40):
-        assert world.charger.charge_due(now=NOW + timedelta(days=days)).skipped == 1
+        assert (await world.charger.charge_due(now=NOW + timedelta(days=days))).skipped == 1
     assert len(world.payments.charges) == 1
 
     with pytest.raises(PermissionDeniedError):
-        world.desk.settle(READER, invoice.id, paid=True, reason=REASON)
-    settled = world.desk.settle(MANAGER, invoice.id, paid=True, reason=REASON)
+        await world.desk.settle(READER, invoice.id, paid=True, reason=REASON)
+    settled = await world.desk.settle(MANAGER, invoice.id, paid=True, reason=REASON)
     assert settled.status == "paid"
     assert world.subscriptions.rows[tenant].next_charge_at == add_month(NOW)
     assert world.audit.rows[-1].action == "billing.invoice_settled_paid"
     with pytest.raises(ConflictError):
-        world.desk.settle(MANAGER, invoice.id, paid=False, reason=REASON)
+        await world.desk.settle(MANAGER, invoice.id, paid=False, reason=REASON)
     # Settling charged nothing.
     assert len(world.payments.charges) == 1
 
 
-def test_settling_as_not_paid_queues_a_new_try() -> None:
+async def test_settling_as_not_paid_queues_a_new_try() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
     world.payments.broken = True
-    world.charger.charge_due(now=NOW)
+    await world.charger.charge_due(now=NOW)
     invoice = next(iter(world.invoices.rows.values()))
     world.payments.broken = False
     world.now = NOW + timedelta(hours=2)
-    world.desk.settle(MANAGER, invoice.id, paid=False, reason=REASON)
+    await world.desk.settle(MANAGER, invoice.id, paid=False, reason=REASON)
     assert world.subscriptions.rows[tenant].status == "past_due"
-    assert world.charger.charge_due(now=world.now).paid == 1
+    assert (await world.charger.charge_due(now=world.now)).paid == 1
     assert len(world.invoices.rows) == 1
 
 
-def test_a_suspended_organization_is_not_charged() -> None:
+async def test_a_suspended_organization_is_not_charged() -> None:
     world = World()
-    tenant = world.tenants.add(status="suspended")
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
-    run = world.charger.charge_due(now=NOW)
+    tenant = await world.tenants.add(status="suspended")
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
+    run = await world.charger.charge_due(now=NOW)
     assert (run.paid, run.skipped) == (0, 1)
     assert world.payments.charges == []
 
 
-def test_a_free_plan_moves_on_without_an_invoice_or_a_charge() -> None:
+async def test_a_free_plan_moves_on_without_an_invoice_or_a_charge() -> None:
     world = World()
     world.plans.rows[BUSINESS.id] = replace(BUSINESS, monthly_price_cents=0)
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.charger.charge_due(now=NOW)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.charger.charge_due(now=NOW)
     assert world.payments.charges == []
     assert world.invoices.rows == {}
     assert world.subscriptions.rows[tenant].next_charge_at == add_month(NOW)
 
 
-def test_staff_list_invoices_by_status() -> None:
+async def test_staff_list_invoices_by_status() -> None:
     world = World()
-    tenant = world.tenants.add()
-    world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
-    world.save_card(tenant)
-    world.charger.charge_due(now=NOW)
-    page = world.desk.invoices(READER, status="paid", limit=25, offset=0)
+    tenant = await world.tenants.add()
+    await world.desk.set_plan(MANAGER, tenant, plan_id=BUSINESS.id, reason=REASON)
+    await world.save_card(tenant)
+    await world.charger.charge_due(now=NOW)
+    page = await world.desk.invoices(READER, status="paid", limit=25, offset=0)
     assert page.total == 1
     assert page.items[0].tenant is not None
     assert page.items[0].tenant.name == "Example Clinic"
-    assert world.desk.invoices(READER, status="failed", limit=25, offset=0).total == 0
+    assert (await world.desk.invoices(READER, status="failed", limit=25, offset=0)).total == 0
     with pytest.raises(ValidationError):
-        world.desk.invoices(READER, status="lost", limit=25, offset=0)
+        await world.desk.invoices(READER, status="lost", limit=25, offset=0)

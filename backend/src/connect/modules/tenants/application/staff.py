@@ -91,9 +91,9 @@ class StaffActor:
 
 
 class TenantRegistry(Protocol):
-    def get(self, tenant_id: UUID) -> Tenant | None: ...
+    async def get(self, tenant_id: UUID) -> Tenant | None: ...
 
-    def search(
+    async def search(
         self,
         *,
         status: str | None,
@@ -104,13 +104,13 @@ class TenantRegistry(Protocol):
         descending: bool = True,
     ) -> list[Tenant]: ...
 
-    def count(self, *, status: str | None, query: str) -> int:
+    async def count(self, *, status: str | None, query: str) -> int:
         """How many tenants match the same filter `search` takes."""
         ...
 
-    def counts(self) -> dict[str, int]: ...
+    async def counts(self) -> dict[str, int]: ...
 
-    def set_status(
+    async def set_status(
         self, tenant_id: UUID, status: LifecycleStatus, *, approved_at: datetime | None
     ) -> None:
         """`approved_at` is written only when given; None leaves the stored value."""
@@ -118,27 +118,29 @@ class TenantRegistry(Protocol):
 
 
 class AuditLog(Protocol):
-    def record(self, entry: AuditEntry) -> None: ...
+    async def record(self, entry: AuditEntry) -> None: ...
 
-    def list(self, *, tenant_id: UUID | None, limit: int, offset: int = 0) -> list[AuditEntry]: ...
+    async def list(
+        self, *, tenant_id: UUID | None, limit: int, offset: int = 0
+    ) -> list[AuditEntry]: ...
 
-    def count(self, *, tenant_id: UUID | None) -> int: ...
+    async def count(self, *, tenant_id: UUID | None) -> int: ...
 
 
 class OrganizationInvitationStore(Protocol):
-    def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]: ...
+    async def list(self, *, limit: int = 200, offset: int = 0) -> list[OrganizationInvitation]: ...
 
-    def count(self) -> int: ...
+    async def count(self) -> int: ...
 
-    def has_open(self, email: str) -> bool:
+    async def has_open(self, email: str) -> bool:
         """Whether an invitation to this address is neither accepted nor revoked."""
         ...
 
-    def get(self, invitation_id: UUID) -> OrganizationInvitation | None: ...
+    async def get(self, invitation_id: UUID) -> OrganizationInvitation | None: ...
 
-    def add(self, invitation: OrganizationInvitation) -> None: ...
+    async def add(self, invitation: OrganizationInvitation) -> None: ...
 
-    def revoke(self, invitation_id: UUID, *, now: datetime) -> None: ...
+    async def revoke(self, invitation_id: UUID, *, now: datetime) -> None: ...
 
 
 class StaffDesk:
@@ -163,7 +165,7 @@ class StaffDesk:
 
     # Tenants
 
-    def tenants(
+    async def tenants(
         self,
         actor: StaffActor,
         *,
@@ -179,7 +181,7 @@ class StaffDesk:
         if sort not in TENANT_SORTS:
             raise ValidationError("unknown sort column")
         text = query.strip()
-        found = self._tenants.search(
+        found = await self._tenants.search(
             status=status,
             query=text,
             limit=min(max(limit, 1), MAX_PAGE_SIZE),
@@ -189,33 +191,33 @@ class StaffDesk:
         )
         return TenantPage(
             items=found,
-            total=self._tenants.count(status=status, query=text),
-            counts=self._tenants.counts(),
+            total=await self._tenants.count(status=status, query=text),
+            counts=await self._tenants.counts(),
         )
 
-    def tenant(self, actor: StaffActor, tenant_id: UUID) -> Tenant:
+    async def tenant(self, actor: StaffActor, tenant_id: UUID) -> Tenant:
         actor.require("tenants.read")
-        tenant = self._tenants.get(tenant_id)
+        tenant = await self._tenants.get(tenant_id)
         if tenant is None:
             raise NotFoundError("tenant not found")
         return tenant
 
-    def act(self, actor: StaffActor, tenant_id: UUID, *, action: str, reason: str) -> Tenant:
+    async def act(self, actor: StaffActor, tenant_id: UUID, *, action: str, reason: str) -> Tenant:
         """Change a tenant's status, record who did it and why, and tell its administrators."""
         chosen = parse_action(action)
         actor.require(_ACTION_PERMISSION[chosen])
         why = clean_reason(reason)
-        tenant = self._tenants.get(tenant_id)
+        tenant = await self._tenants.get(tenant_id)
         if tenant is None:
             raise NotFoundError("tenant not found")
         status = next_status(
             chosen, tenant.lifecycle_status, was_approved=tenant.approved_at is not None
         )
         now = self._clock()
-        self._tenants.set_status(
+        await self._tenants.set_status(
             tenant_id, status, approved_at=now if chosen == "approve" else None
         )
-        self._record(
+        await self._record(
             actor,
             action=f"tenant.{chosen}",
             tenant_id=tenant_id,
@@ -223,20 +225,22 @@ class StaffDesk:
             reason=why,
             now=now,
         )
-        self._notify(tenant, chosen, why, now)
-        updated = self._tenants.get(tenant_id)
+        await self._notify(tenant, chosen, why, now)
+        updated = await self._tenants.get(tenant_id)
         if updated is None:
             raise NotFoundError("tenant not found")
         return updated
 
-    def _notify(self, tenant: Tenant, action: StaffAction, reason: str, now: datetime) -> None:
+    async def _notify(
+        self, tenant: Tenant, action: StaffAction, reason: str, now: datetime
+    ) -> None:
         notice = _NOTICE.get(action)
         if notice is None:
             return
         subject, template = notice
         administrators = [
             item.user_id
-            for item in self._members.list(tenant.id.value)
+            for item in await self._members.list(tenant.id.value)
             if is_administrator(item.role)
         ]
         body = (
@@ -244,7 +248,7 @@ class StaffDesk:
             + template.format(name=tenant.name, reason=reason)
             + f"\n\nQuestions: {SUPPORT_EMAIL}\n"
         )
-        for person in self._people.describe(administrators).values():
+        for person in (await self._people.describe(administrators)).values():
             queue_email(
                 self._outbox,
                 tenant_id=tenant.id.value,
@@ -256,7 +260,7 @@ class StaffDesk:
 
     # Audit
 
-    def audit(
+    async def audit(
         self,
         actor: StaffActor,
         *,
@@ -265,20 +269,20 @@ class StaffDesk:
         offset: int = 0,
     ) -> list[AuditEntry]:
         actor.require("audit.read")
-        return self._audit.list(
+        return await self._audit.list(
             tenant_id=tenant_id, limit=min(max(limit, 1), MAX_PAGE_SIZE), offset=max(offset, 0)
         )
 
-    def audit_total(self, actor: StaffActor, *, tenant_id: UUID | None = None) -> int:
+    async def audit_total(self, actor: StaffActor, *, tenant_id: UUID | None = None) -> int:
         actor.require("audit.read")
-        return self._audit.count(tenant_id=tenant_id)
+        return await self._audit.count(tenant_id=tenant_id)
 
-    def tenant_history(self, actor: StaffActor, tenant_id: UUID) -> list[AuditEntry]:
+    async def tenant_history(self, actor: StaffActor, tenant_id: UUID) -> list[AuditEntry]:
         """The entries about one tenant, for anyone who may read that tenant."""
         actor.require("tenants.read")
-        return self._audit.list(tenant_id=tenant_id, limit=50)
+        return await self._audit.list(tenant_id=tenant_id, limit=50)
 
-    def _record(
+    async def _record(
         self,
         actor: StaffActor,
         *,
@@ -288,7 +292,7 @@ class StaffDesk:
         reason: str,
         now: datetime,
     ) -> None:
-        self._audit.record(
+        await self._audit.record(
             AuditEntry(
                 id=new_id(),
                 occurred_at=now,
@@ -303,17 +307,17 @@ class StaffDesk:
 
     # Invitations to register an organization
 
-    def invitations(
+    async def invitations(
         self, actor: StaffActor, *, limit: int = 25, offset: int = 0
     ) -> tuple[list[OrganizationInvitation], int]:
         """One page of invitations, newest first, and how many there are in all."""
         actor.require("tenants.read")
-        page = self._invitations.list(
+        page = await self._invitations.list(
             limit=min(max(limit, 1), MAX_PAGE_SIZE), offset=max(offset, 0)
         )
-        return page, self._invitations.count()
+        return page, await self._invitations.count()
 
-    def invite(
+    async def invite(
         self,
         actor: StaffActor,
         *,
@@ -327,9 +331,9 @@ class StaffDesk:
         name = validate_name(organization_name)
         kind = parse_organization_type(organization_type)
         why = clean_reason(reason)
-        if self._people.find_by_email(address) is not None:
+        if await self._people.find_by_email(address) is not None:
             raise ConflictError("this address already has an account. They can sign in instead")
-        if self._invitations.has_open(address):
+        if await self._invitations.has_open(address):
             raise ConflictError("an invitation is already open for this address. Resend it instead")
         now = self._clock()
         invitation = OrganizationInvitation(
@@ -343,8 +347,8 @@ class StaffDesk:
             accepted_at=None,
             revoked_at=None,
         )
-        self._invitations.add(invitation)
-        self._record(
+        await self._invitations.add(invitation)
+        await self._record(
             actor,
             action="organization.invite",
             tenant_id=None,
@@ -355,17 +359,19 @@ class StaffDesk:
         self._queue(invitation, now)
         return invitation
 
-    def resend_invitation(self, actor: StaffActor, invitation_id: UUID) -> None:
+    async def resend_invitation(self, actor: StaffActor, invitation_id: UUID) -> None:
         actor.require("tenants.invite")
-        self._queue(self._open(invitation_id), self._clock())
+        self._queue(await self._open(invitation_id), self._clock())
 
-    def revoke_invitation(self, actor: StaffActor, invitation_id: UUID, *, reason: str) -> None:
+    async def revoke_invitation(
+        self, actor: StaffActor, invitation_id: UUID, *, reason: str
+    ) -> None:
         actor.require("tenants.invite")
         why = clean_reason(reason)
-        invitation = self._open(invitation_id)
+        invitation = await self._open(invitation_id)
         now = self._clock()
-        self._invitations.revoke(invitation.id, now=now)
-        self._record(
+        await self._invitations.revoke(invitation.id, now=now)
+        await self._record(
             actor,
             action="organization.invitation_revoked",
             tenant_id=None,
@@ -374,8 +380,8 @@ class StaffDesk:
             now=now,
         )
 
-    def _open(self, invitation_id: UUID) -> OrganizationInvitation:
-        invitation = self._invitations.get(invitation_id)
+    async def _open(self, invitation_id: UUID) -> OrganizationInvitation:
+        invitation = await self._invitations.get(invitation_id)
         if invitation is None:
             raise NotFoundError("invitation not found")
         if not invitation.is_open:

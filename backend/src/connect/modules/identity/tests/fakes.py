@@ -42,19 +42,19 @@ class MemoryUsers:
     def __init__(self) -> None:
         self.rows: dict[UUID, User] = {}
 
-    def add(self, user: User) -> None:
+    async def add(self, user: User) -> None:
         self.rows[user.id] = user
 
-    def get(self, user_id: UUID) -> User | None:
+    async def get(self, user_id: UUID) -> User | None:
         return self.rows.get(user_id)
 
-    def get_by_email(self, email: str) -> User | None:
+    async def get_by_email(self, email: str) -> User | None:
         return next((item for item in self.rows.values() if item.email == email), None)
 
-    def mark_verified(self, user_id: UUID, *, now: datetime) -> None:
+    async def mark_verified(self, user_id: UUID, *, now: datetime) -> None:
         self.rows[user_id] = replace(self.rows[user_id], email_verified_at=now)
 
-    def rename(self, user_id: UUID, full_name: str, *, now: datetime) -> None:
+    async def rename(self, user_id: UUID, full_name: str, *, now: datetime) -> None:
         del now
         self.rows[user_id] = replace(self.rows[user_id], full_name=full_name)
 
@@ -64,21 +64,21 @@ class MemoryTokens:
         self.rows: dict[UUID, UserToken] = {}
         self.hashes: dict[str, UUID] = {}
 
-    def add(self, token: UserToken, *, token_hash: str) -> None:
+    async def add(self, token: UserToken, *, token_hash: str) -> None:
         self.rows[token.id] = token
         self.hashes[token_hash] = token.id
 
-    def get_by_hash(self, token_hash: str) -> UserToken | None:
+    async def get_by_hash(self, token_hash: str) -> UserToken | None:
         token_id = self.hashes.get(token_hash)
         return None if token_id is None else self.rows[token_id]
 
-    def mark_used(self, token_id: UUID, *, now: datetime) -> None:
+    async def mark_used(self, token_id: UUID, *, now: datetime) -> None:
         self.rows[token_id] = replace(self.rows[token_id], used_at=now)
 
-    def retire_open(self, user_id: UUID, purpose: TokenPurpose, *, now: datetime) -> None:
+    async def retire_open(self, user_id: UUID, purpose: TokenPurpose, *, now: datetime) -> None:
         for token in list(self.rows.values()):
             if token.user_id == user_id and token.purpose == purpose and token.used_at is None:
-                self.mark_used(token.id, now=now)
+                await self.mark_used(token.id, now=now)
 
 
 class MemoryOutbox:
@@ -107,13 +107,13 @@ class MemoryRegistrar:
         self.opened: list[tuple[str, str, UUID]] = []
         self.status: dict[UUID, str] = {}
 
-    def check(self, *, name: str, organization_type: str) -> None:
+    async def check(self, *, name: str, organization_type: str) -> None:
         if not name.strip():
             raise ValidationError("name must be 1-200 characters")
         if organization_type not in self.TYPES:
             raise ValidationError("choose an organization type from the list")
 
-    def open(
+    async def open(
         self,
         *,
         name: str,
@@ -122,12 +122,12 @@ class MemoryRegistrar:
         now: datetime,
     ) -> RegisteredOrganization:
         del now
-        self.check(name=name, organization_type=organization_type)
+        await self.check(name=name, organization_type=organization_type)
         self.opened.append((name, organization_type, owner_user_id))
         self.status[owner_user_id] = "pending_verification"
         return RegisteredOrganization(tenant_id=new_id(), code="CA-TEST2345", name=name)
 
-    def start_onboarding(self, owner_user_id: UUID) -> int:
+    async def start_onboarding(self, owner_user_id: UUID) -> int:
         if self.status.get(owner_user_id) != "pending_verification":
             return 0
         self.status[owner_user_id] = "onboarding"
@@ -138,10 +138,10 @@ class MemoryCredentials:
     def __init__(self) -> None:
         self.hashes: dict[UUID, str] = {}
 
-    def get_hash(self, user_id: UUID) -> str | None:
+    async def get_hash(self, user_id: UUID) -> str | None:
         return self.hashes.get(user_id)
 
-    def set_hash(self, user_id: UUID, password_hash: str, *, now: datetime) -> None:
+    async def set_hash(self, user_id: UUID, password_hash: str, *, now: datetime) -> None:
         del now
         self.hashes[user_id] = password_hash
 
@@ -151,7 +151,7 @@ class MemorySessions:
         self.rows: dict[UUID, UserSession] = {}
         self.token_hashes: dict[str, UUID] = {}
 
-    def add(
+    async def add(
         self,
         session: UserSession,
         *,
@@ -163,27 +163,27 @@ class MemorySessions:
         self.rows[session.id] = session
         self.token_hashes[token_hash] = session.id
 
-    def get_by_token_hash(self, token_hash: str) -> UserSession | None:
+    async def get_by_token_hash(self, token_hash: str) -> UserSession | None:
         session_id = self.token_hashes.get(token_hash)
         return None if session_id is None else self.rows[session_id]
 
-    def touch(self, session_id: UUID, *, now: datetime) -> None:
+    async def touch(self, session_id: UUID, *, now: datetime) -> None:
         self.rows[session_id] = replace(self.rows[session_id], last_seen_at=now)
 
-    def revoke(self, session_id: UUID, *, now: datetime) -> None:
+    async def revoke(self, session_id: UUID, *, now: datetime) -> None:
         self.rows[session_id] = replace(self.rows[session_id], revoked_at=now)
 
-    def revoke_all(self, user_id: UUID, *, now: datetime) -> int:
+    async def revoke_all(self, user_id: UUID, *, now: datetime) -> int:
         open_ids = [
             item.id
             for item in self.rows.values()
             if item.user_id == user_id and item.revoked_at is None
         ]
         for session_id in open_ids:
-            self.revoke(session_id, now=now)
+            await self.revoke(session_id, now=now)
         return len(open_ids)
 
-    def purge_ended_before(self, cutoff: datetime) -> int:
+    async def purge_ended_before(self, cutoff: datetime) -> int:
         ended = [item.id for item in self.rows.values() if item.expires_at < cutoff]
         for session_id in ended:
             del self.rows[session_id]
@@ -194,7 +194,7 @@ class MemoryEvents:
     def __init__(self) -> None:
         self.rows: list[tuple[str, UUID | None, str, str, datetime]] = []
 
-    def record(
+    async def record(
         self,
         *,
         event_type: str,
@@ -205,7 +205,7 @@ class MemoryEvents:
     ) -> None:
         self.rows.append((event_type, user_id, subject_hash, client_hash, occurred_at))
 
-    def count_since(
+    async def count_since(
         self,
         *,
         event_type: str,
@@ -222,7 +222,7 @@ class MemoryEvents:
             and (client_hash is None or client == client_hash)
         )
 
-    def latest(self, *, event_type: str, subject_hash: str) -> datetime | None:
+    async def latest(self, *, event_type: str, subject_hash: str) -> datetime | None:
         times = [
             at
             for kind, _user, subject, _client, at in self.rows
@@ -260,7 +260,7 @@ class MemoryDirectory:
     def __init__(self) -> None:
         self.rows: dict[UUID, list[TenantAccess]] = {}
 
-    def tenants_for(self, user_id: UUID) -> list[TenantAccess]:
+    async def tenants_for(self, user_id: UUID) -> list[TenantAccess]:
         return list(self.rows.get(user_id, []))
 
 
@@ -278,10 +278,10 @@ class MemoryDesk:
         )
         return tenant_id
 
-    def preview(self, token: str) -> InvitationPreview | None:
+    async def preview(self, token: str) -> InvitationPreview | None:
         return self.open.get(token)
 
-    def accept(self, token: str, user_id: UUID, *, now: datetime) -> bool:
+    async def accept(self, token: str, user_id: UUID, *, now: datetime) -> bool:
         del now
         found = self.open.pop(token, None)
         if found is None:
@@ -302,10 +302,10 @@ class MemoryOrganizationDesk:
             email=email, organization_name=name, organization_type="clinic"
         )
 
-    def preview(self, token: str) -> OrganizationInvitationPreview | None:
+    async def preview(self, token: str) -> OrganizationInvitationPreview | None:
         return self.open.get(token)
 
-    def close(self, token: str, *, now: datetime) -> bool:
+    async def close(self, token: str, *, now: datetime) -> bool:
         del now
         if self.open.pop(token, None) is None:
             return False

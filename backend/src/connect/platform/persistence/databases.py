@@ -1,28 +1,37 @@
-"""The three databases one process talks to (ADR-002).
+"""The three databases one process talks to (ADR-002), through asyncpg.
 
 - the control plane: one shared database for the tenant registry and, until identity moves
   into tenant databases, people, memberships and billing;
-- the platform database: one shared database for jobs, work items, platform events, the
-  public website's leads and staff alerts;
+- the platform database: one shared database for jobs, work items, platform events and the
+  public website's leads;
 - one database per tenant, reached through `TenantEngineCache`.
 
-`Databases` is built once per process in the host's startup and closed at shutdown.
+`Databases` is built once per process (and event loop) in the host's startup and closed at
+shutdown. Migrations and the provisioner use their own synchronous engines (Alembic and DDL).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import Engine, create_engine, event
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.models import OutboxRow
 from connect.platform.messaging.work_items import announce
-from connect.platform.persistence.tenant_engines import TenantEngineCache
+from connect.platform.persistence.tenant_engines import TenantEngineCache, default_engine
+from connect.platform.persistence.urls import async_url
 from connect.platform.secrets.store import LocalSecretStore, SecretStore
 from connect.platform.tenancy.registry import (
     DatabaseRole,
@@ -32,8 +41,11 @@ from connect.platform.tenancy.registry import (
 )
 
 
-def _engine(url: str) -> Engine:
-    return create_engine(url, pool_pre_ping=True, connect_args={"options": "-c timezone=utc"})
+def shared_engine(url: str, *, null_pool: bool = False) -> AsyncEngine:
+    target, connect_args = async_url(url)
+    if null_pool:
+        return create_async_engine(target, poolclass=NullPool, connect_args=connect_args)
+    return create_async_engine(target, pool_pre_ping=True, connect_args=connect_args)
 
 
 _vault_factory: Callable[[Settings], SecretStore] | None = None
@@ -55,10 +67,10 @@ def build_secret_store(settings: Settings) -> SecretStore:
 
 @dataclass
 class Databases:
-    control_plane_engine: Engine
-    platform_engine: Engine
-    control_plane: sessionmaker[Session]
-    platform: sessionmaker[Session]
+    control_plane_engine: AsyncEngine
+    platform_engine: AsyncEngine
+    control_plane: async_sessionmaker[AsyncSession]
+    platform: async_sessionmaker[AsyncSession]
     registry: TenantRegistry
     tenant_engines: TenantEngineCache
     secrets: SecretStore
@@ -66,10 +78,11 @@ class Databases:
     @classmethod
     def build(cls, settings: Settings, *, secrets: SecretStore | None = None) -> Databases:
         store = secrets or build_secret_store(settings)
-        control_engine = _engine(settings.control_plane_database_url)
-        platform_engine = _engine(settings.platform_database_url)
-        control = sessionmaker(bind=control_engine, expire_on_commit=False)
-        platform = sessionmaker(bind=platform_engine, expire_on_commit=False)
+        null_pool = settings.database_null_pool
+        control_engine = shared_engine(settings.control_plane_database_url, null_pool=null_pool)
+        platform_engine = shared_engine(settings.platform_database_url, null_pool=null_pool)
+        control = async_sessionmaker(bind=control_engine, expire_on_commit=False)
+        platform = async_sessionmaker(bind=platform_engine, expire_on_commit=False)
         return cls(
             control_plane_engine=control_engine,
             platform_engine=platform_engine,
@@ -79,52 +92,65 @@ class Databases:
             tenant_engines=TenantEngineCache(
                 max_engines=settings.tenant_engine_cache_size,
                 idle_seconds=settings.tenant_engine_idle_seconds,
+                factory=(lambda url: default_engine(url, null_pool=True))
+                if null_pool
+                else default_engine,
             ),
             secrets=store,
         )
 
-    def serving(self, tenant_id: UUID) -> TenantRecord:
+    async def serving(self, tenant_id: UUID) -> TenantRecord:
         """The tenant's registry record, or the error its state calls for."""
-        record = self.registry.by_id(tenant_id)
+        record = await self.registry.by_id(tenant_id)
         check_serving(record)
         return record
 
-    @contextmanager
-    def tenant(
+    @asynccontextmanager
+    async def tenant(
         self,
         tenant_id: UUID,
         *,
         role: DatabaseRole = "app",
         direct: bool = False,
         require_serving: bool = True,
-    ) -> Generator[Session]:
+    ) -> AsyncGenerator[AsyncSession]:
         """A session on one tenant's database. The caller commits."""
-        record = self.serving(tenant_id) if require_serving else self.registry.by_id(tenant_id)
-        database = self.registry.database(record, role=role, direct=direct)
-        with self.tenant_engines.session(database) as session:
-            self._announce_outbox(session, tenant_id)
-            yield session
+        if require_serving:
+            record = await self.serving(tenant_id)
+        else:
+            record = await self.registry.by_id(tenant_id)
+        database = await self.registry.database(record, role=role, direct=direct)
+        async with self.tenant_engines.session(database) as session:
+            committed = _watch_outbox(session)
+            try:
+                yield session
+            finally:
+                if committed["outbox"]:
+                    # Tell the worker this tenant has outbox work (blueprint 08 §6).
+                    await announce(self.platform, tenant_id)
 
-    def _announce_outbox(self, session: Session, tenant_id: UUID) -> None:
-        """When this session commits outbox rows, tell the worker the tenant has work."""
-        state = {"queued": False}
+    async def close(self) -> None:
+        await self.tenant_engines.dispose_all()
+        await self.control_plane_engine.dispose()
+        await self.platform_engine.dispose()
 
-        def after_flush(flushed: Session, _context: object) -> None:
-            if any(isinstance(item, OutboxRow) for item in flushed.new):
-                state["queued"] = True
 
-        def after_commit(_committed: Session) -> None:
-            if state["queued"]:
-                state["queued"] = False
-                announce(self.platform, tenant_id)
+def _watch_outbox(session: AsyncSession) -> dict[str, bool]:
+    """Notes when this session commits outbox rows; no I/O happens inside the hooks."""
+    state = {"queued": False, "outbox": False}
 
-        event.listen(session, "after_flush", after_flush)
-        event.listen(session, "after_commit", after_commit)
+    def after_flush(flushed: Session, _context: object) -> None:
+        if any(isinstance(item, OutboxRow) for item in flushed.new):
+            state["queued"] = True
 
-    def close(self) -> None:
-        self.tenant_engines.dispose_all()
-        self.control_plane_engine.dispose()
-        self.platform_engine.dispose()
+    def after_commit(_committed: Session) -> None:
+        if state["queued"]:
+            state["queued"] = False
+            state["outbox"] = True
+
+    event.listen(session.sync_session, "after_flush", after_flush)
+    event.listen(session.sync_session, "after_commit", after_commit)
+    return state
 
 
 _current: Databases | None = None
@@ -139,8 +165,15 @@ def get_databases(settings: Settings) -> Databases:
     return _current
 
 
-def set_databases(databases: Databases | None) -> None:
+async def set_databases(databases: Databases | None) -> None:
     global _current
     if _current is not None and _current is not databases:
-        _current.close()
+        await _current.close()
     _current = databases
+
+
+def forget_databases() -> None:
+    """Drop the process's databases without closing them: for tests and scripts whose
+    event loop has already ended (their engines go with it)."""
+    global _current
+    _current = None

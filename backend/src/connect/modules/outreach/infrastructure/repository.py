@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import and_, delete, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from connect.modules.outreach.application.ports import StoredMailbox
@@ -128,18 +128,18 @@ def _split(value: str) -> tuple[str, ...]:
 
 
 class SqlAgentStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> SalesAgent | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID) -> SalesAgent | None:
+        row = await self._session.scalar(
             select(SalesAgentRow)
             .where(SalesAgentRow.tenant_id == tenant_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _agent(row)
 
-    def save(self, agent: SalesAgent, *, now: datetime) -> None:
+    async def save(self, agent: SalesAgent, *, now: datetime) -> None:
         settings = agent.settings
         values = {
             "agent_name": settings.agent_name,
@@ -169,7 +169,7 @@ class SqlAgentStore:
             "weekly_report": settings.weekly_report,
             "updated_at": now,
         }
-        self._session.execute(
+        await self._session.execute(
             insert(SalesAgentRow)
             .values(
                 tenant_id=agent.tenant_id,
@@ -180,29 +180,29 @@ class SqlAgentStore:
             .on_conflict_do_update(index_elements=[SalesAgentRow.tenant_id], set_=values)
         )
 
-    def summary_tenants(self) -> list[UUID]:
-        rows = self._session.scalars(
+    async def summary_tenants(self) -> list[UUID]:
+        rows = await self._session.scalars(
             select(SalesAgentRow.tenant_id).where(SalesAgentRow.summary != "off")
         )
         return list(rows)
 
-    def mark_summary_sent(self, tenant_id: UUID, day: date, *, now: datetime) -> None:
-        self._session.execute(
+    async def mark_summary_sent(self, tenant_id: UUID, day: date, *, now: datetime) -> None:
+        await self._session.execute(
             update(SalesAgentRow)
             .where(SalesAgentRow.tenant_id == tenant_id)
             .values(summary_sent_on=day, updated_at=now)
         )
 
-    def report_tenants(self) -> list[UUID]:
-        rows = self._session.scalars(
+    async def report_tenants(self) -> list[UUID]:
+        rows = await self._session.scalars(
             # Every organization with Sam gets its report kept; the email goes only to the
             # addresses it chose.
             select(SalesAgentRow.tenant_id)
         )
         return list(rows)
 
-    def running_tenants(self) -> list[UUID]:
-        rows = self._session.scalars(
+    async def running_tenants(self) -> list[UUID]:
+        rows = await self._session.scalars(
             select(SalesAgentRow.tenant_id).where(
                 SalesAgentRow.running.is_(True), SalesAgentRow.mode == "automatic"
             )
@@ -211,31 +211,31 @@ class SqlAgentStore:
 
 
 class SqlLeadStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID, lead_id: UUID) -> Lead | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, lead_id: UUID) -> Lead | None:
+        row = await self._session.scalar(
             select(SalesLeadRow)
             .where(SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.id == lead_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _lead(row)
 
-    def known_emails(self, tenant_id: UUID, emails: list[str]) -> dict[str, LeadStatus]:
+    async def known_emails(self, tenant_id: UUID, emails: list[str]) -> dict[str, LeadStatus]:
         if not emails:
             return {}
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(SalesLeadRow.email, SalesLeadRow.status).where(
                 SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.email.in_(emails)
             )
         )
         return {email: cast(LeadStatus, status) for email, status in rows}
 
-    def add(self, leads: list[Lead]) -> None:
+    async def add(self, leads: list[Lead]) -> None:
         if not leads:
             return
-        self._session.execute(
+        await self._session.execute(
             insert(SalesLeadRow)
             .values(
                 [
@@ -266,10 +266,10 @@ class SqlLeadStore:
             .on_conflict_do_nothing(constraint="sales_leads_email_unique")
         )
 
-    def set_status(
+    async def set_status(
         self, tenant_id: UUID, lead_id: UUID, status: LeadStatus, *, now: datetime
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesLeadRow)
             .where(SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.id == lead_id)
             .values(status=status, updated_at=now)
@@ -316,7 +316,7 @@ class SqlLeadStore:
             )
         return filters
 
-    def list(
+    async def list(
         self,
         tenant_id: UUID,
         *,
@@ -327,7 +327,7 @@ class SqlLeadStore:
         group_id: UUID | None = None,
         needs: bool = False,
     ) -> list[Lead]:
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(SalesLeadRow)
             .where(*self._where(tenant_id, query, status, group_id, needs))
             .order_by(SalesLeadRow.created_at.desc(), SalesLeadRow.email)
@@ -337,7 +337,7 @@ class SqlLeadStore:
         )
         return [_lead(row) for row in rows]
 
-    def count(
+    async def count(
         self,
         tenant_id: UUID,
         *,
@@ -351,9 +351,9 @@ class SqlLeadStore:
             .select_from(SalesLeadRow)
             .where(*self._where(tenant_id, query, status, group_id, needs))
         )
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
-    def update(
+    async def update(
         self,
         tenant_id: UUID,
         lead_id: UUID,
@@ -362,7 +362,7 @@ class SqlLeadStore:
         template_id: UUID | None,
         now: datetime,
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesLeadRow)
             .where(SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.id == lead_id)
             .values(
@@ -381,18 +381,18 @@ class SqlLeadStore:
             )
         )
 
-    def ids_for(self, tenant_id: UUID, emails: builtins.list[str]) -> builtins.list[UUID]:
+    async def ids_for(self, tenant_id: UUID, emails: builtins.list[str]) -> builtins.list[UUID]:
         if not emails:
             return []
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(SalesLeadRow.id).where(
                 SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.email.in_(emails)
             )
         )
         return list(rows)
 
-    def first_active(self, tenant_id: UUID) -> Lead | None:
-        row = self._session.scalar(
+    async def first_active(self, tenant_id: UUID) -> Lead | None:
+        row = await self._session.scalar(
             select(SalesLeadRow)
             .where(SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.status == "active")
             .order_by(SalesLeadRow.created_at, SalesLeadRow.email)
@@ -416,24 +416,26 @@ def _template(row: SalesTemplateRow) -> SavedTemplate:
 
 
 class SqlTemplateStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def _default(self, tenant_id: UUID) -> SalesTemplateRow | None:
-        return self._session.scalar(
+    async def _default(self, tenant_id: UUID) -> SalesTemplateRow | None:
+        return await self._session.scalar(
             select(SalesTemplateRow)
             .where(SalesTemplateRow.tenant_id == tenant_id, SalesTemplateRow.is_default.is_(True))
             .execution_options(populate_existing=True)
         )
 
-    def get(self, tenant_id: UUID) -> EmailTemplate | None:
-        row = self._default(tenant_id)
+    async def get(self, tenant_id: UUID) -> EmailTemplate | None:
+        row = await self._default(tenant_id)
         return None if row is None else EmailTemplate(subject=row.subject, body=row.body)
 
-    def save(self, tenant_id: UUID, template: EmailTemplate, *, by: UUID, now: datetime) -> None:
-        row = self._default(tenant_id)
+    async def save(
+        self, tenant_id: UUID, template: EmailTemplate, *, by: UUID, now: datetime
+    ) -> None:
+        row = await self._default(tenant_id)
         if row is not None:
-            self.update(
+            await self.update(
                 tenant_id,
                 row.id,
                 name=row.name,
@@ -442,7 +444,7 @@ class SqlTemplateStore:
                 now=now,
             )
             return
-        self.add(
+        await self.add(
             SavedTemplate(
                 id=new_id(),
                 tenant_id=tenant_id,
@@ -455,8 +457,8 @@ class SqlTemplateStore:
             )
         )
 
-    def all(self, tenant_id: UUID) -> list[SavedTemplate]:
-        rows = self._session.scalars(
+    async def all(self, tenant_id: UUID) -> list[SavedTemplate]:
+        rows = await self._session.scalars(
             select(SalesTemplateRow)
             .where(SalesTemplateRow.tenant_id == tenant_id)
             .order_by(SalesTemplateRow.is_default.desc(), SalesTemplateRow.created_at)
@@ -464,16 +466,16 @@ class SqlTemplateStore:
         )
         return [_template(row) for row in rows]
 
-    def by_id(self, tenant_id: UUID, template_id: UUID) -> SavedTemplate | None:
-        row = self._session.scalar(
+    async def by_id(self, tenant_id: UUID, template_id: UUID) -> SavedTemplate | None:
+        row = await self._session.scalar(
             select(SalesTemplateRow)
             .where(SalesTemplateRow.tenant_id == tenant_id, SalesTemplateRow.id == template_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _template(row)
 
-    def add(self, template: SavedTemplate) -> None:
-        self._session.execute(
+    async def add(self, template: SavedTemplate) -> None:
+        await self._session.execute(
             insert(SalesTemplateRow).values(
                 id=template.id,
                 tenant_id=template.tenant_id,
@@ -486,7 +488,7 @@ class SqlTemplateStore:
             )
         )
 
-    def update(
+    async def update(
         self,
         tenant_id: UUID,
         template_id: UUID,
@@ -496,27 +498,27 @@ class SqlTemplateStore:
         body: str,
         now: datetime,
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesTemplateRow)
             .where(SalesTemplateRow.tenant_id == tenant_id, SalesTemplateRow.id == template_id)
             .values(name=name, subject=subject, body=body, updated_at=now)
         )
 
-    def remove(self, tenant_id: UUID, template_id: UUID) -> None:
-        self._session.execute(
+    async def remove(self, tenant_id: UUID, template_id: UUID) -> None:
+        await self._session.execute(
             delete(SalesTemplateRow).where(
                 SalesTemplateRow.tenant_id == tenant_id, SalesTemplateRow.id == template_id
             )
         )
 
-    def make_default(self, tenant_id: UUID, template_id: UUID) -> None:
+    async def make_default(self, tenant_id: UUID, template_id: UUID) -> None:
         # Two statements in one transaction; the unique index allows one default at a time.
-        self._session.execute(
+        await self._session.execute(
             update(SalesTemplateRow)
             .where(SalesTemplateRow.tenant_id == tenant_id, SalesTemplateRow.is_default.is_(True))
             .values(is_default=False)
         )
-        self._session.execute(
+        await self._session.execute(
             update(SalesTemplateRow)
             .where(SalesTemplateRow.tenant_id == tenant_id, SalesTemplateRow.id == template_id)
             .values(is_default=True)
@@ -524,7 +526,7 @@ class SqlTemplateStore:
 
 
 class SqlGroupStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     def _size(self) -> Any:
@@ -545,8 +547,8 @@ class SqlGroupStore:
             size=size,
         )
 
-    def all(self, tenant_id: UUID) -> list[Group]:
-        rows = self._session.execute(
+    async def all(self, tenant_id: UUID) -> list[Group]:
+        rows = await self._session.execute(
             select(SalesGroupRow, self._size())
             .where(SalesGroupRow.tenant_id == tenant_id)
             .order_by(SalesGroupRow.created_at, SalesGroupRow.name)
@@ -554,16 +556,18 @@ class SqlGroupStore:
         )
         return [self._group(row, int(size or 0)) for row, size in rows]
 
-    def by_id(self, tenant_id: UUID, group_id: UUID) -> Group | None:
-        found = self._session.execute(
-            select(SalesGroupRow, self._size())
-            .where(SalesGroupRow.tenant_id == tenant_id, SalesGroupRow.id == group_id)
-            .execution_options(populate_existing=True)
+    async def by_id(self, tenant_id: UUID, group_id: UUID) -> Group | None:
+        found = (
+            await self._session.execute(
+                select(SalesGroupRow, self._size())
+                .where(SalesGroupRow.tenant_id == tenant_id, SalesGroupRow.id == group_id)
+                .execution_options(populate_existing=True)
+            )
         ).first()
         return None if found is None else self._group(found[0], int(found[1] or 0))
 
-    def add(self, group: Group) -> None:
-        self._session.execute(
+    async def add(self, group: Group) -> None:
+        await self._session.execute(
             insert(SalesGroupRow).values(
                 id=group.id,
                 tenant_id=group.tenant_id,
@@ -573,23 +577,23 @@ class SqlGroupStore:
             )
         )
 
-    def update(
+    async def update(
         self, tenant_id: UUID, group_id: UUID, *, name: str, template_id: UUID | None
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesGroupRow)
             .where(SalesGroupRow.tenant_id == tenant_id, SalesGroupRow.id == group_id)
             .values(name=name, template_id=template_id)
         )
 
-    def remove(self, tenant_id: UUID, group_id: UUID) -> None:
-        self._session.execute(
+    async def remove(self, tenant_id: UUID, group_id: UUID) -> None:
+        await self._session.execute(
             delete(SalesGroupRow).where(
                 SalesGroupRow.tenant_id == tenant_id, SalesGroupRow.id == group_id
             )
         )
 
-    def add_members(
+    async def add_members(
         self, tenant_id: UUID, group_id: UUID, lead_ids: list[UUID], *, now: datetime
     ) -> int:
         if not lead_ids:
@@ -601,32 +605,36 @@ class SqlGroupStore:
             literal(tenant_id).label("tenant_id"),
             literal(now).label("added_at"),
         ).where(SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.id.in_(lead_ids))
-        added = self._session.execute(
-            insert(SalesGroupMemberRow)
-            .from_select(["group_id", "lead_id", "tenant_id", "added_at"], chosen)
-            .on_conflict_do_nothing()
-            .returning(SalesGroupMemberRow.lead_id)
+        added = (
+            await self._session.execute(
+                insert(SalesGroupMemberRow)
+                .from_select(["group_id", "lead_id", "tenant_id", "added_at"], chosen)
+                .on_conflict_do_nothing()
+                .returning(SalesGroupMemberRow.lead_id)
+            )
         ).all()
         return len(added)
 
-    def remove_members(self, tenant_id: UUID, group_id: UUID, lead_ids: list[UUID]) -> int:
+    async def remove_members(self, tenant_id: UUID, group_id: UUID, lead_ids: list[UUID]) -> int:
         if not lead_ids:
             return 0
-        gone = self._session.execute(
-            delete(SalesGroupMemberRow)
-            .where(
-                SalesGroupMemberRow.tenant_id == tenant_id,
-                SalesGroupMemberRow.group_id == group_id,
-                SalesGroupMemberRow.lead_id.in_(lead_ids),
+        gone = (
+            await self._session.execute(
+                delete(SalesGroupMemberRow)
+                .where(
+                    SalesGroupMemberRow.tenant_id == tenant_id,
+                    SalesGroupMemberRow.group_id == group_id,
+                    SalesGroupMemberRow.lead_id.in_(lead_ids),
+                )
+                .returning(SalesGroupMemberRow.lead_id)
             )
-            .returning(SalesGroupMemberRow.lead_id)
         ).all()
         return len(gone)
 
-    def templates_for(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, UUID]:
+    async def templates_for(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, UUID]:
         if not lead_ids:
             return {}
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(SalesGroupMemberRow.lead_id, SalesGroupRow.template_id)
             .join(SalesGroupRow, SalesGroupRow.id == SalesGroupMemberRow.group_id)
             .where(
@@ -642,10 +650,10 @@ class SqlGroupStore:
                 found[lead_id] = template_id
         return found
 
-    def groups_of(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, list[UUID]]:
+    async def groups_of(self, tenant_id: UUID, lead_ids: list[UUID]) -> dict[UUID, list[UUID]]:
         if not lead_ids:
             return {}
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(SalesGroupMemberRow.lead_id, SalesGroupMemberRow.group_id).where(
                 SalesGroupMemberRow.tenant_id == tenant_id,
                 SalesGroupMemberRow.lead_id.in_(lead_ids),
@@ -658,11 +666,11 @@ class SqlGroupStore:
 
 
 class SqlFollowUpStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def all(self, tenant_id: UUID) -> dict[int, EmailTemplate]:
-        rows = self._session.scalars(
+    async def all(self, tenant_id: UUID) -> dict[int, EmailTemplate]:
+        rows = await self._session.scalars(
             select(SalesFollowUpRow)
             .where(SalesFollowUpRow.tenant_id == tenant_id)
             .order_by(SalesFollowUpRow.touch)
@@ -670,9 +678,11 @@ class SqlFollowUpStore:
         )
         return {row.touch: EmailTemplate(subject=row.subject, body=row.body) for row in rows}
 
-    def save(self, tenant_id: UUID, touch: int, template: EmailTemplate, *, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, touch: int, template: EmailTemplate, *, now: datetime
+    ) -> None:
         values = {"subject": template.subject, "body": template.body, "updated_at": now}
-        self._session.execute(
+        await self._session.execute(
             insert(SalesFollowUpRow)
             .values(tenant_id=tenant_id, touch=touch, **values)
             .on_conflict_do_update(
@@ -680,8 +690,8 @@ class SqlFollowUpStore:
             )
         )
 
-    def delete(self, tenant_id: UUID, touch: int) -> None:
-        self._session.execute(
+    async def delete(self, tenant_id: UUID, touch: int) -> None:
+        await self._session.execute(
             delete(SalesFollowUpRow).where(
                 SalesFollowUpRow.tenant_id == tenant_id, SalesFollowUpRow.touch == touch
             )
@@ -710,18 +720,18 @@ def _mailbox(row: SalesMailboxRow) -> StoredMailbox:
 
 
 class SqlMailboxStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> StoredMailbox | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID) -> StoredMailbox | None:
+        row = await self._session.scalar(
             select(SalesMailboxRow)
             .where(SalesMailboxRow.tenant_id == tenant_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _mailbox(row)
 
-    def save_app(
+    async def save_app(
         self, tenant_id: UUID, *, client_id: str, client_secret_sealed: str, now: datetime
     ) -> None:
         values = {
@@ -742,26 +752,28 @@ class SqlMailboxStore:
             "wants_read": True,
             "can_read": False,
         }
-        self._session.execute(
+        await self._session.execute(
             insert(SalesMailboxRow)
             .values(tenant_id=tenant_id, **values)
             .on_conflict_do_update(index_elements=[SalesMailboxRow.tenant_id], set_=values)
         )
 
-    def _update(self, tenant_id: UUID, **values: object) -> None:
-        self._session.execute(
+    async def _update(self, tenant_id: UUID, **values: object) -> None:
+        await self._session.execute(
             update(SalesMailboxRow).where(SalesMailboxRow.tenant_id == tenant_id).values(**values)
         )
 
-    def begin_connect(
+    async def begin_connect(
         self, tenant_id: UUID, *, pending_hash: str, expires: datetime, now: datetime
     ) -> None:
-        self._update(tenant_id, pending_hash=pending_hash, pending_expires=expires, updated_at=now)
+        await self._update(
+            tenant_id, pending_hash=pending_hash, pending_expires=expires, updated_at=now
+        )
 
-    def clear_pending(self, tenant_id: UUID) -> None:
-        self._update(tenant_id, pending_hash="", pending_expires=None)
+    async def clear_pending(self, tenant_id: UUID) -> None:
+        await self._update(tenant_id, pending_hash="", pending_expires=None)
 
-    def begin_microsoft(
+    async def begin_microsoft(
         self,
         tenant_id: UUID,
         *,
@@ -792,22 +804,22 @@ class SqlMailboxStore:
             "connected_at": None,
             "replies_checked_at": None,
         }
-        current = self.get(tenant_id)
+        current = await self.get(tenant_id)
         if current is not None and current.provider == "microsoft":
             # Keep the working sign-in until the new one finishes; only what was asked
             # for changes now.
-            self._update(
+            await self._update(
                 tenant_id, mailbox_type=mailbox_type, address=address or current.address, **pending
             )
             return
         values = {**fresh, **pending}
-        self._session.execute(
+        await self._session.execute(
             insert(SalesMailboxRow)
             .values(tenant_id=tenant_id, **values)
             .on_conflict_do_update(index_elements=[SalesMailboxRow.tenant_id], set_=values)
         )
 
-    def complete_connect(
+    async def complete_connect(
         self,
         tenant_id: UUID,
         *,
@@ -819,7 +831,7 @@ class SqlMailboxStore:
         personal: bool = False,
         state: MailboxState = "connected",
     ) -> None:
-        self._update(
+        await self._update(
             tenant_id,
             refresh_token_sealed=refresh_token_sealed,
             address=address,
@@ -834,31 +846,33 @@ class SqlMailboxStore:
             updated_at=now,
         )
 
-    def mark_needs_reconnect(self, tenant_id: UUID, *, now: datetime) -> None:
-        self._update(tenant_id, state="needs_reconnect", updated_at=now)
+    async def mark_needs_reconnect(self, tenant_id: UUID, *, now: datetime) -> None:
+        await self._update(tenant_id, state="needs_reconnect", updated_at=now)
 
-    def save_refresh(self, tenant_id: UUID, refresh_token_sealed: str) -> None:
-        self._update(tenant_id, refresh_token_sealed=refresh_token_sealed)
+    async def save_refresh(self, tenant_id: UUID, refresh_token_sealed: str) -> None:
+        await self._update(tenant_id, refresh_token_sealed=refresh_token_sealed)
 
-    def set_state(self, tenant_id: UUID, state: MailboxState, *, now: datetime) -> None:
-        self._update(tenant_id, state=state, updated_at=now)
+    async def set_state(self, tenant_id: UUID, state: MailboxState, *, now: datetime) -> None:
+        await self._update(tenant_id, state=state, updated_at=now)
 
-    def set_can_read(self, tenant_id: UUID, value: bool, *, now: datetime) -> None:
-        self._update(tenant_id, can_read=value, updated_at=now)
+    async def set_can_read(self, tenant_id: UUID, value: bool, *, now: datetime) -> None:
+        await self._update(tenant_id, can_read=value, updated_at=now)
 
-    def set_replies_checked(self, tenant_id: UUID, at: datetime) -> None:
-        self._update(tenant_id, replies_checked_at=at)
+    async def set_replies_checked(self, tenant_id: UUID, at: datetime) -> None:
+        await self._update(tenant_id, replies_checked_at=at)
 
-    def readable_tenants(self) -> list[UUID]:
-        rows = self._session.scalars(
+    async def readable_tenants(self) -> list[UUID]:
+        rows = await self._session.scalars(
             select(SalesMailboxRow.tenant_id).where(
                 SalesMailboxRow.state == "connected", SalesMailboxRow.can_read.is_(True)
             )
         )
         return list(rows)
 
-    def delete(self, tenant_id: UUID) -> None:
-        self._session.execute(delete(SalesMailboxRow).where(SalesMailboxRow.tenant_id == tenant_id))
+    async def delete(self, tenant_id: UUID) -> None:
+        await self._session.execute(
+            delete(SalesMailboxRow).where(SalesMailboxRow.tenant_id == tenant_id)
+        )
 
 
 def _send(row: SalesSendRow) -> Send:
@@ -896,37 +910,39 @@ def _no_real_email(touch: int) -> ColumnElement[bool]:
 
 
 class SqlSendStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def begin(self, send: Send) -> bool:
-        inserted = self._session.execute(
-            insert(SalesSendRow)
-            .values(
-                id=send.id,
-                tenant_id=send.tenant_id,
-                lead_id=send.lead_id,
-                touch=send.touch,
-                to_address=send.to_address,
-                subject=send.subject,
-                status=send.status,
-                is_test=send.is_test,
-                provider_message_id="",
-                error="",
-                created_at=send.created_at,
-                finished_at=None,
-                thread_id="",
-                template_id=send.template_id,
+    async def begin(self, send: Send) -> bool:
+        inserted = (
+            await self._session.execute(
+                insert(SalesSendRow)
+                .values(
+                    id=send.id,
+                    tenant_id=send.tenant_id,
+                    lead_id=send.lead_id,
+                    touch=send.touch,
+                    to_address=send.to_address,
+                    subject=send.subject,
+                    status=send.status,
+                    is_test=send.is_test,
+                    provider_message_id="",
+                    error="",
+                    created_at=send.created_at,
+                    finished_at=None,
+                    thread_id="",
+                    template_id=send.template_id,
+                )
+                # The database allows one real first email per lead. A second try inserts
+                # nothing and returns no row. `rowcount` cannot be trusted here: this driver
+                # reports -1, which reads as "inserted".
+                .on_conflict_do_nothing()
+                .returning(SalesSendRow.id)
             )
-            # The database allows one real first email per lead. A second try inserts
-            # nothing and returns no row. `rowcount` cannot be trusted here: this driver
-            # reports -1, which reads as "inserted".
-            .on_conflict_do_nothing()
-            .returning(SalesSendRow.id)
         ).first()
         return inserted is not None
 
-    def finish(
+    async def finish(
         self,
         send_id: UUID,
         *,
@@ -936,7 +952,7 @@ class SqlSendStore:
         now: datetime,
         thread_id: str = "",
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesSendRow)
             .where(SalesSendRow.id == send_id)
             .values(
@@ -948,7 +964,7 @@ class SqlSendStore:
             )
         )
 
-    def real_between(self, tenant_id: UUID, start: datetime, end: datetime) -> int:
+    async def real_between(self, tenant_id: UUID, start: datetime, end: datetime) -> int:
         statement = (
             select(func.count())
             .select_from(SalesSendRow)
@@ -960,7 +976,7 @@ class SqlSendStore:
                 SalesSendRow.created_at < end,
             )
         )
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
     @staticmethod
     def _audience(
@@ -984,7 +1000,7 @@ class SqlSendStore:
             found.append(SalesLeadRow.id.in_(lead_ids))
         return found
 
-    def unsent_leads(
+    async def unsent_leads(
         self,
         tenant_id: UUID,
         *,
@@ -992,7 +1008,7 @@ class SqlSendStore:
         group_id: UUID | None = None,
         lead_ids: list[UUID] | None = None,
     ) -> list[Lead]:
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(SalesLeadRow)
             .where(*self._audience(tenant_id, group_id, lead_ids))
             .order_by(SalesLeadRow.created_at, SalesLeadRow.email)
@@ -1001,7 +1017,7 @@ class SqlSendStore:
         )
         return [_lead(row) for row in rows]
 
-    def count_unsent(
+    async def count_unsent(
         self,
         tenant_id: UUID,
         *,
@@ -1013,7 +1029,7 @@ class SqlSendStore:
             .select_from(SalesLeadRow)
             .where(*self._audience(tenant_id, group_id, lead_ids))
         )
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
     @staticmethod
     def _previous_went(touch: int, sent_before: datetime) -> ColumnElement[bool]:
@@ -1030,10 +1046,10 @@ class SqlSendStore:
             .exists()
         )
 
-    def due_follow_ups(
+    async def due_follow_ups(
         self, tenant_id: UUID, touch: int, *, sent_before: datetime, limit: int
     ) -> list[Lead]:
-        rows = self._session.scalars(
+        rows = await self._session.scalars(
             select(SalesLeadRow)
             .where(
                 SalesLeadRow.tenant_id == tenant_id,
@@ -1047,7 +1063,9 @@ class SqlSendStore:
         )
         return [_lead(row) for row in rows]
 
-    def count_due_follow_ups(self, tenant_id: UUID, touch: int, *, sent_before: datetime) -> int:
+    async def count_due_follow_ups(
+        self, tenant_id: UUID, touch: int, *, sent_before: datetime
+    ) -> int:
         statement = (
             select(func.count())
             .select_from(SalesLeadRow)
@@ -1058,10 +1076,10 @@ class SqlSendStore:
                 _no_real_email(touch),
             )
         )
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
-    def recent(self, tenant_id: UUID, *, limit: int) -> list[Send]:
-        rows = self._session.scalars(
+    async def recent(self, tenant_id: UUID, *, limit: int) -> list[Send]:
+        rows = await self._session.scalars(
             select(SalesSendRow)
             .where(SalesSendRow.tenant_id == tenant_id)
             .order_by(SalesSendRow.created_at.desc(), SalesSendRow.id)
@@ -1070,18 +1088,18 @@ class SqlSendStore:
         )
         return [_send(row) for row in rows]
 
-    def get(self, tenant_id: UUID, send_id: UUID) -> Send | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, send_id: UUID) -> Send | None:
+        row = await self._session.scalar(
             select(SalesSendRow)
             .where(SalesSendRow.tenant_id == tenant_id, SalesSendRow.id == send_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _send(row)
 
-    def by_thread(self, tenant_id: UUID, thread_id: str) -> Send | None:
+    async def by_thread(self, tenant_id: UUID, thread_id: str) -> Send | None:
         if not thread_id:
             return None
-        row = self._session.scalar(
+        row = await self._session.scalar(
             select(SalesSendRow)
             .where(
                 SalesSendRow.tenant_id == tenant_id,
@@ -1096,10 +1114,10 @@ class SqlSendStore:
         )
         return None if row is None else _send(row)
 
-    def has_message(self, tenant_id: UUID, message_id: str) -> bool:
+    async def has_message(self, tenant_id: UUID, message_id: str) -> bool:
         if not message_id:
             return False
-        found = self._session.scalar(
+        found = await self._session.scalar(
             select(func.count())
             .select_from(SalesSendRow)
             .where(
@@ -1109,8 +1127,8 @@ class SqlSendStore:
         )
         return bool(found)
 
-    def first_real_at(self, tenant_id: UUID) -> datetime | None:
-        return self._session.scalar(
+    async def first_real_at(self, tenant_id: UUID) -> datetime | None:
+        return await self._session.scalar(
             select(func.min(SalesSendRow.created_at)).where(
                 SalesSendRow.tenant_id == tenant_id,
                 SalesSendRow.is_test.is_(False),
@@ -1139,32 +1157,34 @@ def _reply(row: SalesReplyRow, lead: SalesLeadRow | None = None) -> Reply:
 
 
 class SqlReplyStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, reply: Reply) -> bool:
-        inserted = self._session.execute(
-            insert(SalesReplyRow)
-            .values(
-                id=reply.id,
-                tenant_id=reply.tenant_id,
-                lead_id=reply.lead_id,
-                thread_id=reply.thread_id,
-                message_id=reply.message_id,
-                from_address=reply.from_address,
-                subject=reply.subject,
-                snippet=reply.snippet,
-                kind=reply.kind,
-                received_at=reply.received_at,
-                created_at=reply.created_at,
+    async def add(self, reply: Reply) -> bool:
+        inserted = (
+            await self._session.execute(
+                insert(SalesReplyRow)
+                .values(
+                    id=reply.id,
+                    tenant_id=reply.tenant_id,
+                    lead_id=reply.lead_id,
+                    thread_id=reply.thread_id,
+                    message_id=reply.message_id,
+                    from_address=reply.from_address,
+                    subject=reply.subject,
+                    snippet=reply.snippet,
+                    kind=reply.kind,
+                    received_at=reply.received_at,
+                    created_at=reply.created_at,
+                )
+                # One row per message, so looking at the inbox twice never counts a reply twice.
+                .on_conflict_do_nothing()
+                .returning(SalesReplyRow.id)
             )
-            # One row per message, so looking at the inbox twice never counts a reply twice.
-            .on_conflict_do_nothing()
-            .returning(SalesReplyRow.id)
         ).first()
         return inserted is not None
 
-    def list(self, tenant_id: UUID, *, kind: str | None, limit: int) -> list[Reply]:
+    async def list(self, tenant_id: UUID, *, kind: str | None, limit: int) -> list[Reply]:
         statement = (
             select(SalesReplyRow, SalesLeadRow)
             .join(SalesLeadRow, SalesLeadRow.id == SalesReplyRow.lead_id)
@@ -1175,7 +1195,7 @@ class SqlReplyStore:
         )
         if kind is not None:
             statement = statement.where(SalesReplyRow.kind == kind)
-        return [_reply(row, lead) for row, lead in self._session.execute(statement)]
+        return [_reply(row, lead) for row, lead in await self._session.execute(statement)]
 
 
 _OPEN_HANDOFF = ("new", "accepted", "scheduled")
@@ -1204,11 +1224,11 @@ def _handoff(row: SalesHandoffRow, lead: SalesLeadRow, said: str = "") -> Handof
 
 
 class SqlHandoffStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, handoff: Handoff) -> None:
-        self._session.execute(
+    async def add(self, handoff: Handoff) -> None:
+        await self._session.execute(
             insert(SalesHandoffRow).values(
                 id=handoff.id,
                 tenant_id=handoff.tenant_id,
@@ -1223,8 +1243,10 @@ class SqlHandoffStore:
             )
         )
 
-    def _view(self, tenant_id: UUID, *where: ColumnElement[bool], limit: int) -> list[Handoff]:
-        rows = self._session.execute(
+    async def _view(
+        self, tenant_id: UUID, *where: ColumnElement[bool], limit: int
+    ) -> list[Handoff]:
+        rows = await self._session.execute(
             select(SalesHandoffRow, SalesLeadRow, SalesReplyRow.snippet)
             .join(SalesLeadRow, SalesLeadRow.id == SalesHandoffRow.lead_id)
             .outerjoin(SalesReplyRow, SalesReplyRow.id == SalesHandoffRow.reply_id)
@@ -1235,18 +1257,18 @@ class SqlHandoffStore:
         )
         return [_handoff(row, lead, said or "") for row, lead, said in rows]
 
-    def get(self, tenant_id: UUID, handoff_id: UUID) -> Handoff | None:
-        found = self._view(tenant_id, SalesHandoffRow.id == handoff_id, limit=1)
+    async def get(self, tenant_id: UUID, handoff_id: UUID) -> Handoff | None:
+        found = await self._view(tenant_id, SalesHandoffRow.id == handoff_id, limit=1)
         return found[0] if found else None
 
-    def list(self, tenant_id: UUID, *, include_returned: bool, limit: int) -> list[Handoff]:
+    async def list(self, tenant_id: UUID, *, include_returned: bool, limit: int) -> list[Handoff]:
         where: list[ColumnElement[bool]] = []
         if not include_returned:
             where.append(SalesHandoffRow.status != "returned")
-        return self._view(tenant_id, *where, limit=limit)
+        return await self._view(tenant_id, *where, limit=limit)
 
-    def has_open(self, tenant_id: UUID, lead_id: UUID) -> bool:
-        found = self._session.scalar(
+    async def has_open(self, tenant_id: UUID, lead_id: UUID) -> bool:
+        found = await self._session.scalar(
             select(func.count())
             .select_from(SalesHandoffRow)
             .where(
@@ -1257,7 +1279,7 @@ class SqlHandoffStore:
         )
         return bool(found)
 
-    def update(
+    async def update(
         self,
         tenant_id: UUID,
         handoff_id: UUID,
@@ -1266,14 +1288,14 @@ class SqlHandoffStore:
         meeting_at: datetime | None,
         now: datetime,
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesHandoffRow)
             .where(SalesHandoffRow.tenant_id == tenant_id, SalesHandoffRow.id == handoff_id)
             .values(status=status, meeting_at=meeting_at, updated_at=now)
         )
 
-    def open_for(self, tenant_id: UUID, lead_id: UUID) -> Handoff | None:
-        found = self._view(
+    async def open_for(self, tenant_id: UUID, lead_id: UUID) -> Handoff | None:
+        found = await self._view(
             tenant_id,
             SalesHandoffRow.lead_id == lead_id,
             SalesHandoffRow.status.in_(_OPEN_HANDOFF),
@@ -1281,8 +1303,8 @@ class SqlHandoffStore:
         )
         return found[0] if found else None
 
-    def waiting(self, tenant_id: UUID, *, created_before: datetime) -> builtins.list[Handoff]:
-        return self._view(
+    async def waiting(self, tenant_id: UUID, *, created_before: datetime) -> builtins.list[Handoff]:
+        return await self._view(
             tenant_id,
             SalesHandoffRow.status == "new",
             SalesHandoffRow.team_replied_at.is_(None),
@@ -1291,29 +1313,29 @@ class SqlHandoffStore:
             limit=50,
         )
 
-    def _set(self, tenant_id: UUID, handoff_id: UUID, **values: object) -> None:
-        self._session.execute(
+    async def _set(self, tenant_id: UUID, handoff_id: UUID, **values: object) -> None:
+        await self._session.execute(
             update(SalesHandoffRow)
             .where(SalesHandoffRow.tenant_id == tenant_id, SalesHandoffRow.id == handoff_id)
             .values(**values)
         )
 
-    def set_team_replied(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
-        self._set(tenant_id, handoff_id, team_replied_at=at)
+    async def set_team_replied(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
+        await self._set(tenant_id, handoff_id, team_replied_at=at)
 
-    def set_reminded(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
-        self._set(tenant_id, handoff_id, reminded_at=at)
+    async def set_reminded(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
+        await self._set(tenant_id, handoff_id, reminded_at=at)
 
-    def set_notified(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
-        self._set(tenant_id, handoff_id, notified_at=at)
+    async def set_notified(self, tenant_id: UUID, handoff_id: UUID, at: datetime) -> None:
+        await self._set(tenant_id, handoff_id, notified_at=at)
 
 
 class SqlEventStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, event: Event) -> None:
-        self._session.execute(
+    async def add(self, event: Event) -> None:
+        await self._session.execute(
             insert(SalesEventRow).values(
                 id=event.id,
                 tenant_id=event.tenant_id,
@@ -1331,7 +1353,7 @@ _AUTOMATIC_REPLIES = ("out_of_office", "auto_reply")
 
 
 class SqlReportStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     @staticmethod
@@ -1391,7 +1413,7 @@ class SqlReportStore:
             )
         return filters
 
-    def contacts(
+    async def contacts(
         self,
         tenant_id: UUID,
         *,
@@ -1432,7 +1454,7 @@ class SqlReportStore:
             )
             .scalar_subquery()
         )
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(
                 SalesLeadRow.id,
                 SalesLeadRow.email,
@@ -1473,7 +1495,7 @@ class SqlReportStore:
             for row in rows
         ]
 
-    def count_contacts(
+    async def count_contacts(
         self,
         tenant_id: UUID,
         *,
@@ -1491,14 +1513,14 @@ class SqlReportStore:
                 )
             )
         )
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
-    def week(
+    async def week(
         self, tenant_id: UUID, start: datetime, end: datetime
     ) -> tuple[WeekNumbers, builtins.list[EmailStats], dict[str, int]]:
-        def count(table: Any, *where: ColumnElement[bool]) -> int:
+        async def count(table: Any, *where: ColumnElement[bool]) -> int:
             return int(
-                self._session.scalar(
+                await self._session.scalar(
                     select(func.count())
                     .select_from(table)
                     .where(table.tenant_id == tenant_id, *where)
@@ -1506,7 +1528,7 @@ class SqlReportStore:
                 or 0
             )
 
-        totals = self.totals(tenant_id, start, end, include_scanners=False)
+        totals = await self.totals(tenant_id, start, end, include_scanners=False)
         real = (
             SalesSendRow.is_test.is_(False),
             SalesSendRow.status == "sent",
@@ -1516,11 +1538,11 @@ class SqlReportStore:
         lead_window = (SalesLeadRow.updated_at >= start, SalesLeadRow.updated_at < end)
         numbers = WeekNumbers(
             sent=totals.sent,
-            first_emails=count(SalesSendRow, *real, SalesSendRow.touch == 1),
-            follow_ups=count(SalesSendRow, *real, SalesSendRow.touch > 1),
+            first_emails=await count(SalesSendRow, *real, SalesSendRow.touch == 1),
+            follow_ups=await count(SalesSendRow, *real, SalesSendRow.touch > 1),
             opened=totals.opened,
             clicked=totals.clicked,
-            replies=count(
+            replies=await count(
                 SalesReplyRow,
                 SalesReplyRow.kind.not_in((*_AUTOMATIC_REPLIES, "team")),
                 SalesReplyRow.received_at >= start,
@@ -1528,18 +1550,20 @@ class SqlReportStore:
             ),
             hot=totals.hot,
             failed=totals.failed,
-            unsubscribed=count(SalesLeadRow, SalesLeadRow.status == "unsubscribed", *lead_window),
-            bounced=count(SalesLeadRow, SalesLeadRow.status == "bounced", *lead_window),
-            new_leads=count(
+            unsubscribed=await count(
+                SalesLeadRow, SalesLeadRow.status == "unsubscribed", *lead_window
+            ),
+            bounced=await count(SalesLeadRow, SalesLeadRow.status == "bounced", *lead_window),
+            new_leads=await count(
                 SalesLeadRow, SalesLeadRow.created_at >= start, SalesLeadRow.created_at < end
             ),
-            team_replies=count(
+            team_replies=await count(
                 SalesReplyRow,
                 SalesReplyRow.kind == "team",
                 SalesReplyRow.received_at >= start,
                 SalesReplyRow.received_at < end,
             ),
-            waiting=count(
+            waiting=await count(
                 SalesHandoffRow,
                 SalesHandoffRow.status == "new",
                 SalesHandoffRow.team_replied_at.is_(None),
@@ -1564,7 +1588,7 @@ class SqlReportStore:
             )
             .exists()
         )
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(
                 SalesTemplateRow.name,
                 func.count(),
@@ -1587,7 +1611,7 @@ class SqlReportStore:
             )
             for name, sent, seen, back in rows
         ]
-        kinds = self._session.execute(
+        kinds = await self._session.execute(
             select(SalesReplyRow.kind, func.count())
             .where(
                 SalesReplyRow.tenant_id == tenant_id,
@@ -1599,12 +1623,12 @@ class SqlReportStore:
         )
         return numbers, emails, {str(kind): int(total) for kind, total in kinds}
 
-    def totals(
+    async def totals(
         self, tenant_id: UUID, start: datetime, end: datetime, *, include_scanners: bool
     ) -> Totals:
-        def count(table: Any, *where: ColumnElement[bool]) -> int:
+        async def count(table: Any, *where: ColumnElement[bool]) -> int:
             return int(
-                self._session.scalar(
+                await self._session.scalar(
                     select(func.count())
                     .select_from(table)
                     .where(table.tenant_id == tenant_id, *where)
@@ -1612,7 +1636,7 @@ class SqlReportStore:
                 or 0
             )
 
-        def visits(kind: str) -> int:
+        async def visits(kind: str) -> int:
             found: list[ColumnElement[bool]] = [
                 SalesEventRow.tenant_id == tenant_id,
                 SalesEventRow.kind == kind,
@@ -1622,7 +1646,7 @@ class SqlReportStore:
             if not include_scanners:
                 found.append(SalesEventRow.likely_scanner.is_(False))
             return int(
-                self._session.scalar(
+                await self._session.scalar(
                     select(func.count(func.distinct(SalesEventRow.send_id))).where(*found)
                 )
                 or 0
@@ -1630,26 +1654,26 @@ class SqlReportStore:
 
         window = (SalesSendRow.created_at >= start, SalesSendRow.created_at < end)
         return Totals(
-            sent=count(
+            sent=await count(
                 SalesSendRow,
                 SalesSendRow.is_test.is_(False),
                 SalesSendRow.status == "sent",
                 *window,
             ),
-            opened=visits("open"),
-            clicked=visits("click"),
-            replies=count(
+            opened=await visits("open"),
+            clicked=await visits("click"),
+            replies=await count(
                 SalesReplyRow,
                 SalesReplyRow.kind.not_in(_AUTOMATIC_REPLIES),
                 SalesReplyRow.received_at >= start,
                 SalesReplyRow.received_at < end,
             ),
-            hot=count(
+            hot=await count(
                 SalesHandoffRow,
                 SalesHandoffRow.created_at >= start,
                 SalesHandoffRow.created_at < end,
             ),
-            failed=count(
+            failed=await count(
                 SalesSendRow,
                 SalesSendRow.is_test.is_(False),
                 SalesSendRow.status == "failed",
@@ -1671,11 +1695,11 @@ def _fact(row: SalesBrainFactRow) -> Fact:
 
 
 class SqlBrainStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def facts(self, tenant_id: UUID) -> list[Fact]:
-        rows = self._session.scalars(
+    async def facts(self, tenant_id: UUID) -> list[Fact]:
+        rows = await self._session.scalars(
             select(SalesBrainFactRow)
             .where(SalesBrainFactRow.tenant_id == tenant_id)
             .order_by(SalesBrainFactRow.created_at, SalesBrainFactRow.id)
@@ -1683,18 +1707,18 @@ class SqlBrainStore:
         )
         return [_fact(row) for row in rows]
 
-    def get(self, tenant_id: UUID, fact_id: UUID) -> Fact | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, fact_id: UUID) -> Fact | None:
+        row = await self._session.scalar(
             select(SalesBrainFactRow)
             .where(SalesBrainFactRow.tenant_id == tenant_id, SalesBrainFactRow.id == fact_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _fact(row)
 
-    def add_facts(self, facts: list[Fact]) -> None:
+    async def add_facts(self, facts: list[Fact]) -> None:
         if not facts:
             return
-        self._session.execute(
+        await self._session.execute(
             insert(SalesBrainFactRow)
             .values(
                 [
@@ -1715,7 +1739,7 @@ class SqlBrainStore:
             .on_conflict_do_nothing()
         )
 
-    def update_fact(
+    async def update_fact(
         self,
         tenant_id: UUID,
         fact_id: UUID,
@@ -1725,21 +1749,21 @@ class SqlBrainStore:
         pinned: bool,
         now: datetime,
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesBrainFactRow)
             .where(SalesBrainFactRow.tenant_id == tenant_id, SalesBrainFactRow.id == fact_id)
             .values(kind=kind, text=text, pinned=pinned, updated_at=now)
         )
 
-    def delete_fact(self, tenant_id: UUID, fact_id: UUID) -> None:
-        self._session.execute(
+    async def delete_fact(self, tenant_id: UUID, fact_id: UUID) -> None:
+        await self._session.execute(
             delete(SalesBrainFactRow).where(
                 SalesBrainFactRow.tenant_id == tenant_id, SalesBrainFactRow.id == fact_id
             )
         )
 
-    def sources(self, tenant_id: UUID) -> list[Source]:
-        rows = self._session.scalars(
+    async def sources(self, tenant_id: UUID) -> list[Source]:
+        rows = await self._session.scalars(
             select(SalesBrainSourceRow)
             .where(SalesBrainSourceRow.tenant_id == tenant_id)
             .order_by(SalesBrainSourceRow.created_at.desc())
@@ -1756,8 +1780,8 @@ class SqlBrainStore:
             for row in rows
         ]
 
-    def add_source(self, source: Source) -> None:
-        self._session.execute(
+    async def add_source(self, source: Source) -> None:
+        await self._session.execute(
             insert(SalesBrainSourceRow).values(
                 id=source.id,
                 tenant_id=source.tenant_id,
@@ -1767,9 +1791,9 @@ class SqlBrainStore:
             )
         )
 
-    def delete_source(self, tenant_id: UUID, source_id: UUID) -> None:
+    async def delete_source(self, tenant_id: UUID, source_id: UUID) -> None:
         # The facts go with it: the database cascades from the source.
-        self._session.execute(
+        await self._session.execute(
             delete(SalesBrainSourceRow).where(
                 SalesBrainSourceRow.tenant_id == tenant_id, SalesBrainSourceRow.id == source_id
             )
@@ -1777,20 +1801,20 @@ class SqlBrainStore:
 
 
 class SqlStyleStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> str:
-        found = self._session.scalar(
+    async def get(self, tenant_id: UUID) -> str:
+        found = await self._session.scalar(
             select(SalesStyleRow.rules)
             .where(SalesStyleRow.tenant_id == tenant_id)
             .execution_options(populate_existing=True)
         )
         return found or ""
 
-    def save(self, tenant_id: UUID, rules: str, *, now: datetime) -> None:
+    async def save(self, tenant_id: UUID, rules: str, *, now: datetime) -> None:
         values = {"rules": rules, "updated_at": now}
-        self._session.execute(
+        await self._session.execute(
             insert(SalesStyleRow)
             .values(tenant_id=tenant_id, **values)
             .on_conflict_do_update(index_elements=[SalesStyleRow.tenant_id], set_=values)
@@ -1798,29 +1822,31 @@ class SqlStyleStore:
 
 
 class SqlUsageStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def use(self, tenant_id: UUID, period: str, kind: str, limit: int) -> bool:
+    async def use(self, tenant_id: UUID, period: str, kind: str, limit: int) -> bool:
         # One statement, so two requests at once cannot both take the last use.
-        took = self._session.execute(
-            insert(SalesAiUsageRow)
-            .values(tenant_id=tenant_id, period=period, kind=kind, uses=1)
-            .on_conflict_do_update(
-                index_elements=[
-                    SalesAiUsageRow.tenant_id,
-                    SalesAiUsageRow.period,
-                    SalesAiUsageRow.kind,
-                ],
-                set_={"uses": SalesAiUsageRow.uses + 1},
-                where=SalesAiUsageRow.uses < limit,
+        took = (
+            await self._session.execute(
+                insert(SalesAiUsageRow)
+                .values(tenant_id=tenant_id, period=period, kind=kind, uses=1)
+                .on_conflict_do_update(
+                    index_elements=[
+                        SalesAiUsageRow.tenant_id,
+                        SalesAiUsageRow.period,
+                        SalesAiUsageRow.kind,
+                    ],
+                    set_={"uses": SalesAiUsageRow.uses + 1},
+                    where=SalesAiUsageRow.uses < limit,
+                )
+                .returning(SalesAiUsageRow.uses)
             )
-            .returning(SalesAiUsageRow.uses)
         ).first()
         return took is not None
 
-    def refund(self, tenant_id: UUID, period: str, kind: str) -> None:
-        self._session.execute(
+    async def refund(self, tenant_id: UUID, period: str, kind: str) -> None:
+        await self._session.execute(
             update(SalesAiUsageRow)
             .where(
                 SalesAiUsageRow.tenant_id == tenant_id,
@@ -1831,8 +1857,8 @@ class SqlUsageStore:
             .values(uses=SalesAiUsageRow.uses - 1)
         )
 
-    def count(self, tenant_id: UUID, period: str, kind: str) -> int:
-        found = self._session.scalar(
+    async def count(self, tenant_id: UUID, period: str, kind: str) -> int:
+        found = await self._session.scalar(
             select(SalesAiUsageRow.uses)
             .where(
                 SalesAiUsageRow.tenant_id == tenant_id,
@@ -1868,11 +1894,11 @@ _SILENT = timedelta(minutes=15)
 
 
 class SqlCrawlStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, crawl: Crawl) -> None:
-        self._session.execute(
+    async def add(self, crawl: Crawl) -> None:
+        await self._session.execute(
             insert(SalesBrainCrawlRow).values(
                 id=crawl.id,
                 tenant_id=crawl.tenant_id,
@@ -1886,17 +1912,17 @@ class SqlCrawlStore:
             )
         )
 
-    def get(self, tenant_id: UUID, crawl_id: UUID) -> Crawl | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, crawl_id: UUID) -> Crawl | None:
+        row = await self._session.scalar(
             select(SalesBrainCrawlRow)
             .where(SalesBrainCrawlRow.tenant_id == tenant_id, SalesBrainCrawlRow.id == crawl_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _crawl(row)
 
-    def active(self, tenant_id: UUID) -> Crawl | None:
+    async def active(self, tenant_id: UUID) -> Crawl | None:
         cutoff = utcnow() - _STUCK
-        row = self._session.scalar(
+        row = await self._session.scalar(
             select(SalesBrainCrawlRow)
             .where(
                 SalesBrainCrawlRow.tenant_id == tenant_id,
@@ -1922,36 +1948,38 @@ class SqlCrawlStore:
         )
         return None if row is None else _crawl(row)
 
-    def claim(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> bool:
-        took = self._session.execute(
-            update(SalesBrainCrawlRow)
-            .where(
-                SalesBrainCrawlRow.tenant_id == tenant_id,
-                SalesBrainCrawlRow.id == crawl_id,
-                SalesBrainCrawlRow.status == "queued",
+    async def claim(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> bool:
+        took = (
+            await self._session.execute(
+                update(SalesBrainCrawlRow)
+                .where(
+                    SalesBrainCrawlRow.tenant_id == tenant_id,
+                    SalesBrainCrawlRow.id == crawl_id,
+                    SalesBrainCrawlRow.status == "queued",
+                )
+                .values(status="running", started_at=now, heartbeat_at=now)
+                .returning(SalesBrainCrawlRow.id)
             )
-            .values(status="running", started_at=now, heartbeat_at=now)
-            .returning(SalesBrainCrawlRow.id)
         ).first()
         return took is not None
 
-    def progress(
+    async def progress(
         self, tenant_id: UUID, crawl_id: UUID, *, pages_found: int, pages_read: int
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesBrainCrawlRow)
             .where(SalesBrainCrawlRow.tenant_id == tenant_id, SalesBrainCrawlRow.id == crawl_id)
             .values(pages_found=pages_found, pages_read=pages_read, heartbeat_at=utcnow())
         )
 
-    def heartbeat(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> None:
-        self._session.execute(
+    async def heartbeat(self, tenant_id: UUID, crawl_id: UUID, *, now: datetime) -> None:
+        await self._session.execute(
             update(SalesBrainCrawlRow)
             .where(SalesBrainCrawlRow.tenant_id == tenant_id, SalesBrainCrawlRow.id == crawl_id)
             .values(heartbeat_at=now)
         )
 
-    def finish(
+    async def finish(
         self,
         tenant_id: UUID,
         crawl_id: UUID,
@@ -1961,14 +1989,14 @@ class SqlCrawlStore:
         error: str,
         now: datetime,
     ) -> None:
-        self._session.execute(
+        await self._session.execute(
             update(SalesBrainCrawlRow)
             .where(SalesBrainCrawlRow.tenant_id == tenant_id, SalesBrainCrawlRow.id == crawl_id)
             .values(status=status, facts_added=facts_added, error=error[:300], finished_at=now)
         )
 
-    def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[Crawl]:
-        rows = self._session.scalars(
+    async def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[Crawl]:
+        rows = await self._session.scalars(
             select(SalesBrainCrawlRow)
             .where(SalesBrainCrawlRow.tenant_id == tenant_id)
             .order_by(SalesBrainCrawlRow.created_at.desc())
@@ -1979,10 +2007,10 @@ class SqlCrawlStore:
 
     # For the scheduler, as staff.
 
-    def waiting(self, *, queued_before: datetime) -> builtins.list[tuple[UUID, UUID]]:
+    async def waiting(self, *, queued_before: datetime) -> builtins.list[tuple[UUID, UUID]]:
         """Reads that were queued but never started, and reads cut off while running."""
         silent = utcnow() - _SILENT
-        self._session.execute(
+        await self._session.execute(
             update(SalesBrainCrawlRow)
             .where(
                 SalesBrainCrawlRow.status == "running",
@@ -1995,7 +2023,7 @@ class SqlCrawlStore:
             )
             .values(status="failed", error="The read stopped part way. Start it again.")
         )
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(SalesBrainCrawlRow.tenant_id, SalesBrainCrawlRow.id).where(
                 SalesBrainCrawlRow.status == "queued",
                 SalesBrainCrawlRow.created_at <= queued_before,
@@ -2003,7 +2031,7 @@ class SqlCrawlStore:
         )
         return [(tenant_id, crawl_id) for tenant_id, crawl_id in rows]
 
-    def due_again(self, *, done_before: datetime) -> builtins.list[tuple[UUID, str]]:
+    async def due_again(self, *, done_before: datetime) -> builtins.list[tuple[UUID, str]]:
         """Organizations whose last finished read is older than this, with its address."""
         latest = (
             select(
@@ -2013,7 +2041,7 @@ class SqlCrawlStore:
             .group_by(SalesBrainCrawlRow.tenant_id)
             .subquery()
         )
-        rows = self._session.execute(
+        rows = await self._session.execute(
             select(SalesBrainCrawlRow.tenant_id, SalesBrainCrawlRow.url)
             .join(
                 latest,
@@ -2029,24 +2057,26 @@ class SqlCrawlStore:
 
 
 class SqlPageStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def hash_of(self, tenant_id: UUID, url: str) -> str | None:
-        return self._session.scalar(
+    async def hash_of(self, tenant_id: UUID, url: str) -> str | None:
+        return await self._session.scalar(
             select(SalesBrainPageRow.content_hash).where(
                 SalesBrainPageRow.tenant_id == tenant_id, SalesBrainPageRow.url == url
             )
         )
 
-    def clear(self, tenant_id: UUID) -> None:
-        self._session.execute(
+    async def clear(self, tenant_id: UUID) -> None:
+        await self._session.execute(
             delete(SalesBrainPageRow).where(SalesBrainPageRow.tenant_id == tenant_id)
         )
 
-    def save(self, tenant_id: UUID, url: str, *, digest: str, title: str, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, url: str, *, digest: str, title: str, now: datetime
+    ) -> None:
         values = {"content_hash": digest, "title": title[:200], "read_at": now}
-        self._session.execute(
+        await self._session.execute(
             insert(SalesBrainPageRow)
             .values(tenant_id=tenant_id, url=url[:1000], **values)
             .on_conflict_do_update(
@@ -2056,20 +2086,22 @@ class SqlPageStore:
 
 
 class SqlProfileStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> Profile | None:
-        text = self._session.scalar(
+    async def get(self, tenant_id: UUID) -> Profile | None:
+        text = await self._session.scalar(
             select(SalesBusinessProfileRow.profile)
             .where(SalesBusinessProfileRow.tenant_id == tenant_id)
             .execution_options(populate_existing=True)
         )
         return None if text is None else profile_from_json(text)
 
-    def save(self, tenant_id: UUID, profile: Profile, *, source_url: str, now: datetime) -> None:
+    async def save(
+        self, tenant_id: UUID, profile: Profile, *, source_url: str, now: datetime
+    ) -> None:
         values = {"profile": profile_json(profile), "source_url": source_url, "updated_at": now}
-        self._session.execute(
+        await self._session.execute(
             insert(SalesBusinessProfileRow)
             .values(tenant_id=tenant_id, **values)
             .on_conflict_do_update(index_elements=[SalesBusinessProfileRow.tenant_id], set_=values)
@@ -2089,43 +2121,45 @@ def _weekly(row: SalesReportRow) -> WeeklyReport:
 
 
 class SqlArchiveStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, report: WeeklyReport, *, now: datetime) -> bool:
-        took = self._session.execute(
-            insert(SalesReportRow)
-            .values(
-                id=report.id,
-                tenant_id=report.tenant_id,
-                period_start=report.period_start,
-                period_end=report.period_end,
-                data=to_json(report),
-                created_at=now,
+    async def add(self, report: WeeklyReport, *, now: datetime) -> bool:
+        took = (
+            await self._session.execute(
+                insert(SalesReportRow)
+                .values(
+                    id=report.id,
+                    tenant_id=report.tenant_id,
+                    period_start=report.period_start,
+                    period_end=report.period_end,
+                    data=to_json(report),
+                    created_at=now,
+                )
+                .on_conflict_do_nothing()
+                .returning(SalesReportRow.id)
             )
-            .on_conflict_do_nothing()
-            .returning(SalesReportRow.id)
         ).first()
         return took is not None
 
-    def get(self, tenant_id: UUID, report_id: UUID) -> WeeklyReport | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, report_id: UUID) -> WeeklyReport | None:
+        row = await self._session.scalar(
             select(SalesReportRow)
             .where(SalesReportRow.tenant_id == tenant_id, SalesReportRow.id == report_id)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _weekly(row)
 
-    def for_week(self, tenant_id: UUID, start: date) -> WeeklyReport | None:
-        row = self._session.scalar(
+    async def for_week(self, tenant_id: UUID, start: date) -> WeeklyReport | None:
+        row = await self._session.scalar(
             select(SalesReportRow)
             .where(SalesReportRow.tenant_id == tenant_id, SalesReportRow.period_start == start)
             .execution_options(populate_existing=True)
         )
         return None if row is None else _weekly(row)
 
-    def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[WeeklyReport]:
-        rows = self._session.scalars(
+    async def recent(self, tenant_id: UUID, *, limit: int) -> builtins.list[WeeklyReport]:
+        rows = await self._session.scalars(
             select(SalesReportRow)
             .where(SalesReportRow.tenant_id == tenant_id)
             .order_by(SalesReportRow.period_start.desc())
@@ -2134,8 +2168,8 @@ class SqlArchiveStore:
         )
         return [_weekly(row) for row in rows]
 
-    def mark_emailed(self, tenant_id: UUID, report_id: UUID, at: datetime) -> None:
-        self._session.execute(
+    async def mark_emailed(self, tenant_id: UUID, report_id: UUID, at: datetime) -> None:
+        await self._session.execute(
             update(SalesReportRow)
             .where(SalesReportRow.tenant_id == tenant_id, SalesReportRow.id == report_id)
             .values(emailed_at=at)

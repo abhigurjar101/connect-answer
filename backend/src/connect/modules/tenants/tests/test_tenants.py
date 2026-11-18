@@ -21,11 +21,11 @@ def test_slug_and_name_rules() -> None:
         validate_name("  ")
 
 
-def test_create_tenant_writes_an_outbox_event() -> None:
+async def test_create_tenant_writes_an_outbox_event() -> None:
     tenants = MemoryTenants()
     outbox = MemoryOutbox()
     moment = datetime(2026, 11, 12, tzinfo=UTC)
-    created = CreateTenant(tenants, outbox, clock=lambda: moment).execute(
+    created = await CreateTenant(tenants, outbox, clock=lambda: moment).execute(
         CreateTenantCommand(name="Example Medical", slug="example-medical", healthcare_enabled=True)
     )
     assert created.slug == "example-medical"
@@ -34,35 +34,35 @@ def test_create_tenant_writes_an_outbox_event() -> None:
     assert outbox.events[0][2]["slug"] == "example-medical"
 
 
-def test_duplicate_slug_conflicts() -> None:
+async def test_duplicate_slug_conflicts() -> None:
     tenants = MemoryTenants()
     service = CreateTenant(
         tenants, MemoryOutbox(), clock=lambda: datetime(2026, 11, 12, tzinfo=UTC)
     )
     command = CreateTenantCommand(name="Example", slug="example", healthcare_enabled=False)
-    service.execute(command)
+    await service.execute(command)
     with pytest.raises(ConflictError):
-        service.execute(command)
+        await service.execute(command)
 
 
-def test_list_tenants_returns_a_cursor() -> None:
+async def test_list_tenants_returns_a_cursor() -> None:
     tenants = MemoryTenants()
     outbox = MemoryOutbox()
     start = datetime(2026, 11, 12, tzinfo=UTC)
     times = iter(start + timedelta(minutes=index) for index in range(3))
     service = CreateTenant(tenants, outbox, clock=lambda: next(times))
     created = [
-        service.execute(
+        await service.execute(
             CreateTenantCommand(
                 name=f"Tenant {index}", slug=f"tenant-{index}", healthcare_enabled=False
             )
         )
         for index in range(3)
     ]
-    first = ListTenants(tenants).execute(tenant_ids=None, limit=2, cursor=None)
+    first = await ListTenants(tenants).execute(tenant_ids=None, limit=2, cursor=None)
     assert [item.slug for item in first.items] == ["tenant-0", "tenant-1"]
     assert first.next_cursor == str(created[1].id.value)
-    second = ListTenants(tenants).execute(
+    second = await ListTenants(tenants).execute(
         tenant_ids=None,
         limit=2,
         cursor=UUID(first.next_cursor or ""),
@@ -71,10 +71,10 @@ def test_list_tenants_returns_a_cursor() -> None:
     assert second.next_cursor is None
 
 
-def test_add_membership_requires_a_tenant() -> None:
+async def test_add_membership_requires_a_tenant() -> None:
     service = AddMembership(MemoryTenants(), MemoryMemberships(), MemoryOutbox())
     with pytest.raises(NotFoundError):
-        service.execute(
+        await service.execute(
             AddMembershipCommand(
                 tenant_id=UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
                 user_id=UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),

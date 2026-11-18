@@ -6,7 +6,7 @@ Each use case checks the caller's permission. What a role may do is defined once
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
@@ -14,7 +14,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.api.setup_dependencies import (
     SetupHandlers,
@@ -86,13 +86,13 @@ class StaffHandlers:
     modules: ModuleDesk
     alerts: SqlAlertStore
     roles: RoleDirectory
-    session: Session
+    session: AsyncSession
     people: PeopleDirectory
     # Each organization's own setup (profile, branches) is in its own database.
     databases: Databases
 
 
-def build_staff_desk(session: Session, people: PeopleDirectory) -> StaffDesk:
+def build_staff_desk(session: AsyncSession, people: PeopleDirectory) -> StaffDesk:
     return StaffDesk(
         tenants=SqlTenantRegistry(session),
         members=SqlMemberStore(session),
@@ -103,18 +103,18 @@ def build_staff_desk(session: Session, people: PeopleDirectory) -> StaffDesk:
     )
 
 
-def get_staff_handlers(
+async def get_staff_handlers(
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     runtime: Annotated[TenantRuntime, Depends(get_tenant_runtime)],
-) -> Iterator[StaffHandlers]:
+) -> AsyncIterator[StaffHandlers]:
     require_staff(principal)
     databases = get_databases(settings)
     session = databases.control_plane()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
-        apply_session_context(
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
         people = runtime.people_directory(session)
@@ -136,12 +136,12 @@ def get_staff_handlers(
             people=people,
             databases=databases,
         )
-        session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()
 
 
 Handlers = Annotated[StaffHandlers, Depends(get_staff_handlers)]
@@ -385,12 +385,12 @@ class ModuleChangeBody(BaseModel):
     reason: str = Field(max_length=600)
 
 
-def _detail(handlers: StaffHandlers, tenant_id: UUID) -> TenantDetailResponse:
-    tenant = handlers.desk.tenant(handlers.actor, tenant_id)
+async def _detail(handlers: StaffHandlers, tenant_id: UUID) -> TenantDetailResponse:
+    tenant = await handlers.desk.tenant(handlers.actor, tenant_id)
     # Staff read a tenant's setup through the same use cases its own people use.
     reader = Actor(user_id=handlers.actor.user_id, is_staff=True, role=None)
     try:
-        with handlers.databases.tenant(tenant_id, require_serving=False) as tenant_session:
+        async with handlers.databases.tenant(tenant_id, require_serving=False) as tenant_session:
             setup = build_setup_handlers(
                 handlers.session,
                 tenant_session=tenant_session,
@@ -398,21 +398,21 @@ def _detail(handlers: StaffHandlers, tenant_id: UUID) -> TenantDetailResponse:
                 tenant_id=tenant_id,
                 directory=handlers.people,
             )
-            return _detail_of(handlers, setup, reader, tenant, tenant_id)
+            return await _detail_of(handlers, setup, reader, tenant, tenant_id)
     except TenantStateError as error:
         raise ConflictError(
             "This organization's workspace is still being set up. Try again in a minute."
         ) from error
 
 
-def _detail_of(
+async def _detail_of(
     handlers: StaffHandlers,
     setup: SetupHandlers,
     reader: Actor,
     tenant: Tenant,
     tenant_id: UUID,
 ) -> TenantDetailResponse:
-    _tenant, checklist = setup.setup.checklist(reader, tenant_id)
+    _tenant, checklist = await setup.setup.checklist(reader, tenant_id)
     now = utcnow()
     return TenantDetailResponse(
         tenant=TenantSummary.of(tenant),
@@ -429,29 +429,31 @@ def _detail_of(
             )
             for item in checklist.sections
         ],
-        profile=ProfileResponse.of(setup.setup.profile(reader, tenant_id)),
-        branches=[BranchResponse.of(item) for item in setup.setup.branches(reader, tenant_id)],
+        profile=ProfileResponse.of(await setup.setup.profile(reader, tenant_id)),
+        branches=[
+            BranchResponse.of(item) for item in await setup.setup.branches(reader, tenant_id)
+        ],
         members=[
             MemberResponse.of(item, you=handlers.actor.user_id)
-            for item in setup.people.members(reader, tenant_id)
+            for item in await setup.people.members(reader, tenant_id)
         ],
         invitations=[
             InvitationResponse.of(item, now=now)
-            for item in setup.people.invitations(reader, tenant_id)
+            for item in await setup.people.invitations(reader, tenant_id)
             if item.is_open
         ],
         history=[
             AuditResponse.of(item)
-            for item in handlers.desk.tenant_history(handlers.actor, tenant_id)
+            for item in await handlers.desk.tenant_history(handlers.actor, tenant_id)
         ],
     )
 
 
-def _invitations(
+async def _invitations(
     handlers: StaffHandlers, *, limit: int = 25, offset: int = 0
 ) -> OrganizationInvitationPageResponse:
     now = utcnow()
-    items, total = handlers.desk.invitations(handlers.actor, limit=limit, offset=offset)
+    items, total = await handlers.desk.invitations(handlers.actor, limit=limit, offset=offset)
     return OrganizationInvitationPageResponse(
         items=[OrganizationInvitationResponse.of(item, now=now) for item in items],
         total=total,
@@ -471,7 +473,7 @@ def me(principal: Annotated[Principal, Depends(get_principal)]) -> StaffMeRespon
 
 
 @router.get("/tenants")
-def list_tenants(
+async def list_tenants(
     handlers: Handlers,
     status: Annotated[str | None, Query(max_length=40)] = None,
     q: Annotated[str, Query(max_length=100)] = "",
@@ -481,7 +483,7 @@ def list_tenants(
     direction: Annotated[str, Query(pattern="^(asc|desc)$")] = "desc",
 ) -> TenantListResponse:
     """One page. `total` is how many match the filter; `counts` is per status, unfiltered."""
-    page = handlers.desk.tenants(
+    page = await handlers.desk.tenants(
         handlers.actor,
         status=status or None,
         query=q,
@@ -498,72 +500,74 @@ def list_tenants(
 
 
 @router.get("/tenants/{tenant_id}")
-def tenant_detail(tenant_id: UUID, handlers: Handlers) -> TenantDetailResponse:
-    return _detail(handlers, tenant_id)
+async def tenant_detail(tenant_id: UUID, handlers: Handlers) -> TenantDetailResponse:
+    return await _detail(handlers, tenant_id)
 
 
 @router.post("/tenants/{tenant_id}/actions")
-def tenant_action(tenant_id: UUID, body: ActionBody, handlers: Handlers) -> TenantDetailResponse:
+async def tenant_action(
+    tenant_id: UUID, body: ActionBody, handlers: Handlers
+) -> TenantDetailResponse:
     """Approve, return for changes, suspend, reactivate, or archive. A reason is required
     and is written to the audit log."""
-    handlers.desk.act(handlers.actor, tenant_id, action=body.action, reason=body.reason)
-    return _detail(handlers, tenant_id)
+    await handlers.desk.act(handlers.actor, tenant_id, action=body.action, reason=body.reason)
+    return await _detail(handlers, tenant_id)
 
 
 @router.get("/audit")
-def audit(
+async def audit(
     handlers: Handlers,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AuditPageResponse:
-    entries = handlers.desk.audit(handlers.actor, limit=limit, offset=offset)
+    entries = await handlers.desk.audit(handlers.actor, limit=limit, offset=offset)
     return AuditPageResponse(
         items=[AuditResponse.of(item) for item in entries],
-        total=handlers.desk.audit_total(handlers.actor),
+        total=await handlers.desk.audit_total(handlers.actor),
     )
 
 
 @router.get("/organization-invitations")
-def organization_invitations(
+async def organization_invitations(
     handlers: Handlers,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> OrganizationInvitationPageResponse:
-    return _invitations(handlers, limit=limit, offset=offset)
+    return await _invitations(handlers, limit=limit, offset=offset)
 
 
 @router.post("/organization-invitations", status_code=201)
-def invite_organization(
+async def invite_organization(
     body: OrganizationInviteBody, handlers: Handlers
 ) -> OrganizationInvitationPageResponse:
-    handlers.desk.invite(
+    await handlers.desk.invite(
         handlers.actor,
         email=body.email,
         organization_name=body.organization_name,
         organization_type=body.organization_type,
         reason=body.reason,
     )
-    return _invitations(handlers)
+    return await _invitations(handlers)
 
 
 @router.post("/organization-invitations/{invitation_id}/resend")
-def resend_organization_invitation(
+async def resend_organization_invitation(
     invitation_id: UUID, handlers: Handlers
 ) -> OrganizationInvitationPageResponse:
-    handlers.desk.resend_invitation(handlers.actor, invitation_id)
-    return _invitations(handlers)
+    await handlers.desk.resend_invitation(handlers.actor, invitation_id)
+    return await _invitations(handlers)
 
 
 @router.post("/organization-invitations/{invitation_id}/revoke")
-def revoke_organization_invitation(
+async def revoke_organization_invitation(
     invitation_id: UUID, body: ReasonBody, handlers: Handlers
 ) -> OrganizationInvitationPageResponse:
-    handlers.desk.revoke_invitation(handlers.actor, invitation_id, reason=body.reason)
-    return _invitations(handlers)
+    await handlers.desk.revoke_invitation(handlers.actor, invitation_id, reason=body.reason)
+    return await _invitations(handlers)
 
 
 @router.get("/module-access")
-def module_access(
+async def module_access(
     handlers: Handlers,
     status: Annotated[str | None, Query(max_length=40)] = None,
     q: Annotated[str, Query(max_length=100)] = "",
@@ -573,7 +577,7 @@ def module_access(
     direction: Annotated[str, Query(pattern="^(asc|desc)$")] = "asc",
 ) -> ModuleAccessResponse:
     """One page of tenants with the modules each has, and the module catalog."""
-    page = handlers.modules.page(
+    page = await handlers.modules.page(
         handlers.actor,
         status=status or None,
         query=q,
@@ -593,7 +597,7 @@ def module_access(
 
 
 @router.put("/tenants/{tenant_id}/modules/{module_key}")
-def set_module(
+async def set_module(
     tenant_id: UUID,
     module_key: Annotated[str, Path(max_length=40)],
     body: ModuleChangeBody,
@@ -602,7 +606,7 @@ def set_module(
     """Turn one module on or off for one tenant. A reason is required and is written
     to the audit log."""
     return TenantModulesResponse.of(
-        handlers.modules.set(
+        await handlers.modules.set(
             handlers.actor,
             tenant_id,
             module=module_key,
@@ -613,7 +617,7 @@ def set_module(
 
 
 @router.get("/alerts")
-def alerts(
+async def alerts(
     handlers: Handlers,
     state: Annotated[str, Query(max_length=20)] = "open",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -627,22 +631,22 @@ def alerts(
     return AlertPageResponse(
         items=[
             AlertResponse.of(item)
-            for item in handlers.alerts.list(state=state, limit=limit, offset=offset)
+            for item in await handlers.alerts.list(state=state, limit=limit, offset=offset)
         ],
-        total=handlers.alerts.count(state=state),
-        open=handlers.alerts.open_by_severity(),
+        total=await handlers.alerts.count(state=state),
+        open=await handlers.alerts.open_by_severity(),
     )
 
 
 @router.post("/alerts/{alert_id}/acknowledge")
-def acknowledge_alert(alert_id: UUID, handlers: Handlers) -> AlertResponse:
+async def acknowledge_alert(alert_id: UUID, handlers: Handlers) -> AlertResponse:
     """Say that someone is looking into an open alert. It stays open until the problem
     is gone."""
     handlers.actor.require("alerts.manage")
-    handlers.alerts.acknowledge(
+    await handlers.alerts.acknowledge(
         alert_id, by=handlers.actor.user_id, email=handlers.actor.email, now=utcnow()
     )
-    alert = handlers.alerts.get(alert_id)
+    alert = await handlers.alerts.get(alert_id)
     if alert is None:
         raise NotFoundError("alert not found")
     return AlertResponse.of(alert)
@@ -680,14 +684,16 @@ def roles(handlers: Handlers) -> RolesResponse:
 
 
 @router.get("/members")
-def members(
+async def members(
     handlers: Handlers,
     role: Annotated[str | None, Query(max_length=20)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MemberRolePageResponse:
     """Everyone who belongs to an organization and the role they hold there."""
-    page = handlers.roles.members(handlers.actor, role=role or None, limit=limit, offset=offset)
+    page = await handlers.roles.members(
+        handlers.actor, role=role or None, limit=limit, offset=offset
+    )
     return MemberRolePageResponse(
         items=[MemberRoleResponse.of(item) for item in page.items], total=page.total
     )

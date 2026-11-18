@@ -390,31 +390,31 @@ class PreviewResponse(BaseModel):
         return cls(subject=preview.subject, body=preview.body, missing=list(preview.missing))
 
 
-def _overview(client: ClientSales) -> OverviewResponse:
+async def _overview(client: ClientSales) -> OverviewResponse:
     return OverviewResponse.of(
-        client.desk.overview(client.tenant_id),
+        await client.desk.overview(client.tenant_id),
         can_manage=client.actor.administrator,
         paid=client.paid,
     )
 
 
 @router.get("")
-def sales_agent_overview(client: Viewer) -> OverviewResponse:
-    return _overview(client)
+async def sales_agent_overview(client: Viewer) -> OverviewResponse:
+    return await _overview(client)
 
 
 @router.post("/hire")
-def hire_sales_agent(body: HireBody, client: Client) -> OverviewResponse:
+async def hire_sales_agent(body: HireBody, client: Client) -> OverviewResponse:
     """Set Sam up for this organization once it is paid for. It starts in manual mode
     with test mode on, and sends nothing."""
-    client.desk.hire(client.actor, client.tenant_id, business_name=body.business_name)
-    return _overview(client)
+    await client.desk.hire(client.actor, client.tenant_id, business_name=body.business_name)
+    return await _overview(client)
 
 
 @router.put("/settings")
-def save_sales_agent_settings(body: SettingsModel, client: Client) -> OverviewResponse:
-    client.desk.update_settings(client.actor, client.tenant_id, body.to_domain())
-    return _overview(client)
+async def save_sales_agent_settings(body: SettingsModel, client: Client) -> OverviewResponse:
+    await client.desk.update_settings(client.actor, client.tenant_id, body.to_domain())
+    return await _overview(client)
 
 
 class FollowUpBody(BaseModel):
@@ -433,8 +433,8 @@ class FollowUpsResponse(BaseModel):
     max_touches: int
 
 
-def _follow_ups(client: ClientSales) -> FollowUpsResponse:
-    steps = client.desk.follow_ups(client.tenant_id)
+async def _follow_ups(client: ClientSales) -> FollowUpsResponse:
+    steps = await client.desk.follow_ups(client.tenant_id)
     return FollowUpsResponse(
         items=[
             FollowUpItem(touch=touch, subject=step.subject, body=step.body)
@@ -445,29 +445,29 @@ def _follow_ups(client: ClientSales) -> FollowUpsResponse:
 
 
 @router.get("/follow-ups")
-def get_sales_follow_ups(client: Client) -> FollowUpsResponse:
+async def get_sales_follow_ups(client: Client) -> FollowUpsResponse:
     """The emails after the first. Each goes out the gap in days after the one before,
     to people who have not asked to stop."""
-    return _follow_ups(client)
+    return await _follow_ups(client)
 
 
 @router.put("/follow-ups/{touch}")
-def save_sales_follow_up(touch: int, body: FollowUpBody, client: Client) -> FollowUpsResponse:
-    client.desk.save_follow_up(
+async def save_sales_follow_up(touch: int, body: FollowUpBody, client: Client) -> FollowUpsResponse:
+    await client.desk.save_follow_up(
         client.tenant_id, touch, clean_template(subject=body.subject, body=body.body)
     )
-    return _follow_ups(client)
+    return await _follow_ups(client)
 
 
 @router.delete("/follow-ups/{touch}")
-def delete_sales_follow_up(touch: int, client: Client) -> FollowUpsResponse:
+async def delete_sales_follow_up(touch: int, client: Client) -> FollowUpsResponse:
     """Remove this step and the ones after it."""
-    client.desk.delete_follow_up(client.tenant_id, touch)
-    return _follow_ups(client)
+    await client.desk.delete_follow_up(client.tenant_id, touch)
+    return await _follow_ups(client)
 
 
 @router.get("/leads")
-def list_sales_leads(
+async def list_sales_leads(
     client: Client,
     q: Annotated[str, Query(max_length=100)] = "",
     status: Annotated[str | None, Query(max_length=20)] = None,
@@ -476,7 +476,7 @@ def list_sales_leads(
     group_id: UUID | None = None,
     needs: bool = False,
 ) -> LeadPageResponse:
-    page = client.desk.leads(
+    page = await client.desk.leads(
         client.tenant_id,
         query=q,
         status=status or None,
@@ -485,7 +485,7 @@ def list_sales_leads(
         group_id=group_id,
         needs=needs,
     )
-    groups = client.desk.groups_of(client.tenant_id, [item.id for item in page.items])
+    groups = await client.desk.groups_of(client.tenant_id, [item.id for item in page.items])
     return LeadPageResponse(
         items=[
             LeadResponse.of(item).model_copy(update={"group_ids": groups.get(item.id, [])})
@@ -496,19 +496,21 @@ def list_sales_leads(
 
 
 @router.put("/leads/{lead_id}")
-def update_sales_lead(lead_id: UUID, body: LeadBody, client: Client) -> LeadResponse:
+async def update_sales_lead(lead_id: UUID, body: LeadBody, client: Client) -> LeadResponse:
     """Change a lead's details or the email it gets. The address cannot change."""
     return LeadResponse.of(
-        client.desk.update_lead(
+        await client.desk.update_lead(
             client.tenant_id, lead_id, body.details(), template_id=body.template_id
         )
     )
 
 
 @router.post("/leads/files/preview")
-def preview_lead_file(body: FileBody, client: Client) -> FilePreviewResponse:
+async def preview_lead_file(body: FileBody, client: Client) -> FilePreviewResponse:
     """What is in a file, and which column holds what, before anything is added."""
-    found = client.desk.preview_file(client.tenant_id, filename=body.filename, data=body.data())
+    found = await client.desk.preview_file(
+        client.tenant_id, filename=body.filename, data=body.data()
+    )
     return FilePreviewResponse(
         kind=found.kind,
         headers=list(found.headers),
@@ -521,10 +523,10 @@ def preview_lead_file(body: FileBody, client: Client) -> FilePreviewResponse:
 
 
 @router.post("/leads/files/import")
-def import_lead_file(body: FileImportBody, client: Client) -> ImportResponse:
+async def import_lead_file(body: FileImportBody, client: Client) -> ImportResponse:
     """Add leads from a spreadsheet, CSV, contacts file, JSON, Word, PDF or text."""
     return ImportResponse.of(
-        client.desk.import_file(
+        await client.desk.import_file(
             client.tenant_id,
             filename=body.filename,
             data=body.data(),
@@ -537,44 +539,46 @@ def import_lead_file(body: FileImportBody, client: Client) -> ImportResponse:
 
 
 @router.post("/leads", status_code=201)
-def add_sales_lead(body: LeadBody, client: Client) -> LeadResponse:
+async def add_sales_lead(body: LeadBody, client: Client) -> LeadResponse:
     details = body.details()
-    return LeadResponse.of(client.desk.add_lead(client.tenant_id, details))
+    return LeadResponse.of(await client.desk.add_lead(client.tenant_id, details))
 
 
 @router.post("/leads/import")
-def import_sales_leads(body: ImportBody, client: Client) -> ImportResponse:
+async def import_sales_leads(body: ImportBody, client: Client) -> ImportResponse:
     """Add leads from CSV text. Leads already in the list, and addresses marked do not
     contact, are skipped and counted."""
-    return ImportResponse.of(client.desk.import_leads(client.tenant_id, body.csv))
+    return ImportResponse.of(await client.desk.import_leads(client.tenant_id, body.csv))
 
 
 @router.put("/leads/{lead_id}/do-not-contact")
-def set_sales_lead_do_not_contact(
+async def set_sales_lead_do_not_contact(
     lead_id: UUID, body: DoNotContactBody, client: Client
 ) -> LeadResponse:
     return LeadResponse.of(
-        client.desk.set_do_not_contact(client.tenant_id, lead_id, stop=body.stop)
+        await client.desk.set_do_not_contact(client.tenant_id, lead_id, stop=body.stop)
     )
 
 
 @router.get("/email")
-def get_sales_email(client: Client) -> TemplateResponse:
-    return TemplateResponse.of(client.desk.template(client.tenant_id))
+async def get_sales_email(client: Client) -> TemplateResponse:
+    return TemplateResponse.of(await client.desk.template(client.tenant_id))
 
 
 @router.put("/email")
-def save_sales_email(body: TemplateBody, client: Client) -> TemplateResponse:
+async def save_sales_email(body: TemplateBody, client: Client) -> TemplateResponse:
     template = clean_template(subject=body.subject, body=body.body)
-    return TemplateResponse.of(client.desk.save_template(client.actor, client.tenant_id, template))
+    return TemplateResponse.of(
+        await client.desk.save_template(client.actor, client.tenant_id, template)
+    )
 
 
 @router.get("/email/preview")
-def preview_sales_email(
+async def preview_sales_email(
     client: Client, lead_id: UUID | None = None, template_id: UUID | None = None
 ) -> PreviewResponse:
     """The saved email with one lead's details filled in. `missing` lists merge fields
     that lead has no value for."""
     return PreviewResponse.of(
-        client.desk.preview(client.tenant_id, lead_id=lead_id, template_id=template_id)
+        await client.desk.preview(client.tenant_id, lead_id=lead_id, template_id=template_id)
     )

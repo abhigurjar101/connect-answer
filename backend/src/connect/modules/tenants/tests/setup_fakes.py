@@ -27,10 +27,10 @@ class MemoryLifecycle:
     def __init__(self) -> None:
         self.rows: dict[UUID, Tenant] = {}
 
-    def get(self, tenant_id: UUID) -> Tenant | None:
+    async def get(self, tenant_id: UUID) -> Tenant | None:
         return self.rows.get(tenant_id)
 
-    def request_go_live(self, tenant_id: UUID) -> bool:
+    async def request_go_live(self, tenant_id: UUID) -> bool:
         tenant = self.rows.get(tenant_id)
         if tenant is None or tenant.lifecycle_status != "onboarding":
             return False
@@ -43,10 +43,10 @@ class MemoryProfiles:
         self.rows: dict[UUID, TenantProfile] = {}
         self.saved_by: dict[UUID, UUID] = {}
 
-    def get(self, tenant_id: UUID) -> TenantProfile | None:
+    async def get(self, tenant_id: UUID) -> TenantProfile | None:
         return self.rows.get(tenant_id)
 
-    def save(self, profile: TenantProfile, *, updated_by: UUID, now: datetime) -> None:
+    async def save(self, profile: TenantProfile, *, updated_by: UUID, now: datetime) -> None:
         del now
         self.rows[profile.tenant_id] = profile
         self.saved_by[profile.tenant_id] = updated_by
@@ -56,21 +56,21 @@ class MemoryBranches:
     def __init__(self) -> None:
         self.rows: dict[UUID, Branch] = {}
 
-    def list(self, tenant_id: UUID) -> list[Branch]:
+    async def list(self, tenant_id: UUID) -> list[Branch]:
         return [item for item in self.rows.values() if item.tenant_id == tenant_id]
 
-    def get(self, tenant_id: UUID, branch_id: UUID) -> Branch | None:
+    async def get(self, tenant_id: UUID, branch_id: UUID) -> Branch | None:
         branch = self.rows.get(branch_id)
         return branch if branch is not None and branch.tenant_id == tenant_id else None
 
-    def add(self, branch: Branch) -> None:
+    async def add(self, branch: Branch) -> None:
         self.rows[branch.id] = branch
 
-    def update(self, branch: Branch) -> None:
+    async def update(self, branch: Branch) -> None:
         self.rows[branch.id] = branch
 
-    def delete(self, tenant_id: UUID, branch_id: UUID) -> bool:
-        if self.get(tenant_id, branch_id) is None:
+    async def delete(self, tenant_id: UUID, branch_id: UUID) -> bool:
+        if await self.get(tenant_id, branch_id) is None:
             return False
         del self.rows[branch_id]
         return True
@@ -80,14 +80,14 @@ class MemorySkips:
     def __init__(self) -> None:
         self.rows: set[tuple[UUID, str]] = set()
 
-    def list(self, tenant_id: UUID) -> frozenset[str]:
+    async def list(self, tenant_id: UUID) -> frozenset[str]:
         return frozenset(section for tenant, section in self.rows if tenant == tenant_id)
 
-    def add(self, tenant_id: UUID, section: str, *, now: datetime) -> None:
+    async def add(self, tenant_id: UUID, section: str, *, now: datetime) -> None:
         del now
         self.rows.add((tenant_id, section))
 
-    def remove(self, tenant_id: UUID, section: str) -> None:
+    async def remove(self, tenant_id: UUID, section: str) -> None:
         self.rows.discard((tenant_id, section))
 
 
@@ -95,16 +95,16 @@ class MemoryMembers:
     def __init__(self) -> None:
         self.rows: list[Membership] = []
 
-    def list(self, tenant_id: UUID) -> list[Membership]:
+    async def list(self, tenant_id: UUID) -> list[Membership]:
         return [item for item in self.rows if item.tenant_id.value == tenant_id]
 
-    def get(self, tenant_id: UUID, user_id: UUID) -> Membership | None:
+    async def get(self, tenant_id: UUID, user_id: UUID) -> Membership | None:
         return next(
-            (item for item in self.list(tenant_id) if item.user_id == user_id),
+            (item for item in await self.list(tenant_id) if item.user_id == user_id),
             None,
         )
 
-    def set_role(self, tenant_id: UUID, user_id: UUID, role: InvitableRole) -> None:
+    async def set_role(self, tenant_id: UUID, user_id: UUID, role: InvitableRole) -> None:
         self.rows = [
             replace(item, role=role)
             if item.tenant_id.value == tenant_id and item.user_id == user_id
@@ -112,7 +112,7 @@ class MemoryMembers:
             for item in self.rows
         ]
 
-    def remove(self, tenant_id: UUID, user_id: UUID) -> None:
+    async def remove(self, tenant_id: UUID, user_id: UUID) -> None:
         self.rows = [
             item
             for item in self.rows
@@ -124,19 +124,19 @@ class MemoryInvitations:
     def __init__(self) -> None:
         self.rows: dict[UUID, Invitation] = {}
 
-    def list(self, tenant_id: UUID) -> list[Invitation]:
+    async def list(self, tenant_id: UUID) -> list[Invitation]:
         return [item for item in self.rows.values() if item.tenant_id == tenant_id]
 
-    def get(self, tenant_id: UUID, invitation_id: UUID) -> Invitation | None:
+    async def get(self, tenant_id: UUID, invitation_id: UUID) -> Invitation | None:
         invitation = self.rows.get(invitation_id)
         if invitation is None or invitation.tenant_id != tenant_id:
             return None
         return invitation
 
-    def add(self, invitation: Invitation) -> None:
+    async def add(self, invitation: Invitation) -> None:
         self.rows[invitation.id] = invitation
 
-    def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
+    async def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
         self.rows[invitation_id] = replace(self.rows[invitation_id], revoked_at=now)
 
 
@@ -149,10 +149,10 @@ class MemoryPeopleDirectory:
         self.rows[user_id] = PersonSummary(user_id=user_id, email=email, full_name=full_name)
         return user_id
 
-    def describe(self, user_ids: list[UUID]) -> dict[UUID, PersonSummary]:
+    async def describe(self, user_ids: list[UUID]) -> dict[UUID, PersonSummary]:
         return {user_id: self.rows[user_id] for user_id in user_ids if user_id in self.rows}
 
-    def find_by_email(self, email: str) -> PersonSummary | None:
+    async def find_by_email(self, email: str) -> PersonSummary | None:
         return next((item for item in self.rows.values() if item.email == email), None)
 
 
@@ -200,9 +200,9 @@ class SetupWorld:
         )
         return user_id
 
-    def actor(self, user_id: UUID | None = None) -> Actor:
+    async def actor(self, user_id: UUID | None = None) -> Actor:
         who = user_id or self.owner_id
-        membership = self.members.get(self.tenant_id, who)
+        membership = await self.members.get(self.tenant_id, who)
         return Actor(user_id=who, is_staff=False, role=membership.role if membership else None)
 
     @property

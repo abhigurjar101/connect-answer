@@ -5,6 +5,7 @@ and forgot-password return the same answer either way, and the person learns the
 from the email.
 """
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -74,21 +75,21 @@ class _AccountEmails:
         self._outbox = outbox
         self._policy = policy
 
-    def allowed(self, *, subject_hash: str, client_hash: str, now: datetime) -> bool:
+    async def allowed(self, *, subject_hash: str, client_hash: str, now: datetime) -> bool:
         since = now - self._policy.email_window
-        by_account = self._events.count_since(
+        by_account = await self._events.count_since(
             event_type=ACCOUNT_EMAIL, since=since, subject_hash=subject_hash
         )
         if by_account >= self._policy.max_emails_per_account:
             return False
-        by_client = self._events.count_since(
+        by_client = await self._events.count_since(
             event_type=ACCOUNT_EMAIL, since=since, client_hash=client_hash
         )
         return by_client < self._policy.max_emails_per_client
 
-    def note_request(self, *, subject_hash: str, client_hash: str, now: datetime) -> None:
+    async def note_request(self, *, subject_hash: str, client_hash: str, now: datetime) -> None:
         """Count the request whether or not an account exists, so both cases throttle alike."""
-        self._events.record(
+        await self._events.record(
             event_type=ACCOUNT_EMAIL,
             user_id=None,
             subject_hash=subject_hash,
@@ -132,7 +133,7 @@ class Register:
         self._clock = clock or utcnow
         self._emails = _AccountEmails(events=events, outbox=outbox, policy=policy)
 
-    def execute(self, command: RegisterCommand) -> bool:
+    async def execute(self, command: RegisterCommand) -> bool:
         """True only when the person registered through an invitation from staff and can
         sign in straight away. Otherwise False, whether the email was new or already
         known: the two look the same to the caller."""
@@ -143,31 +144,31 @@ class Register:
         phone = normalize_phone(command.phone)
         validate_password(command.password, email=email)
         terms_version = require_terms(command.accept_terms, command.terms_version)
-        self._organizations.check(
+        await self._organizations.check(
             name=command.organization_name, organization_type=command.organization_type
         )
 
         now = self._clock()
         subject_hash = hash_key(email)
         client_hash = hash_key(command.client_key)
-        invited = self._invited(command.invitation_token, email)
-        attempts = self._events.count_since(
+        invited = await self._invited(command.invitation_token, email)
+        attempts = await self._events.count_since(
             event_type=REGISTER_ATTEMPT,
             since=now - self._policy.registration_window,
             client_hash=client_hash,
         )
         if attempts >= self._policy.max_registrations_per_client:
             raise RateLimitedError("Too many registrations. Try again later.")
-        self._record(REGISTER_ATTEMPT, None, subject_hash, client_hash, now)
+        await self._record(REGISTER_ATTEMPT, None, subject_hash, client_hash, now)
 
         # Hash in both branches so they take the same time.
-        password_hash = self._hasher.hash(command.password)
-        may_email = self._emails.allowed(
+        password_hash = await asyncio.to_thread(self._hasher.hash, command.password)
+        may_email = await self._emails.allowed(
             subject_hash=subject_hash, client_hash=client_hash, now=now
         )
-        self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
+        await self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
 
-        existing = self._users.get_by_email(email)
+        existing = await self._users.get_by_email(email)
         if existing is not None:
             if may_email and existing.is_active:
                 contract = (
@@ -190,35 +191,35 @@ class Register:
             terms_version=terms_version,
             terms_accepted_at=now,
         )
-        self._users.add(user)
-        self._credentials.set_hash(user.id, password_hash, now=now)
-        self._organizations.open(
+        await self._users.add(user)
+        await self._credentials.set_hash(user.id, password_hash, now=now)
+        await self._organizations.open(
             name=command.organization_name,
             organization_type=command.organization_type,
             owner_user_id=user.id,
             now=now,
         )
-        self._record(ACCOUNT_REGISTERED, user.id, subject_hash, client_hash, now)
+        await self._record(ACCOUNT_REGISTERED, user.id, subject_hash, client_hash, now)
         if invited and self._invitations is not None:
-            self._organizations.start_onboarding(user.id)
-            self._invitations.close(command.invitation_token, now=now)
+            await self._organizations.start_onboarding(user.id)
+            await self._invitations.close(command.invitation_token, now=now)
             return True
         if may_email:
             self._emails.queue(VERIFICATION_REQUESTED, user.id, now=now)
         return False
 
-    def _invited(self, token: str, email: str) -> bool:
+    async def _invited(self, token: str, email: str) -> bool:
         """Whether a valid invitation from staff covers this registration."""
         if not token:
             return False
-        found = self._invitations.preview(token) if self._invitations is not None else None
+        found = await self._invitations.preview(token) if self._invitations is not None else None
         if found is None:
             raise InvalidTokenError("This invitation is not valid any more. Ask for a new one.")
         if found.email != email:
             raise ValidationError("register with the email address the invitation was sent to")
         return True
 
-    def _record(
+    async def _record(
         self,
         event_type: str,
         user_id: UUID | None,
@@ -226,7 +227,7 @@ class Register:
         client_hash: str,
         now: datetime,
     ) -> None:
-        self._events.record(
+        await self._events.record(
             event_type=event_type,
             user_id=user_id,
             subject_hash=subject_hash,
@@ -251,21 +252,21 @@ class RequestAccountEmail:
         self._clock = clock or utcnow
         self._emails = _AccountEmails(events=events, outbox=outbox, policy=policy)
 
-    def resend_verification(self, *, email: str, client_key: str) -> None:
-        user, now = self._eligible(email, client_key)
+    async def resend_verification(self, *, email: str, client_key: str) -> None:
+        user, now = await self._eligible(email, client_key)
         if user is not None and not user.is_verified:
             self._emails.queue(VERIFICATION_REQUESTED, user.id, now=now)
 
-    def forgot_password(self, *, email: str, client_key: str) -> None:
+    async def forgot_password(self, *, email: str, client_key: str) -> None:
         """An unverified account gets the verification link instead: it has to prove
         the mailbox before it can set a password by email."""
-        user, now = self._eligible(email, client_key)
+        user, now = await self._eligible(email, client_key)
         if user is None:
             return
         contract = PASSWORD_RESET_REQUESTED if user.is_verified else VERIFICATION_REQUESTED
         self._emails.queue(contract, user.id, now=now)
 
-    def _eligible(self, email: str, client_key: str) -> tuple[User | None, datetime]:
+    async def _eligible(self, email: str, client_key: str) -> tuple[User | None, datetime]:
         now = self._clock()
         try:
             cleaned = normalize_email(email)
@@ -273,11 +274,13 @@ class RequestAccountEmail:
             return None, now
         subject_hash = hash_key(cleaned)
         client_hash = hash_key(client_key)
-        allowed = self._emails.allowed(subject_hash=subject_hash, client_hash=client_hash, now=now)
-        self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
+        allowed = await self._emails.allowed(
+            subject_hash=subject_hash, client_hash=client_hash, now=now
+        )
+        await self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
         if not allowed:
             return None, now
-        user = self._users.get_by_email(cleaned)
+        user = await self._users.get_by_email(cleaned)
         if user is None or not user.is_active:
             return None, now
         return user, now
@@ -290,11 +293,11 @@ class IssueToken:
         self._tokens = tokens
         self._clock = clock or utcnow
 
-    def execute(self, user_id: UUID, purpose: TokenPurpose) -> str:
+    async def execute(self, user_id: UUID, purpose: TokenPurpose) -> str:
         now = self._clock()
-        self._tokens.retire_open(user_id, purpose, now=now)
+        await self._tokens.retire_open(user_id, purpose, now=now)
         raw = new_session_token()
-        self._tokens.add(
+        await self._tokens.add(
             UserToken(
                 id=new_id(),
                 user_id=user_id,
@@ -324,24 +327,24 @@ class VerifyEmail:
         self._organizations = organizations
         self._clock = clock or utcnow
 
-    def execute(self, token: str) -> bool:
+    async def execute(self, token: str) -> bool:
         """True when the token was good. The person's pending organization moves to onboarding."""
         now = self._clock()
-        found = _usable(self._tokens, token, "verify_email", now)
-        user = self._users.get(found.user_id) if found is not None else None
+        found = await _usable(self._tokens, token, "verify_email", now)
+        user = await self._users.get(found.user_id) if found is not None else None
         if found is None or user is None or not user.is_active:
             return False
-        self._tokens.mark_used(found.id, now=now)
+        await self._tokens.mark_used(found.id, now=now)
         if not user.is_verified:
-            self._users.mark_verified(user.id, now=now)
-            self._events.record(
+            await self._users.mark_verified(user.id, now=now)
+            await self._events.record(
                 event_type=EMAIL_VERIFIED,
                 user_id=user.id,
                 subject_hash=hash_key(user.email),
                 client_hash="",
                 occurred_at=now,
             )
-        self._organizations.start_onboarding(user.id)
+        await self._organizations.start_onboarding(user.id)
         return True
 
 
@@ -367,22 +370,24 @@ class ResetPassword:
         self._outbox = outbox
         self._clock = clock or utcnow
 
-    def execute(self, token: str, password: str) -> bool:
+    async def execute(self, token: str, password: str) -> bool:
         """Set a new password, end every session, and tell the person by email.
 
         False for a bad token. A weak password raises `ValidationError` and leaves the
         token usable, so the person can try again from the same link.
         """
         now = self._clock()
-        found = _usable(self._tokens, token, "reset_password", now)
-        user = self._users.get(found.user_id) if found is not None else None
+        found = await _usable(self._tokens, token, "reset_password", now)
+        user = await self._users.get(found.user_id) if found is not None else None
         if found is None or user is None or not user.is_active:
             return False
         validate_password(password, email=user.email)
-        self._credentials.set_hash(user.id, self._hasher.hash(password), now=now)
-        self._tokens.mark_used(found.id, now=now)
-        self._sessions.revoke_all(user.id, now=now)
-        self._events.record(
+        await self._credentials.set_hash(
+            user.id, await asyncio.to_thread(self._hasher.hash, password), now=now
+        )
+        await self._tokens.mark_used(found.id, now=now)
+        await self._sessions.revoke_all(user.id, now=now)
+        await self._events.record(
             event_type=PASSWORD_RESET,
             user_id=user.id,
             subject_hash=hash_key(user.email),
@@ -398,12 +403,12 @@ class ResetPassword:
         return True
 
 
-def _usable(
+async def _usable(
     tokens: TokenStore, token: str, purpose: TokenPurpose, now: datetime
 ) -> UserToken | None:
     if not token:
         return None
-    found = tokens.get_by_hash(hash_token(token))
+    found = await tokens.get_by_hash(hash_token(token))
     if found is None or found.purpose != purpose or not found.is_usable(now=now):
         return None
     return found

@@ -14,7 +14,7 @@ ME = "/api/v1/admin/me"
 STAFF_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 
-def _client(*, bypass: bool = True) -> TestClient:
+async def _client(*, bypass: bool = True) -> TestClient:
     return TestClient(
         create_app(
             Settings(
@@ -39,8 +39,8 @@ def _headers(kind: str = "staff", roles: str | None = None) -> dict[str, str]:
     return headers
 
 
-def test_staff_see_their_roles_and_permissions() -> None:
-    response = _client().get(ME, headers=_headers(roles="Staff,Staff.Admin"))
+async def test_staff_see_their_roles_and_permissions() -> None:
+    response = (await _client()).get(ME, headers=_headers(roles="Staff,Staff.Admin"))
     assert response.status_code == 200
     assert response.json() == {
         "email": "reviewer@connectanswer.test",
@@ -60,31 +60,31 @@ def test_staff_see_their_roles_and_permissions() -> None:
     }
 
 
-def test_a_support_role_can_only_read() -> None:
-    response = _client().get(ME, headers=_headers(roles="Staff,Staff.Support"))
+async def test_a_support_role_can_only_read() -> None:
+    response = (await _client()).get(ME, headers=_headers(roles="Staff,Staff.Support"))
     assert response.json()["permissions"] == ["alerts.read", "billing.read", "tenants.read"]
 
 
-def test_local_staff_with_no_stated_role_can_do_everything() -> None:
-    response = _client().get(ME, headers=_headers())
+async def test_local_staff_with_no_stated_role_can_do_everything() -> None:
+    response = (await _client()).get(ME, headers=_headers())
     assert "tenants.archive" in response.json()["permissions"]
 
 
-def test_a_client_is_refused_and_gets_no_staff_roles_from_a_header() -> None:
-    client = _client()
+async def test_a_client_is_refused_and_gets_no_staff_roles_from_a_header() -> None:
+    client = await _client()
     response = client.get(ME, headers=_headers(kind="client", roles="Staff.SuperAdmin"))
     assert response.status_code == 403
     assert response.json()["error"]["message"] == "staff access required"
     for path in ("/api/v1/admin/tenants", "/api/v1/admin/audit"):
-        assert client.get(path, headers=_headers(kind="client")).status_code == 403
+        assert (client.get(path, headers=_headers(kind="client"))).status_code == 403
 
 
-def test_without_sign_in_the_portal_is_closed() -> None:
-    client = _client(bypass=False)
+async def test_without_sign_in_the_portal_is_closed() -> None:
+    client = await _client(bypass=False)
     for path in (ME, "/api/v1/admin/tenants", "/api/v1/admin/audit"):
-        assert client.get(path).status_code == 401
+        assert (client.get(path)).status_code == 401
     # Development headers mean nothing when the bypass is off.
-    assert client.get(ME, headers=_headers()).status_code == 401
+    assert (client.get(ME, headers=_headers())).status_code == 401
 
 
 def test_entra_roles_reach_the_principal() -> None:

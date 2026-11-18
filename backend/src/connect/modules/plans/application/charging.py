@@ -11,7 +11,8 @@ If the process dies between 1 and 3, or FluidPay does not answer, the invoice is
 payment up in FluidPay and settle the invoice by hand.
 """
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import NAMESPACE_URL, uuid5
@@ -53,7 +54,7 @@ class Charger:
         invoices: InvoiceStore,
         tenants: TenantCatalog,
         payments: Payments,
-        checkpoint: Callable[[], None],
+        checkpoint: Callable[[], Awaitable[None]],
     ) -> None:
         """`checkpoint` commits what has been saved so far and leaves the session ready
         for more work."""
@@ -64,9 +65,9 @@ class Charger:
         self._payments = payments
         self._checkpoint = checkpoint
 
-    def charge_due(self, *, now: datetime, limit: int = 200) -> ChargeRun:
-        due = self._subscriptions.due(now=now, limit=limit)
-        tenants = self._tenants.describe([item.tenant_id for item in due])
+    async def charge_due(self, *, now: datetime, limit: int = 200) -> ChargeRun:
+        due = await self._subscriptions.due(now=now, limit=limit)
+        tenants = await self._tenants.describe([item.tenant_id for item in due])
         counts = {"paid": 0, "failed": 0, "uncertain": 0, "skipped": 0}
         for subscription in due:
             tenant = tenants.get(subscription.tenant_id)
@@ -74,23 +75,25 @@ class Charger:
                 # A suspended or archived organization is not charged.
                 counts["skipped"] += 1
                 continue
-            counts[self.charge(subscription, now=now)] += 1
+            counts[await self.charge(subscription, now=now)] += 1
         return ChargeRun(**counts)
 
-    def charge(self, subscription: Subscription, *, now: datetime) -> str:
+    async def charge(self, subscription: Subscription, *, now: datetime) -> str:
         """Charge one subscription for the period it is due for. Returns `paid`,
         `failed`, `uncertain`, or `skipped` when there was nothing to charge."""
         period_start = subscription.next_charge_at
         if subscription.monthly_price_cents == 0:
-            self._advance(subscription, period_start, now=now)
-            self._checkpoint()
+            await self._advance(subscription, period_start, now=now)
+            await self._checkpoint()
             return "skipped"
-        invoice = self._invoices.for_period(subscription.tenant_id, period_start, subscription.item)
+        invoice = await self._invoices.for_period(
+            subscription.tenant_id, period_start, subscription.item
+        )
         if invoice is not None and invoice.status in ("charging", "uncertain"):
             return "skipped"
         if invoice is not None and invoice.status == "paid":
-            self._advance(subscription, period_start, now=now)
-            self._checkpoint()
+            await self._advance(subscription, period_start, now=now)
+            await self._checkpoint()
             return "skipped"
         if invoice is None or invoice.status == "void":
             invoice = Invoice(
@@ -109,26 +112,27 @@ class Charger:
                 paid_at=None,
                 item=subscription.item,
             )
-        card = self._cards.get(subscription.tenant_id)
+        card = await self._cards.get(subscription.tenant_id)
         if card is None:
-            self._invoices.save(replace(invoice, status="failed", failure=NO_CARD))
+            await self._invoices.save(replace(invoice, status="failed", failure=NO_CARD))
             # No retry date: there is nothing to retry until a card is saved.
-            self._subscriptions.save(
+            await self._subscriptions.save(
                 replace(subscription, status="past_due", retry_at=None, last_attempt_at=now),
                 now=now,
             )
-            self._checkpoint()
+            await self._checkpoint()
             return "failed"
 
         attempt = invoice.attempts + 1
         invoice = replace(
             invoice, status="charging", attempts=attempt, last_attempt_at=now, failure=""
         )
-        self._invoices.save(invoice)
-        self._checkpoint()
+        await self._invoices.save(invoice)
+        await self._checkpoint()
 
         try:
-            outcome = self._payments.charge(
+            outcome = await asyncio.to_thread(
+                self._payments.charge,
                 customer_id=card.customer_id,
                 payment_method_id=card.payment_method_id,
                 amount_cents=invoice.amount_cents,
@@ -139,7 +143,7 @@ class Charger:
         except Exception:
             # We do not know whether the money moved. Never guess.
             _log.exception("billing.charge_uncertain", invoice_id=str(invoice.id))
-            self._invoices.save(
+            await self._invoices.save(
                 replace(
                     invoice,
                     status="uncertain",
@@ -147,11 +151,11 @@ class Charger:
                     "FluidPay, then settle this invoice.",
                 )
             )
-            self._checkpoint()
+            await self._checkpoint()
             return "uncertain"
 
         if outcome.approved:
-            self._invoices.save(
+            await self._invoices.save(
                 replace(
                     invoice,
                     status="paid",
@@ -159,12 +163,12 @@ class Charger:
                     transaction_id=outcome.transaction_id,
                 )
             )
-            self._advance(subscription, period_start, now=now)
-            self._checkpoint()
+            await self._advance(subscription, period_start, now=now)
+            await self._checkpoint()
             return "paid"
 
         failures = subscription.failed_attempts + 1
-        self._invoices.save(
+        await self._invoices.save(
             replace(
                 invoice,
                 status="failed",
@@ -172,7 +176,7 @@ class Charger:
                 failure=decline_message(outcome.code),
             )
         )
-        self._subscriptions.save(
+        await self._subscriptions.save(
             replace(
                 subscription,
                 status="past_due",
@@ -182,13 +186,13 @@ class Charger:
             ),
             now=now,
         )
-        self._checkpoint()
+        await self._checkpoint()
         return "failed"
 
-    def _advance(
+    async def _advance(
         self, subscription: Subscription, period_start: datetime, *, now: datetime
     ) -> None:
-        self._subscriptions.save(
+        await self._subscriptions.save(
             replace(
                 subscription,
                 status="active",

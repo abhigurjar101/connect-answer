@@ -6,7 +6,8 @@ new address is needed and nothing leaves the organization.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from uuid import UUID
@@ -80,21 +81,23 @@ class ReportDesk:
         self._sends = sends
         self._clock = clock or utcnow
 
-    def _agent(self, tenant_id: UUID) -> SalesAgent:
-        agent = self._agents.get(tenant_id)
+    async def _agent(self, tenant_id: UUID) -> SalesAgent:
+        agent = await self._agents.get(tenant_id)
         if agent is None:
             raise ConflictError("hire Sam first")
         return agent
 
-    def today(self, tenant_id: UUID, *, include_scanners: bool) -> Today:
-        agent = self._agent(tenant_id)
+    async def today(self, tenant_id: UUID, *, include_scanners: bool) -> Today:
+        agent = await self._agent(tenant_id)
         start, end = local_day(self._clock(), agent.settings.time_zone)
         return Today(
-            totals=self._reports.totals(tenant_id, start, end, include_scanners=include_scanners),
-            due_now=self._sends.count_unsent(tenant_id),
+            totals=await self._reports.totals(
+                tenant_id, start, end, include_scanners=include_scanners
+            ),
+            due_now=await self._sends.count_unsent(tenant_id),
         )
 
-    def contacts(
+    async def contacts(
         self,
         tenant_id: UUID,
         *,
@@ -106,10 +109,10 @@ class ReportDesk:
         limit: int,
         offset: int,
     ) -> ContactPage:
-        self._agent(tenant_id)
+        await self._agent(tenant_id)
         text = query.strip()
         return ContactPage(
-            items=self._reports.contacts(
+            items=await self._reports.contacts(
                 tenant_id,
                 query=text,
                 since=since,
@@ -119,12 +122,12 @@ class ReportDesk:
                 limit=min(max(limit, 1), PAGE_LIMIT),
                 offset=max(offset, 0),
             ),
-            total=self._reports.count_contacts(
+            total=await self._reports.count_contacts(
                 tenant_id, query=text, since=since, until=until, include_test=include_test
             ),
         )
 
-    def csv(
+    async def csv(
         self,
         tenant_id: UUID,
         *,
@@ -134,8 +137,8 @@ class ReportDesk:
         include_test: bool,
         include_scanners: bool,
     ) -> str:
-        self._agent(tenant_id)
-        rows = self._reports.contacts(
+        await self._agent(tenant_id)
+        rows = await self._reports.contacts(
             tenant_id,
             query=query.strip(),
             since=since,
@@ -174,7 +177,7 @@ class SummaryDesk:
         mailboxes: MailboxStore,
         google: GoogleMail,
         secrets: Secrets | None,
-        checkpoint: Callable[[], None],
+        checkpoint: Callable[[], Awaitable[None]],
         clock: Callable[[], datetime] | None = None,
         microsoft: MicrosoftMail | None = None,
     ) -> None:
@@ -211,10 +214,10 @@ class SummaryDesk:
             return False
         return settings.summary_sent_on != local.date()
 
-    def send(self, tenant_id: UUID, *, only_if_due: bool) -> bool:
+    async def send(self, tenant_id: UUID, *, only_if_due: bool) -> bool:
         """Send the summary. False when it is not due, or cannot go (no mailbox)."""
-        agent = self._agents.get(tenant_id)
-        stored = self._mailboxes.get(tenant_id)
+        agent = await self._agents.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         now = self._clock()
         if agent is None or self._mail is None:
             return False
@@ -225,7 +228,7 @@ class SummaryDesk:
                 raise ConflictError("Connect your mailbox first.")
             return False
         start, end, label = self._period(agent, now)
-        totals = self._reports.totals(tenant_id, start, end, include_scanners=False)
+        totals = await self._reports.totals(tenant_id, start, end, include_scanners=False)
         subject, body = _summary_text(agent, totals, label=label)
         raw = compose(
             from_address=stored.address,
@@ -235,18 +238,18 @@ class SummaryDesk:
             body=body,
         )
         try:
-            self._mail.send(stored, raw)
+            await self._mail.send(stored, raw)
         except MailboxAuthError:
-            self._mailboxes.mark_needs_reconnect(tenant_id, now=now)
-            self._checkpoint()
+            await self._mailboxes.mark_needs_reconnect(tenant_id, now=now)
+            await self._checkpoint()
             return False
         except ServiceUnavailableError:
             if not only_if_due:
                 raise
             return False
         local_today: date = now.astimezone(ZoneInfo(agent.settings.time_zone)).date()
-        self._agents.mark_summary_sent(tenant_id, local_today, now=now)
-        self._checkpoint()
+        await self._agents.mark_summary_sent(tenant_id, local_today, now=now)
+        await self._checkpoint()
         _log.info("outreach.summary", tenant_id=str(tenant_id))
         return True
 
@@ -272,7 +275,7 @@ class WeeklyDesk:
         notifier: Notifier | None,
         writer: Writer | None,
         app_url: str,
-        checkpoint: Callable[[], None],
+        checkpoint: Callable[[], Awaitable[None]],
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._agents = agents
@@ -285,17 +288,17 @@ class WeeklyDesk:
         self._checkpoint = checkpoint
         self._clock = clock or utcnow
 
-    def _agent(self, tenant_id: UUID) -> SalesAgent:
-        agent = self._agents.get(tenant_id)
+    async def _agent(self, tenant_id: UUID) -> SalesAgent:
+        agent = await self._agents.get(tenant_id)
         if agent is None:
             raise ConflictError("hire Sam first")
         return agent
 
-    def build(self, tenant_id: UUID, start: date, end: date) -> WeeklyReport:
+    async def build(self, tenant_id: UUID, start: date, end: date) -> WeeklyReport:
         """The report for one week, not yet kept."""
-        agent = self._agent(tenant_id)
+        agent = await self._agent(tenant_id)
         first, after = bounds(start, end, agent.settings.time_zone)
-        numbers, emails, kinds = self._reports.week(tenant_id, first, after)
+        numbers, emails, kinds = await self._reports.week(tenant_id, first, after)
         hot = tuple(
             HotLine(
                 name=item.lead_name or item.lead_email,
@@ -303,7 +306,7 @@ class WeeklyDesk:
                 reason=item.reason,
                 status=item.status,
             )
-            for item in self._handoffs.list(tenant_id, include_returned=True, limit=100)
+            for item in await self._handoffs.list(tenant_id, include_returned=True, limit=100)
             if first <= item.created_at < after
         )
         summary = plain_summary(numbers)
@@ -322,7 +325,9 @@ class WeeklyDesk:
                 )
             )
             try:
-                written = self._writer.complete(system=_SUMMARY_PROMPT, user=facts)
+                written = await asyncio.to_thread(
+                    self._writer.complete, system=_SUMMARY_PROMPT, user=facts
+                )
                 lines = [line.strip() for line in written.splitlines() if line.strip()]
                 body = [line for line in lines if not line.startswith("- ")]
                 advice = [line[2:].strip() for line in lines if line.startswith("- ")]
@@ -345,26 +350,26 @@ class WeeklyDesk:
             suggestions=tips,
         )
 
-    def this_week(self, tenant_id: UUID) -> WeeklyReport:
+    async def this_week(self, tenant_id: UUID) -> WeeklyReport:
         """The week so far, for a look before the report is written."""
-        agent = self._agent(tenant_id)
+        agent = await self._agent(tenant_id)
         today = self._clock().astimezone(ZoneInfo(agent.settings.time_zone)).date()
         start, end = week_of(today)
-        return self.build(tenant_id, start, end)
+        return await self.build(tenant_id, start, end)
 
-    def recent(self, tenant_id: UUID) -> list[WeeklyReport]:
-        self._agent(tenant_id)
-        return self._archive.recent(tenant_id, limit=26)
+    async def recent(self, tenant_id: UUID) -> list[WeeklyReport]:
+        await self._agent(tenant_id)
+        return await self._archive.recent(tenant_id, limit=26)
 
-    def get(self, tenant_id: UUID, report_id: UUID) -> WeeklyReport:
-        found = self._archive.get(tenant_id, report_id)
+    async def get(self, tenant_id: UUID, report_id: UUID) -> WeeklyReport:
+        found = await self._archive.get(tenant_id, report_id)
         if found is None:
             raise NotFoundError("that report was not found")
         return found
 
-    def write_last_week(self, tenant_id: UUID) -> WeeklyReport | None:
+    async def write_last_week(self, tenant_id: UUID) -> WeeklyReport | None:
         """Keep last week's report and email it, once. Run on Mondays by the scheduler."""
-        agent = self._agents.get(tenant_id)
+        agent = await self._agents.get(tenant_id)
         if agent is None:
             return None
         start, end = last_full_week(self._clock(), agent.settings.time_zone)
@@ -372,12 +377,12 @@ class WeeklyDesk:
         # A week that ended before Sam was hired has nothing to report.
         if agent.hired_at.astimezone(zone).date() > end:
             return None
-        report = self._archive.for_week(tenant_id, start)
+        report = await self._archive.for_week(tenant_id, start)
         if report is None:
-            built = self.build(tenant_id, start, end)
-            self._archive.add(built, now=self._clock())
-            self._checkpoint()
-            report = self._archive.for_week(tenant_id, start)
+            built = await self.build(tenant_id, start, end)
+            await self._archive.add(built, now=self._clock())
+            await self._checkpoint()
+            report = await self._archive.for_week(tenant_id, start)
         if report is None or report.emailed_at is not None:
             return report
         settings = agent.settings
@@ -397,6 +402,6 @@ class WeeklyDesk:
             )
             for address in settings.report_emails:
                 self._notifier.email(tenant_id=tenant_id, to=address, subject=subject, body=body)
-            self._archive.mark_emailed(tenant_id, report.id, self._clock())
-            self._checkpoint()
-        return self._archive.for_week(tenant_id, start)
+            await self._archive.mark_emailed(tenant_id, report.id, self._clock())
+            await self._checkpoint()
+        return await self._archive.for_week(tenant_id, start)

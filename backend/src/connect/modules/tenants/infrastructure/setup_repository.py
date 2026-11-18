@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.domain.invitation import InvitableRole, Invitation
 from connect.modules.tenants.domain.membership import Membership
@@ -83,16 +83,16 @@ def to_invitation(row: InvitationRow) -> Invitation:
 
 
 class SqlTenantLifecycle:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> Tenant | None:
-        row = self._session.get(TenantRow, tenant_id)
+    async def get(self, tenant_id: UUID) -> Tenant | None:
+        row = await self._session.get(TenantRow, tenant_id)
         return None if row is None else to_tenant(row)
 
-    def request_go_live(self, tenant_id: UUID) -> bool:
+    async def request_go_live(self, tenant_id: UUID) -> bool:
         moved = _rowcount(
-            self._session.execute(
+            await self._session.execute(
                 update(TenantRow)
                 .where(TenantRow.id == tenant_id, TenantRow.lifecycle_status == "onboarding")
                 .values(lifecycle_status="pending_approval", go_live_requested_at=utcnow())
@@ -103,15 +103,15 @@ class SqlTenantLifecycle:
 
 
 class SqlProfileStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def get(self, tenant_id: UUID) -> TenantProfile | None:
-        row = self._session.get(ProfileRow, tenant_id)
+    async def get(self, tenant_id: UUID) -> TenantProfile | None:
+        row = await self._session.get(ProfileRow, tenant_id)
         return None if row is None else to_profile(row)
 
-    def save(self, profile: TenantProfile, *, updated_by: UUID, now: datetime) -> None:
-        row = self._session.get(ProfileRow, profile.tenant_id)
+    async def save(self, profile: TenantProfile, *, updated_by: UUID, now: datetime) -> None:
+        row = await self._session.get(ProfileRow, profile.tenant_id)
         if row is None:
             row = ProfileRow(tenant_id=profile.tenant_id, updated_at=now)
             self._session.add(row)
@@ -126,41 +126,41 @@ class SqlProfileStore:
         row.go_live_date = profile.go_live_date
         row.updated_at = now
         row.updated_by = updated_by
-        self._session.flush()
+        await self._session.flush()
 
 
 class SqlBranchStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self, tenant_id: UUID) -> list[Branch]:
-        rows = self._session.scalars(
+    async def list(self, tenant_id: UUID) -> list[Branch]:
+        rows = await self._session.scalars(
             select(BranchRow)
             .where(BranchRow.tenant_id == tenant_id)
             .order_by(BranchRow.name, BranchRow.id)
         )
         return [to_branch(row) for row in rows]
 
-    def get(self, tenant_id: UUID, branch_id: UUID) -> Branch | None:
-        row = self._row(tenant_id, branch_id)
+    async def get(self, tenant_id: UUID, branch_id: UUID) -> Branch | None:
+        row = await self._row(tenant_id, branch_id)
         return None if row is None else to_branch(row)
 
-    def add(self, branch: Branch) -> None:
+    async def add(self, branch: Branch) -> None:
         row = BranchRow(id=branch.id, tenant_id=branch.tenant_id, created_at=branch.created_at)
         self._copy(branch, row)
         self._session.add(row)
-        self._session.flush()
+        await self._session.flush()
 
-    def update(self, branch: Branch) -> None:
-        row = self._row(branch.tenant_id, branch.id)
+    async def update(self, branch: Branch) -> None:
+        row = await self._row(branch.tenant_id, branch.id)
         if row is not None:
             self._copy(branch, row)
-            self._session.flush()
+            await self._session.flush()
 
-    def delete(self, tenant_id: UUID, branch_id: UUID) -> bool:
+    async def delete(self, tenant_id: UUID, branch_id: UUID) -> bool:
         return (
             _rowcount(
-                self._session.execute(
+                await self._session.execute(
                     delete(BranchRow).where(
                         BranchRow.tenant_id == tenant_id, BranchRow.id == branch_id
                     )
@@ -169,8 +169,8 @@ class SqlBranchStore:
             == 1
         )
 
-    def _row(self, tenant_id: UUID, branch_id: UUID) -> BranchRow | None:
-        return self._session.scalar(
+    async def _row(self, tenant_id: UUID, branch_id: UUID) -> BranchRow | None:
+        return await self._session.scalar(
             select(BranchRow).where(BranchRow.tenant_id == tenant_id, BranchRow.id == branch_id)
         )
 
@@ -188,25 +188,25 @@ class SqlBranchStore:
 
 
 class SqlSkipStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self, tenant_id: UUID) -> frozenset[str]:
+    async def list(self, tenant_id: UUID) -> frozenset[str]:
         return frozenset(
-            self._session.scalars(
+            await self._session.scalars(
                 select(OnboardingSkipRow.section).where(OnboardingSkipRow.tenant_id == tenant_id)
             )
         )
 
-    def add(self, tenant_id: UUID, section: str, *, now: datetime) -> None:
-        if self._session.get(OnboardingSkipRow, (tenant_id, section)) is None:
+    async def add(self, tenant_id: UUID, section: str, *, now: datetime) -> None:
+        if await self._session.get(OnboardingSkipRow, (tenant_id, section)) is None:
             self._session.add(
                 OnboardingSkipRow(tenant_id=tenant_id, section=section, skipped_at=now)
             )
-            self._session.flush()
+            await self._session.flush()
 
-    def remove(self, tenant_id: UUID, section: str) -> None:
-        self._session.execute(
+    async def remove(self, tenant_id: UUID, section: str) -> None:
+        await self._session.execute(
             delete(OnboardingSkipRow).where(
                 OnboardingSkipRow.tenant_id == tenant_id, OnboardingSkipRow.section == section
             )
@@ -214,34 +214,34 @@ class SqlSkipStore:
 
 
 class SqlMemberStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self, tenant_id: UUID) -> list[Membership]:
-        rows = self._session.scalars(
+    async def list(self, tenant_id: UUID) -> list[Membership]:
+        rows = await self._session.scalars(
             select(MembershipRow)
             .where(MembershipRow.tenant_id == tenant_id)
             .order_by(MembershipRow.created_at, MembershipRow.id)
         )
         return [to_membership(row) for row in rows]
 
-    def get(self, tenant_id: UUID, user_id: UUID) -> Membership | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, user_id: UUID) -> Membership | None:
+        row = await self._session.scalar(
             select(MembershipRow).where(
                 MembershipRow.tenant_id == tenant_id, MembershipRow.user_id == user_id
             )
         )
         return None if row is None else to_membership(row)
 
-    def set_role(self, tenant_id: UUID, user_id: UUID, role: InvitableRole) -> None:
-        self._session.execute(
+    async def set_role(self, tenant_id: UUID, user_id: UUID, role: InvitableRole) -> None:
+        await self._session.execute(
             update(MembershipRow)
             .where(MembershipRow.tenant_id == tenant_id, MembershipRow.user_id == user_id)
             .values(role=role)
         )
 
-    def remove(self, tenant_id: UUID, user_id: UUID) -> None:
-        self._session.execute(
+    async def remove(self, tenant_id: UUID, user_id: UUID) -> None:
+        await self._session.execute(
             delete(MembershipRow).where(
                 MembershipRow.tenant_id == tenant_id, MembershipRow.user_id == user_id
             )
@@ -249,26 +249,26 @@ class SqlMemberStore:
 
 
 class SqlInvitationStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def list(self, tenant_id: UUID) -> list[Invitation]:
-        rows = self._session.scalars(
+    async def list(self, tenant_id: UUID) -> list[Invitation]:
+        rows = await self._session.scalars(
             select(InvitationRow)
             .where(InvitationRow.tenant_id == tenant_id)
             .order_by(InvitationRow.created_at.desc(), InvitationRow.id)
         )
         return [to_invitation(row) for row in rows]
 
-    def get(self, tenant_id: UUID, invitation_id: UUID) -> Invitation | None:
-        row = self._session.scalar(
+    async def get(self, tenant_id: UUID, invitation_id: UUID) -> Invitation | None:
+        row = await self._session.scalar(
             select(InvitationRow).where(
                 InvitationRow.tenant_id == tenant_id, InvitationRow.id == invitation_id
             )
         )
         return None if row is None else to_invitation(row)
 
-    def add(self, invitation: Invitation) -> None:
+    async def add(self, invitation: Invitation) -> None:
         self._session.add(
             InvitationRow(
                 id=invitation.id,
@@ -284,12 +284,12 @@ class SqlInvitationStore:
             )
         )
         try:
-            self._session.flush()
+            await self._session.flush()
         except IntegrityError as exc:
             raise ConflictError("an invitation is already open for this address") from exc
 
-    def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
-        self._session.execute(
+    async def revoke(self, invitation_id: UUID, *, now: datetime) -> None:
+        await self._session.execute(
             update(InvitationRow)
             .where(InvitationRow.id == invitation_id, InvitationRow.revoked_at.is_(None))
             .values(revoked_at=now)

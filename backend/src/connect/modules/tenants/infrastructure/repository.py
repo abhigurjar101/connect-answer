@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.domain.membership import Membership, MembershipRole
 from connect.modules.tenants.domain.tenant import (
@@ -61,10 +61,10 @@ def to_membership(row: MembershipRow) -> Membership:
 
 
 class SqlTenantRepository:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, tenant: Tenant) -> None:
+    async def add(self, tenant: Tenant) -> None:
         self._session.add(
             TenantRow(
                 id=tenant.id.value,
@@ -81,24 +81,24 @@ class SqlTenantRepository:
             )
         )
         try:
-            self._session.flush()
+            await self._session.flush()
         except IntegrityError as exc:
             raise ConflictError("slug already exists") from exc
-        queue_provisioning(self._session, tenant.id.value, now=tenant.created_at)
+        await queue_provisioning(self._session, tenant.id.value, now=tenant.created_at)
 
-    def get(self, tenant_id: TenantId) -> Tenant | None:
-        row = self._session.get(TenantRow, tenant_id.value)
+    async def get(self, tenant_id: TenantId) -> Tenant | None:
+        row = await self._session.get(TenantRow, tenant_id.value)
         if row is None:
             return None
         return to_tenant(row)
 
-    def get_by_slug(self, slug: str) -> Tenant | None:
-        row = self._session.scalar(select(TenantRow).where(TenantRow.slug == slug))
+    async def get_by_slug(self, slug: str) -> Tenant | None:
+        row = await self._session.scalar(select(TenantRow).where(TenantRow.slug == slug))
         if row is None:
             return None
         return to_tenant(row)
 
-    def list_window(
+    async def list_window(
         self,
         *,
         tenant_ids: frozenset[UUID] | None,
@@ -109,21 +109,21 @@ class SqlTenantRepository:
         if tenant_ids is not None:
             statement = statement.where(TenantRow.id.in_(tenant_ids))
         if cursor is not None:
-            current = self._session.get(TenantRow, cursor)
+            current = await self._session.get(TenantRow, cursor)
             if current is not None:
                 statement = statement.where(
                     tuple_(TenantRow.created_at, TenantRow.id)
                     > tuple_(current.created_at, current.id)
                 )
-        rows = self._session.scalars(statement.limit(limit + 1)).all()
+        rows = (await self._session.scalars(statement.limit(limit + 1))).all()
         return [to_tenant(row) for row in rows]
 
 
 class SqlMembershipRepository:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def add(self, membership: Membership) -> None:
+    async def add(self, membership: Membership) -> None:
         self._session.add(
             MembershipRow(
                 id=membership.id,
@@ -134,12 +134,12 @@ class SqlMembershipRepository:
             )
         )
         try:
-            self._session.flush()
+            await self._session.flush()
         except IntegrityError as exc:
             raise ConflictError("membership already exists") from exc
 
-    def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None:
-        row = self._session.scalar(
+    async def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None:
+        row = await self._session.scalar(
             select(MembershipRow).where(
                 MembershipRow.tenant_id == tenant_id.value,
                 MembershipRow.user_id == user_id,

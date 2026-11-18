@@ -10,7 +10,7 @@ from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.domain.invitation import hash_invitation_token
 from connect.modules.tenants.infrastructure.models import InvitationRow, MembershipRow, TenantRow
@@ -24,43 +24,45 @@ class SqlInvitationDesk:
     """Sets the session's row-level security context. Use it on a session that serves
     one acceptance and nobody else."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def preview(self, token: str) -> InvitationPreview | None:
-        row = self._open_invitation(token, now=utcnow())
+    async def preview(self, token: str) -> InvitationPreview | None:
+        row = await self._open_invitation(token, now=utcnow())
         if row is None:
             return None
         # The tenant's name is readable only with the tenant in the list. No active
         # tenant is named, so this context cannot write anything.
-        apply_session_context(
+        await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=None,
             tenant_ids=frozenset({row.tenant_id}),
             invitation_hash=hash_invitation_token(token),
         )
-        name = self._session.scalar(select(TenantRow.name).where(TenantRow.id == row.tenant_id))
-        self._as_holder(token)
+        name = await self._session.scalar(
+            select(TenantRow.name).where(TenantRow.id == row.tenant_id)
+        )
+        await self._as_holder(token)
         if name is None:
             return None
         return InvitationPreview(
             tenant_id=row.tenant_id, organization_name=name, email=row.email, role=row.role
         )
 
-    def accept(self, token: str, user_id: UUID, *, now: datetime) -> bool:
-        row = self._open_invitation(token, now=now)
+    async def accept(self, token: str, user_id: UUID, *, now: datetime) -> bool:
+        row = await self._open_invitation(token, now=now)
         if row is None:
             return False
-        self._as_holder(token, user_id=user_id)
-        already = self._session.scalar(
+        await self._as_holder(token, user_id=user_id)
+        already = await self._session.scalar(
             select(MembershipRow.id).where(
                 MembershipRow.tenant_id == row.tenant_id, MembershipRow.user_id == user_id
             )
         )
         if already is None:
             try:
-                with self._session.begin_nested():
+                async with self._session.begin_nested():
                     self._session.add(
                         MembershipRow(
                             id=new_id(),
@@ -70,18 +72,18 @@ class SqlInvitationDesk:
                             created_at=now,
                         )
                     )
-                    self._session.flush()
+                    await self._session.flush()
             except DBAPIError:
                 return False
-        closed = self._session.execute(
+        closed = await self._session.execute(
             update(InvitationRow)
             .where(InvitationRow.id == row.id, InvitationRow.accepted_at.is_(None))
             .values(accepted_at=now)
         )
         return getattr(closed, "rowcount", 0) == 1
 
-    def _as_holder(self, token: str, *, user_id: UUID | None = None) -> None:
-        apply_session_context(
+    async def _as_holder(self, token: str, *, user_id: UUID | None = None) -> None:
+        await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=None,
@@ -90,11 +92,11 @@ class SqlInvitationDesk:
             invitation_hash=hash_invitation_token(token),
         )
 
-    def _open_invitation(self, token: str, *, now: datetime) -> InvitationRow | None:
+    async def _open_invitation(self, token: str, *, now: datetime) -> InvitationRow | None:
         if not token:
             return None
-        self._as_holder(token)
-        row = self._session.scalar(
+        await self._as_holder(token)
+        row = await self._session.scalar(
             select(InvitationRow).where(InvitationRow.token_hash == hash_invitation_token(token))
         )
         if row is None or row.accepted_at is not None or row.revoked_at is not None:

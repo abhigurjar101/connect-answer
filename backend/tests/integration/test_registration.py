@@ -2,14 +2,16 @@
 plane, the worker's email handlers, verification (which gives the organization its own
 database), password reset, and cleanup."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, pool, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.hosts.migrate.main import fleet_for
 from connect.hosts.worker.main import provision_waiting
 from connect.modules.identity.application.commands import RegisterCommand
 from connect.modules.identity.application.registration import (
@@ -69,15 +71,17 @@ class Mailbox:
         return self.sent[-1][2].split("#token=")[1].split()[0]
 
 
-def _registration(session: Session) -> None:
-    apply_session_context(
+async def _registration(session: AsyncSession) -> None:
+    await apply_session_context(
         session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
     )
 
 
-def _register(session: Session, email: str = EMAIL, name: str = "Example Clinic") -> None:
-    _registration(session)
-    Register(
+async def _register(
+    session: AsyncSession, email: str = EMAIL, name: str = "Example Clinic"
+) -> None:
+    await _registration(session)
+    await Register(
         users=SqlUserRepository(session),
         credentials=SqlCredentialStore(session),
         events=SqlAuthEventLog(session),
@@ -98,27 +102,29 @@ def _register(session: Session, email: str = EMAIL, name: str = "Example Clinic"
             client_key="203.0.113.5",
         )
     )
-    session.commit()
+    await session.commit()
 
 
-def _deliver(session: Session, mailbox: Mailbox) -> list[str]:
-    apply_session_context(session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset())
-    delivered = relay_once(
+async def _deliver(session: AsyncSession, mailbox: Mailbox) -> list[str]:
+    await apply_session_context(
+        session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+    )
+    delivered = await relay_once(
         session, now=utcnow(), handlers=build_account_handlers(mailbox, web_base_url=BASE)
     )
-    session.commit()
+    await session.commit()
     return [item["event_type"] for item in delivered]
 
 
-def _verify(session: Session, token: str) -> bool:
-    _registration(session)
-    done = VerifyEmail(
+async def _verify(session: AsyncSession, token: str) -> bool:
+    await _registration(session)
+    done = await VerifyEmail(
         users=SqlUserRepository(session),
         tokens=SqlTokenStore(session),
         events=SqlAuthEventLog(session),
         organizations=SqlOrganizationRegistrar(session),
     ).execute(token)
-    session.commit()
+    await session.commit()
     return done
 
 
@@ -137,11 +143,11 @@ def _tenant(admin_engine: Engine) -> dict[str, object]:
     return dict(row)
 
 
-def test_sign_up_creates_the_account_tenant_and_owner_then_verification_opens_onboarding(
-    app_session: Session,
+async def test_sign_up_creates_the_account_tenant_and_owner_then_verification_opens_onboarding(
+    app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
-    _register(app_session)
+    await _register(app_session)
     tenant = _tenant(admin_engine)
     assert str(tenant["code"]).startswith("CA-")
     assert tenant["organization_type"] == "clinic"
@@ -150,58 +156,60 @@ def test_sign_up_creates_the_account_tenant_and_owner_then_verification_opens_on
     assert str(tenant["slug"]).startswith("example-clinic-")
 
     mailbox = Mailbox()
-    assert _deliver(app_session, mailbox) == ["identity.verification_requested"]
+    assert await _deliver(app_session, mailbox) == ["identity.verification_requested"]
     to, subject, body = mailbox.sent[0]
     assert to == EMAIL
     assert "Verify" in subject
     assert f"{BASE}/verify-email#token=" in body
 
-    assert _verify(app_session, mailbox.last_token()) is True
+    assert await _verify(app_session, mailbox.last_token()) is True
     assert _tenant(admin_engine)["lifecycle_status"] == "onboarding"
-    user = SqlUserRepository(app_session).get_by_email(EMAIL)
+    user = await SqlUserRepository(app_session).get_by_email(EMAIL)
     assert user is not None and user.is_verified
-    access = SqlMembershipDirectory(app_session).tenants_for(user.id)
+    access = await SqlMembershipDirectory(app_session).tenants_for(user.id)
     assert [(item.role, item.lifecycle_status) for item in access] == [("owner", "onboarding")]
-    assert _verify(app_session, mailbox.last_token()) is False
+    assert await _verify(app_session, mailbox.last_token()) is False
 
 
-def test_the_stored_token_is_a_hash_and_a_failed_send_stores_nothing(
-    app_session: Session,
+async def test_the_stored_token_is_a_hash_and_a_failed_send_stores_nothing(
+    app_session: AsyncSession,
 ) -> None:
-    _register(app_session)
+    await _register(app_session)
 
     class Down:
         def send(self, *, to: str, subject: str, body: str) -> str:
             raise ConnectionError("mail is down")
 
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    delivered = relay_once(
+    delivered = await relay_once(
         app_session, now=utcnow(), handlers=build_account_handlers(Down(), web_base_url=BASE)
     )
-    app_session.commit()
+    await app_session.commit()
     assert delivered == []
-    assert app_session.execute(text("SELECT count(*) FROM user_tokens")).scalar_one() == 0
+    assert (await app_session.execute(text("SELECT count(*) FROM user_tokens"))).scalar_one() == 0
 
     mailbox = Mailbox()
     later = utcnow() + timedelta(hours=2)
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    relay_once(app_session, now=later, handlers=build_account_handlers(mailbox, web_base_url=BASE))
-    app_session.commit()
-    stored = app_session.execute(text("SELECT token_hash FROM user_tokens")).scalar_one()
+    await relay_once(
+        app_session, now=later, handlers=build_account_handlers(mailbox, web_base_url=BASE)
+    )
+    await app_session.commit()
+    stored = (await app_session.execute(text("SELECT token_hash FROM user_tokens"))).scalar_one()
     assert stored != mailbox.last_token()
     assert len(stored) == 64
 
 
-def test_a_second_sign_up_with_the_same_email_creates_nothing(
-    app_session: Session,
+async def test_a_second_sign_up_with_the_same_email_creates_nothing(
+    app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
-    _register(app_session)
-    _register(app_session, name="Second Clinic")
+    await _register(app_session)
+    await _register(app_session, name="Second Clinic")
     with admin_engine.connect() as connection:
         counts = connection.execute(
             text("SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM tenants)")
@@ -209,25 +217,25 @@ def test_a_second_sign_up_with_the_same_email_creates_nothing(
     assert tuple(counts) == (1, 1)
 
 
-def test_forgot_and_reset_password(app_session: Session) -> None:
-    _register(app_session)
+async def test_forgot_and_reset_password(app_session: AsyncSession) -> None:
+    await _register(app_session)
     mailbox = Mailbox()
-    _deliver(app_session, mailbox)
-    _verify(app_session, mailbox.last_token())
+    await _deliver(app_session, mailbox)
+    await _verify(app_session, mailbox.last_token())
 
-    _registration(app_session)
-    RequestAccountEmail(
+    await _registration(app_session)
+    await RequestAccountEmail(
         users=SqlUserRepository(app_session),
         events=SqlAuthEventLog(app_session),
         outbox=SqlOutbox(app_session),
         policy=POLICY,
     ).forgot_password(email=EMAIL, client_key="203.0.113.5")
-    app_session.commit()
-    assert _deliver(app_session, mailbox) == ["identity.password_reset_requested"]
+    await app_session.commit()
+    assert await _deliver(app_session, mailbox) == ["identity.password_reset_requested"]
     assert f"{BASE}/reset-password#token=" in mailbox.sent[-1][2]
 
-    _registration(app_session)
-    done = ResetPassword(
+    await _registration(app_session)
+    done = await ResetPassword(
         users=SqlUserRepository(app_session),
         credentials=SqlCredentialStore(app_session),
         tokens=SqlTokenStore(app_session),
@@ -236,17 +244,19 @@ def test_forgot_and_reset_password(app_session: Session) -> None:
         hasher=HASHER,
         outbox=SqlOutbox(app_session),
     ).execute(mailbox.last_token(), "Brand-New-Pass-7")
-    app_session.commit()
+    await app_session.commit()
     assert done is True
-    user = SqlUserRepository(app_session).get_by_email(EMAIL)
+    user = await SqlUserRepository(app_session).get_by_email(EMAIL)
     assert user is not None
-    stored = SqlCredentialStore(app_session).get_hash(user.id)
+    stored = await SqlCredentialStore(app_session).get_hash(user.id)
     assert stored is not None and HASHER.verify(stored, "Brand-New-Pass-7")
-    assert _deliver(app_session, mailbox) == ["identity.password_changed"]
+    assert await _deliver(app_session, mailbox) == ["identity.password_changed"]
     assert "password" in mailbox.sent[-1][1].lower()
 
 
-def test_the_registration_kind_can_do_only_what_sign_up_needs(app_session: Session) -> None:
+async def test_the_registration_kind_can_do_only_what_sign_up_needs(
+    app_session: AsyncSession,
+) -> None:
     now = datetime(2026, 11, 16, tzinfo=UTC)
     tenant_id, user_id = new_id(), new_id()
 
@@ -265,8 +275,8 @@ def test_the_registration_kind_can_do_only_what_sign_up_needs(app_session: Sessi
             status="provisioning",
         )
 
-    def as_registration() -> None:
-        apply_session_context(
+    async def as_registration() -> None:
+        await apply_session_context(
             app_session,
             principal_kind="registration",
             tenant_id=tenant_id,
@@ -275,58 +285,59 @@ def test_the_registration_kind_can_do_only_what_sign_up_needs(app_session: Sessi
         )
 
     # It cannot create a tenant that is already active.
-    as_registration()
+    await as_registration()
     app_session.add(tenant("active"))
     with pytest.raises(DBAPIError):
-        app_session.flush()
-    app_session.rollback()
+        await app_session.flush()
+    await app_session.rollback()
 
     # It cannot make itself anything but the owner, or add someone else.
-    as_registration()
+    await as_registration()
     app_session.add(tenant("pending_verification"))
-    app_session.flush()
+    await app_session.flush()
     for role, member in (("admin", user_id), ("owner", new_id())):
-        with pytest.raises(DBAPIError), app_session.begin_nested():
-            app_session.add(
-                MembershipRow(
-                    id=new_id(), tenant_id=tenant_id, user_id=member, role=role, created_at=now
+        with pytest.raises(DBAPIError):
+            async with app_session.begin_nested():
+                app_session.add(
+                    MembershipRow(
+                        id=new_id(), tenant_id=tenant_id, user_id=member, role=role, created_at=now
+                    )
                 )
-            )
-            app_session.flush()
-    app_session.rollback()
+                await app_session.flush()
+    await app_session.rollback()
 
     # It sees no tenants and no memberships that are not its own.
-    as_registration()
-    assert app_session.scalars(select(TenantRow.id)).all() == []
-    assert app_session.scalars(select(MembershipRow.id)).all() == []
+    await as_registration()
+    assert (await app_session.scalars(select(TenantRow.id))).all() == []
+    assert (await app_session.scalars(select(MembershipRow.id))).all() == []
 
     # It cannot queue an event for a tenant, only a platform event.
     with pytest.raises(DBAPIError):
         SqlOutbox(app_session).append(
             tenant_id=new_id(), event_type="test.sneaky", payload={}, occurred_at=now
         )
-        app_session.flush()
-    app_session.rollback()
+        await app_session.flush()
+    await app_session.rollback()
 
 
-def test_unverified_sign_ups_are_removed_with_their_pending_tenant(
-    app_session: Session,
+async def test_unverified_sign_ups_are_removed_with_their_pending_tenant(
+    app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
-    _register(app_session)
-    _register(app_session, email="kept@example.test", name="Kept Clinic")
+    await _register(app_session)
+    await _register(app_session, email="kept@example.test", name="Kept Clinic")
     mailbox = Mailbox()
-    _deliver(app_session, mailbox)
-    _verify(app_session, mailbox.last_token())
+    await _deliver(app_session, mailbox)
+    await _verify(app_session, mailbox.last_token())
 
-    apply_session_context(
+    await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    stale = unverified_users(app_session, created_before=utcnow() + timedelta(minutes=1))
+    stale = await unverified_users(app_session, created_before=utcnow() + timedelta(minutes=1))
     assert len(stale) == 1
-    assert remove_unverified_organizations(app_session, stale) == 1
-    assert delete_users(app_session, stale) == 1
-    app_session.commit()
+    assert await remove_unverified_organizations(app_session, stale) == 1
+    assert await delete_users(app_session, stale) == 1
+    await app_session.commit()
 
     with admin_engine.connect() as connection:
         emails = connection.execute(text("SELECT email FROM users")).scalars().all()
@@ -355,14 +366,14 @@ def _drop_provisioned(server: str, key: str) -> None:
         engine.dispose()
 
 
-def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
-    app_session: Session,
+async def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
+    app_session: AsyncSession,
     admin_engine: Engine,
     database_urls: DatabaseUrls,
 ) -> None:
-    _register(app_session)
+    await _register(app_session)
     mailbox = Mailbox()
-    _deliver(app_session, mailbox)
+    await _deliver(app_session, mailbox)
 
     def operations() -> list[tuple[str, str]]:
         with admin_engine.connect() as connection:
@@ -371,10 +382,10 @@ def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
 
     # An unverified sign-up costs no database (decision D22).
     assert operations() == []
-    assert _verify(app_session, mailbox.last_token()) is True
+    assert await _verify(app_session, mailbox.last_token()) is True
     assert operations() == [("provision", "queued")]
     # Verifying again queues nothing more.
-    assert _verify(app_session, mailbox.last_token()) is False
+    assert await _verify(app_session, mailbox.last_token()) is False
     assert operations() == [("provision", "queued")]
 
     with admin_engine.connect() as connection:
@@ -386,9 +397,9 @@ def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
     settings = database_urls.settings()
     databases = Databases.build(settings)
     try:
-        assert provision_waiting(databases, settings) == 1
+        assert len(await asyncio.to_thread(provision_waiting, fleet_for(settings), settings)) == 1
         assert operations() == [("provision", "succeeded")]
-        assert provision_waiting(databases, settings) == 0
+        assert await asyncio.to_thread(provision_waiting, fleet_for(settings), settings) == []
         with admin_engine.connect() as connection:
             row = connection.execute(
                 text("SELECT status, database_name, migration_state FROM tenants")
@@ -396,9 +407,9 @@ def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
         assert tuple(row) == ("active", database_name(key), "current")
 
         # The organization's own database is there, at head, through its own app role.
-        with databases.tenant(tenant_id) as session:
-            assert session.scalar(text("SELECT count(*) FROM tenant_profiles")) == 0
-            assert session.scalar(text("SELECT current_user")) == role_name(key, "app")
+        async with databases.tenant(tenant_id) as session:
+            assert await session.scalar(text("SELECT count(*) FROM tenant_profiles")) == 0
+            assert await session.scalar(text("SELECT current_user")) == role_name(key, "app")
     finally:
-        databases.close()
+        await databases.close()
         _drop_provisioned(database_urls.server, key)

@@ -6,16 +6,16 @@ Each returns the findings that are true now. Run them as the staff session kind.
 from datetime import datetime
 
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.alerts.alerts import Finding
 from connect.platform.messaging.models import OutboxRow
 from connect.platform.tenancy.context import role_enforces_rls
 
 
-def failed_deliveries(session: Session) -> list[Finding]:
+async def failed_deliveries(session: AsyncSession) -> list[Finding]:
     """Messages the worker gave up on after its last retry."""
-    rows = session.execute(
+    rows = await session.execute(
         select(OutboxRow.id, OutboxRow.tenant_id, OutboxRow.event_type, OutboxRow.attempts).where(
             OutboxRow.failed_at.is_not(None)
         )
@@ -35,10 +35,10 @@ def failed_deliveries(session: Session) -> list[Finding]:
     ]
 
 
-def stalled_deliveries(session: Session, *, waiting_since: datetime) -> list[Finding]:
+async def stalled_deliveries(session: AsyncSession, *, waiting_since: datetime) -> list[Finding]:
     """Messages no worker has tried, which means the worker is down or stuck."""
     waiting = int(
-        session.scalar(
+        await session.scalar(
             select(func.count())
             .select_from(OutboxRow)
             .where(
@@ -77,7 +77,7 @@ _UNPROTECTED = text(
 )
 
 
-def unprotected_tables(session: Session) -> list[Finding]:
+async def unprotected_tables(session: AsyncSession) -> list[Finding]:
     """A tenant-owned table without forced row-level security, or an application role
     that can bypass it. Either one means tenants are not kept apart by the database."""
     findings = [
@@ -89,9 +89,9 @@ def unprotected_tables(session: Session) -> list[Finding]:
             detail=f"Table {name} has a tenant_id column but row-level security is not "
             "enabled and forced on it.",
         )
-        for name in session.scalars(_UNPROTECTED)
+        for name in await session.scalars(_UNPROTECTED)
     ]
-    if not role_enforces_rls(session):
+    if not await role_enforces_rls(session):
         findings.append(
             Finding(
                 rule="database.unprotected",

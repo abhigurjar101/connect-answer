@@ -1,5 +1,6 @@
 """Sign-in, session lookup, and sign-out."""
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -88,14 +89,14 @@ class SignIn:
         self._policy = policy
         self._clock = clock or utcnow
 
-    def execute(self, command: SignInCommand) -> SignInResult:
+    async def execute(self, command: SignInCommand) -> SignInResult:
         now = self._clock()
         email = command.email.strip().lower()
         subject_hash = hash_key(email)
         client_hash = hash_key(command.client_key)
 
-        def record(event_type: str, user_id: UUID | None) -> None:
-            self._events.record(
+        async def record(event_type: str, user_id: UUID | None) -> None:
+            await self._events.record(
                 event_type=event_type,
                 user_id=user_id,
                 subject_hash=subject_hash,
@@ -103,27 +104,33 @@ class SignIn:
                 occurred_at=now,
             )
 
-        if self._throttled(subject_hash=subject_hash, client_hash=client_hash, now=now):
-            record(LOGIN_THROTTLED, None)
+        if await self._throttled(subject_hash=subject_hash, client_hash=client_hash, now=now):
+            await record(LOGIN_THROTTLED, None)
             return SignInResult(outcome="throttled")
 
-        user = self._users.get_by_email(email)
-        password_hash = self._credentials.get_hash(user.id) if user is not None else None
+        user = await self._users.get_by_email(email)
+        password_hash = await self._credentials.get_hash(user.id) if user is not None else None
         if user is None or password_hash is None:
-            self._hasher.burn(command.password)
-            record(LOGIN_FAILED, None)
+            # The same work as a real check, so timing does not reveal unknown accounts.
+            await asyncio.to_thread(self._hasher.burn, command.password)
+            await record(LOGIN_FAILED, None)
             return SignInResult(outcome="invalid")
-        if not self._hasher.verify(password_hash, command.password) or not user.is_active:
-            record(LOGIN_FAILED, user.id)
+        if (
+            not await asyncio.to_thread(self._hasher.verify, password_hash, command.password)
+            or not user.is_active
+        ):
+            await record(LOGIN_FAILED, user.id)
             return SignInResult(outcome="invalid")
         if not user.is_verified:
-            record(LOGIN_UNVERIFIED, user.id)
+            await record(LOGIN_UNVERIFIED, user.id)
             return SignInResult(outcome="unverified")
 
         if self._hasher.needs_rehash(password_hash):
-            self._credentials.set_hash(user.id, self._hasher.hash(command.password), now=now)
+            await self._credentials.set_hash(
+                user.id, await asyncio.to_thread(self._hasher.hash, command.password), now=now
+            )
         token = new_session_token()
-        self._sessions.add(
+        await self._sessions.add(
             UserSession(
                 id=new_id(),
                 user_id=user.id,
@@ -136,20 +143,20 @@ class SignIn:
             user_agent=command.user_agent[:300],
             client_hash=client_hash,
         )
-        record(LOGIN_SUCCEEDED, user.id)
+        await record(LOGIN_SUCCEEDED, user.id)
         return SignInResult(outcome="signed_in", user=user, token=token)
 
-    def _throttled(self, *, subject_hash: str, client_hash: str, now: datetime) -> bool:
+    async def _throttled(self, *, subject_hash: str, client_hash: str, now: datetime) -> bool:
         since = now - self._policy.window
         # A password reset clears the lock on that account: failures before it do not count.
-        reset_at = self._events.latest(event_type=PASSWORD_RESET, subject_hash=subject_hash)
+        reset_at = await self._events.latest(event_type=PASSWORD_RESET, subject_hash=subject_hash)
         account_since = max(since, reset_at) if reset_at is not None else since
-        by_account = self._events.count_since(
+        by_account = await self._events.count_since(
             event_type=LOGIN_FAILED, since=account_since, subject_hash=subject_hash
         )
         if by_account >= self._policy.max_failures_per_account:
             return True
-        by_client = self._events.count_since(
+        by_client = await self._events.count_since(
             event_type=LOGIN_FAILED, since=since, client_hash=client_hash
         )
         return by_client >= self._policy.max_failures_per_client
@@ -171,18 +178,18 @@ class ResolveSession:
         self._policy = policy
         self._clock = clock or utcnow
 
-    def execute(self, token: str) -> ResolvedSession | None:
+    async def execute(self, token: str) -> ResolvedSession | None:
         if not token:
             return None
         now = self._clock()
-        session = self._sessions.get_by_token_hash(hash_token(token))
+        session = await self._sessions.get_by_token_hash(hash_token(token))
         if session is None or not session.is_live(now=now, idle_timeout=self._policy.idle_timeout):
             return None
-        user = self._users.get(session.user_id)
+        user = await self._users.get(session.user_id)
         if user is None or not user.is_active or not user.is_verified:
             return None
         if now - session.last_seen_at >= _TOUCH_EVERY:
-            self._sessions.touch(session.id, now=now)
+            await self._sessions.touch(session.id, now=now)
         return ResolvedSession(user=user, session=session)
 
 
@@ -198,16 +205,16 @@ class SignOut:
         self._events = events
         self._clock = clock or utcnow
 
-    def execute(self, token: str) -> None:
+    async def execute(self, token: str) -> None:
         """End the session this token belongs to. An unknown token is not an error."""
         if not token:
             return
-        session = self._sessions.get_by_token_hash(hash_token(token))
+        session = await self._sessions.get_by_token_hash(hash_token(token))
         if session is None or session.revoked_at is not None:
             return
         now = self._clock()
-        self._sessions.revoke(session.id, now=now)
-        self._events.record(
+        await self._sessions.revoke(session.id, now=now)
+        await self._events.record(
             event_type=LOGOUT,
             user_id=session.user_id,
             subject_hash="",
@@ -215,11 +222,11 @@ class SignOut:
             occurred_at=now,
         )
 
-    def everywhere(self, user_id: UUID) -> int:
+    async def everywhere(self, user_id: UUID) -> int:
         """End every session the person has, on every device."""
         now = self._clock()
-        ended = self._sessions.revoke_all(user_id, now=now)
-        self._events.record(
+        ended = await self._sessions.revoke_all(user_id, now=now)
+        await self._events.record(
             event_type=LOGOUT_ALL,
             user_id=user_id,
             subject_hash="",

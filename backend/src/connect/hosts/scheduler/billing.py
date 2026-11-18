@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.ports import Payments
 from connect.modules.plans.application.charging import Charger, ChargeRun
@@ -15,22 +15,22 @@ from connect.modules.tenants.infrastructure.staff_repository import SqlTenantCat
 from connect.platform.tenancy.context import apply_session_context
 
 
-def run_charges(session: Session, *, payments: Payments, now: datetime) -> ChargeRun:
+async def run_charges(session: AsyncSession, *, payments: Payments, now: datetime) -> ChargeRun:
     """Charges what is due. Commits as it goes, so each result is kept even if a later
     charge fails."""
 
-    def as_staff() -> None:
-        apply_session_context(
+    async def as_staff() -> None:
+        await apply_session_context(
             session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
         )
 
-    def checkpoint() -> None:
-        session.commit()
+    async def checkpoint() -> None:
+        await session.commit()
         # The row-level security settings last one transaction. Set them again.
-        as_staff()
+        await as_staff()
 
-    as_staff()
-    return Charger(
+    await as_staff()
+    return await Charger(
         subscriptions=SqlSubscriptionStore(session),
         cards=SqlCardStore(session),
         invoices=SqlInvoiceStore(session),

@@ -6,7 +6,8 @@ from uuid import UUID
 
 from sqlalchemy import DateTime, Text, Uuid, case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.elements import ColumnElement
 
 from connect.platform.alerts.alerts import Alert, Finding, Severity
@@ -69,18 +70,18 @@ _ORDER = (
 
 
 class SqlAlertStore:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def open_keys(self, rule: str) -> set[str]:
-        rows = self._session.scalars(
+    async def open_keys(self, rule: str) -> set[str]:
+        rows = await self._session.scalars(
             select(AlertRow.subject_key).where(
                 AlertRow.rule == rule, AlertRow.resolved_at.is_(None)
             )
         )
         return set(rows)
 
-    def raise_(self, finding: Finding, *, now: datetime) -> None:
+    async def raise_(self, finding: Finding, *, now: datetime) -> None:
         statement = insert(AlertRow).values(
             id=new_id(),
             rule=finding.rule,
@@ -93,7 +94,7 @@ class SqlAlertStore:
             last_seen_at=now,
             acknowledged_email="",
         )
-        self._session.execute(
+        await self._session.execute(
             statement.on_conflict_do_update(
                 index_elements=[AlertRow.rule, AlertRow.subject_key],
                 index_where=AlertRow.resolved_at.is_(None),
@@ -106,10 +107,10 @@ class SqlAlertStore:
             )
         )
 
-    def resolve(self, rule: str, keys: set[str], *, now: datetime) -> None:
+    async def resolve(self, rule: str, keys: set[str], *, now: datetime) -> None:
         if not keys:
             return
-        self._session.execute(
+        await self._session.execute(
             update(AlertRow)
             .where(
                 AlertRow.rule == rule,
@@ -119,32 +120,32 @@ class SqlAlertStore:
             .values(resolved_at=now)
         )
 
-    def list(self, *, state: str, limit: int, offset: int) -> list[Alert]:
-        rows = self._session.scalars(
+    async def list(self, *, state: str, limit: int, offset: int) -> list[Alert]:
+        rows = await self._session.scalars(
             select(AlertRow).where(*_where(state)).order_by(*_ORDER).limit(limit).offset(offset)
         )
         return [_to_alert(row) for row in rows]
 
-    def count(self, *, state: str) -> int:
+    async def count(self, *, state: str) -> int:
         statement = select(func.count()).select_from(AlertRow).where(*_where(state))
-        return int(self._session.scalar(statement) or 0)
+        return int(await self._session.scalar(statement) or 0)
 
-    def open_by_severity(self) -> dict[str, int]:
-        rows = self._session.execute(
+    async def open_by_severity(self) -> dict[str, int]:
+        rows = await self._session.execute(
             select(AlertRow.severity, func.count())
             .where(AlertRow.resolved_at.is_(None))
             .group_by(AlertRow.severity)
         )
         return {severity: int(count) for severity, count in rows}
 
-    def get(self, alert_id: UUID) -> Alert | None:
+    async def get(self, alert_id: UUID) -> Alert | None:
         self._session.expire_all()
-        row = self._session.get(AlertRow, alert_id)
+        row = await self._session.get(AlertRow, alert_id)
         return None if row is None else _to_alert(row)
 
-    def acknowledge(self, alert_id: UUID, *, by: UUID, email: str, now: datetime) -> None:
+    async def acknowledge(self, alert_id: UUID, *, by: UUID, email: str, now: datetime) -> None:
         """Marks an open alert that nobody has acknowledged. Anything else is left alone."""
-        self._session.execute(
+        await self._session.execute(
             update(AlertRow)
             .where(
                 AlertRow.id == alert_id,

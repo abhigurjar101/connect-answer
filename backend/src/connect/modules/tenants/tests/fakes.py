@@ -32,18 +32,18 @@ class MemoryTenants:
     def __init__(self) -> None:
         self.rows: dict[UUID, Tenant] = {}
 
-    def add(self, tenant: Tenant) -> None:
+    async def add(self, tenant: Tenant) -> None:
         if any(item.slug == tenant.slug for item in self.rows.values()):
             raise ConflictError("slug already exists")
         self.rows[tenant.id.value] = tenant
 
-    def get(self, tenant_id: TenantId) -> Tenant | None:
+    async def get(self, tenant_id: TenantId) -> Tenant | None:
         return self.rows.get(tenant_id.value)
 
-    def get_by_slug(self, slug: str) -> Tenant | None:
+    async def get_by_slug(self, slug: str) -> Tenant | None:
         return next((item for item in self.rows.values() if item.slug == slug), None)
 
-    def list_window(
+    async def list_window(
         self,
         *,
         tenant_ids: frozenset[UUID] | None,
@@ -66,12 +66,12 @@ class MemoryMemberships:
     def __init__(self) -> None:
         self.rows: list[Membership] = []
 
-    def add(self, membership: Membership) -> None:
-        if self.get_by_user(membership.tenant_id, membership.user_id) is not None:
+    async def add(self, membership: Membership) -> None:
+        if await self.get_by_user(membership.tenant_id, membership.user_id) is not None:
             raise ConflictError("membership already exists")
         self.rows.append(membership)
 
-    def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None:
+    async def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None:
         return next(
             (item for item in self.rows if item.tenant_id == tenant_id and item.user_id == user_id),
             None,

@@ -200,19 +200,19 @@ def test_a_bad_column_match_is_refused(mapping: list[str], words: str) -> None:
 # Through the desk
 
 
-def test_a_file_import_adds_leads_into_a_new_group_and_skips_known_ones() -> None:
+async def test_a_file_import_adds_leads_into_a_new_group_and_skips_known_ones() -> None:
     world = World()
-    world.hired()
-    world.desk.add_lead(
+    await world.hired()
+    await world.desk.add_lead(
         TENANT, clean_lead(email="lee@beta.test", first_name="Lee", last_name="", company="Beta")
     )
     data = _xlsx(
         [["Email", "Name"], ["pat.lee@acme.test", ""], ["lee@beta.test", "Lee"], ["bad", ""]]
     )
-    preview = world.desk.preview_file(TENANT, filename="leads.xlsx", data=data)
+    preview = await world.desk.preview_file(TENANT, filename="leads.xlsx", data=data)
     assert preview.mapping == ["email", "full_name"]
     assert preview.rows == 3
-    result = world.desk.import_file(
+    result = await world.desk.import_file(
         TENANT,
         filename="leads.xlsx",
         data=data,
@@ -222,14 +222,14 @@ def test_a_file_import_adds_leads_into_a_new_group_and_skips_known_ones() -> Non
     )
     assert (result.added, result.duplicates, result.invalid_total) == (1, 1, 1)
     assert result.group is not None and result.group.size == 2
-    page = world.desk.leads(TENANT, query="", status=None, limit=10, offset=0, needs=True)
+    page = await world.desk.leads(TENANT, query="", status=None, limit=10, offset=0, needs=True)
     assert [lead.email for lead in page.items] == ["pat.lee@acme.test"]
 
 
-def test_editing_a_lead_clears_the_guess_for_what_was_changed() -> None:
+async def test_editing_a_lead_clears_the_guess_for_what_was_changed() -> None:
     world = World()
-    world.hired()
-    world.desk.import_file(
+    await world.hired()
+    await world.desk.import_file(
         TENANT,
         filename="a.csv",
         data=b"Email\npat.lee@acme-dental.com\n",
@@ -238,7 +238,7 @@ def test_editing_a_lead_clears_the_guess_for_what_was_changed() -> None:
     )
     lead = next(iter(world.leads.rows.values()))
     assert lead.guessed == ("first_name", "company")
-    changed = world.desk.update_lead(
+    changed = await world.desk.update_lead(
         TENANT,
         lead.id,
         clean_lead(email=lead.email, first_name="Patricia", last_name="Lee", company="Acme Dental"),
@@ -246,7 +246,7 @@ def test_editing_a_lead_clears_the_guess_for_what_was_changed() -> None:
     )
     assert changed.guessed == ("company",)
     with pytest.raises(ValidationError, match="address cannot change"):
-        world.desk.update_lead(
+        await world.desk.update_lead(
             TENANT,
             lead.id,
             clean_lead(email="other@acme.test", first_name="", last_name="", company=""),
@@ -254,14 +254,14 @@ def test_editing_a_lead_clears_the_guess_for_what_was_changed() -> None:
         )
 
 
-def test_putting_known_leads_in_a_group_matches_the_exact_address_only() -> None:
+async def test_putting_known_leads_in_a_group_matches_the_exact_address_only() -> None:
     world = World()
-    world.hired()
+    await world.hired()
     for email in ("pat@acme.test", "xpat@acme.test"):
-        world.desk.add_lead(
+        await world.desk.add_lead(
             TENANT, clean_lead(email=email, first_name="", last_name="", company="")
         )
-    result = world.desk.import_file(
+    result = await world.desk.import_file(
         TENANT,
         filename="a.csv",
         data=b"Email\npat@acme.test\n",

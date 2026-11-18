@@ -12,8 +12,8 @@ colliding. Test tenants' databases are `{prefix}_t_{key}` and are dropped after 
 from __future__ import annotations
 
 import json
-from collections.abc import Generator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,10 +21,11 @@ from uuid import UUID
 
 from sqlalchemy import Engine, create_engine, pool, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.platform.config.settings import Settings
 from connect.platform.persistence import migrations
+from connect.platform.persistence.databases import shared_engine
 
 ROOT = Path(__file__).resolve().parents[2]
 APP_ROLE = "connect_app"
@@ -94,9 +95,18 @@ class DatabaseUrls:
             "tenant_cluster_pooled_url": server_base(self.server),
             "secret_store": "local",
             "local_secret_store_path": self.secrets_path,
+            # TestClient runs the app on its own event loop: no connection may be pooled
+            # across loops.
+            "database_null_pool": True,
         }
         values.update(changes)
         return Settings(_env_file=None, **values)  # type: ignore[call-arg]
+
+
+def async_sessions(engine: Engine) -> async_sessionmaker[AsyncSession]:
+    """Async sessions on the same database and role as a synchronous test engine."""
+    url = engine.url.render_as_string(hide_password=False)
+    return async_sessionmaker(shared_engine(url, null_pool=True), expire_on_commit=False)
 
 
 def run_line(line: migrations.Line, url: str) -> None:
@@ -230,16 +240,18 @@ class TenantDatabases:
             return with_database(self.urls.server, name)
         return with_database(self.urls.server, name, user=TENANT_ROLE, password=TENANT_PASSWORD)
 
-    @contextmanager
-    def session(self, tenant_id: UUID, *, admin: bool = False) -> Generator[Session]:
+    @asynccontextmanager
+    async def session(
+        self, tenant_id: UUID, *, admin: bool = False
+    ) -> AsyncGenerator[AsyncSession]:
         """A session on the tenant's database (the app role, or the superuser)."""
-        engine = create_engine(self.url(tenant_id, admin=admin), poolclass=pool.NullPool)
-        session = Session(engine, expire_on_commit=False)
+        engine = shared_engine(self.url(tenant_id, admin=admin), null_pool=True)
+        session = AsyncSession(engine, expire_on_commit=False)
         try:
             yield session
         finally:
-            session.close()
-            engine.dispose()
+            await session.close()
+            await engine.dispose()
 
     def drop_all(self) -> None:
         for name in self.created:

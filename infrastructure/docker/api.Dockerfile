@@ -48,10 +48,11 @@ COPY --from=builder --chown=10001:10001 /app/.venv /app/.venv
 # Alembic lines read by connect-migrate (control-plane, platform, tenant fleet).
 COPY --chown=10001:10001 database /app/database
 COPY --chown=10001:10001 infrastructure/docker/healthcheck.py /app/healthcheck.py
+COPY --chown=10001:10001 infrastructure/docker/gunicorn.conf.py /app/gunicorn.conf.py
 USER 10001:10001
 # 8080: HTTP and the /health/* probes.
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=3 \
   CMD ["python", "/app/healthcheck.py", "8080", "/health/live"]
 STOPSIGNAL SIGTERM
-CMD ["connect-api"]
+CMD ["gunicorn", "--config", "/app/gunicorn.conf.py", "connect.hosts.api.app:create_app()"]

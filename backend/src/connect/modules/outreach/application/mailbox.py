@@ -17,6 +17,7 @@ sending, reading replies and the summary email work the same for both providers.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -228,39 +229,48 @@ class MailAccess:
         except ValueError as error:
             raise MailboxAuthError(UNREADABLE) from error
 
-    def _saver(self, stored: StoredMailbox) -> Callable[[str], None]:
-        def save(token: str) -> None:
-            self._mailboxes.save_refresh(stored.tenant_id, self._secrets.encrypt(token))
-
-        return save
+    async def _keep_rotated(self, stored: StoredMailbox, rotated: list[str]) -> None:
+        """Save the newest refresh token Microsoft handed out during the call. The vendor
+        call runs in a worker thread, so it only collects tokens; saving happens here,
+        also when the call failed after a rotation (the old token no longer works)."""
+        if rotated:
+            await self._mailboxes.save_refresh(stored.tenant_id, self._secrets.encrypt(rotated[-1]))
 
     @staticmethod
     def _send_as(stored: StoredMailbox) -> str:
         return stored.address if stored.mailbox_type == "shared" else ""
 
-    def _refresh(self, stored: StoredMailbox) -> str:
+    async def _refresh(self, stored: StoredMailbox) -> str:
         """The newest saved refresh token: Microsoft may have replaced it since `stored`
         was read, earlier in the same run."""
-        latest = self._mailboxes.get(stored.tenant_id) if stored.provider == "microsoft" else None
+        latest = (
+            await self._mailboxes.get(stored.tenant_id) if stored.provider == "microsoft" else None
+        )
         return self._open((latest or stored).refresh_token_sealed)
 
-    def send(self, stored: StoredMailbox, raw: bytes) -> SentMail:
-        refresh = self._refresh(stored)
+    async def send(self, stored: StoredMailbox, raw: bytes) -> SentMail:
+        refresh = await self._refresh(stored)
         if stored.provider == "microsoft":
-            return self._microsoft_ready().send(
-                refresh_token=refresh,
-                raw=raw,
-                mailbox=self._send_as(stored),
-                rotated=self._saver(stored),
-            )
-        return self._google.send(
+            rotated: list[str] = []
+            try:
+                return await asyncio.to_thread(
+                    self._microsoft_ready().send,
+                    refresh_token=refresh,
+                    raw=raw,
+                    mailbox=self._send_as(stored),
+                    rotated=rotated.append,
+                )
+            finally:
+                await self._keep_rotated(stored, rotated)
+        return await asyncio.to_thread(
+            self._google.send,
             client_id=stored.client_id,
             client_secret=self._open(stored.client_secret_sealed),
             refresh_token=refresh,
             raw=raw,
         )
 
-    def inbox(
+    async def inbox(
         self,
         stored: StoredMailbox,
         *,
@@ -268,17 +278,23 @@ class MailAccess:
         limit: int,
         folder: Literal["inbox", "sent"] = "inbox",
     ) -> list[InboxMessage]:
-        refresh = self._refresh(stored)
+        refresh = await self._refresh(stored)
         if stored.provider == "microsoft":
-            return self._microsoft_ready().inbox_since(
-                refresh_token=refresh,
-                after=after,
-                limit=limit,
-                folder=folder,
-                mailbox=self._send_as(stored),
-                rotated=self._saver(stored),
-            )
-        return self._google.inbox_since(
+            rotated: list[str] = []
+            try:
+                return await asyncio.to_thread(
+                    self._microsoft_ready().inbox_since,
+                    refresh_token=refresh,
+                    after=after,
+                    limit=limit,
+                    folder=folder,
+                    mailbox=self._send_as(stored),
+                    rotated=rotated.append,
+                )
+            finally:
+                await self._keep_rotated(stored, rotated)
+        return await asyncio.to_thread(
+            self._google.inbox_since,
             client_id=stored.client_id,
             client_secret=self._open(stored.client_secret_sealed),
             refresh_token=refresh,
@@ -337,8 +353,8 @@ class MailboxDesk:
         if not administrator:
             raise PermissionDeniedError(f"only a tenant administrator can {action}")
 
-    def status(self, tenant_id: UUID) -> MailboxStatus:
-        stored = self._mailboxes.get(tenant_id)
+    async def status(self, tenant_id: UUID) -> MailboxStatus:
+        stored = await self._mailboxes.get(tenant_id)
         connected_user = ""
         if stored is not None and stored.connected_user != stored.address:
             connected_user = stored.connected_user
@@ -357,8 +373,8 @@ class MailboxDesk:
             daily_cap_limit=PERSONAL_DAILY_CAP if stored is not None and stored.personal else None,
         )
 
-    def _no_other_provider(self, tenant_id: UUID, wanted: str) -> None:
-        stored = self._mailboxes.get(tenant_id)
+    async def _no_other_provider(self, tenant_id: UUID, wanted: str) -> None:
+        stored = await self._mailboxes.get(tenant_id)
         if stored is not None and stored.provider != wanted and stored.state != "app_saved":
             raise ConflictError(
                 f"Disconnect the {provider_name(stored)} mailbox first, then connect this one."
@@ -366,33 +382,33 @@ class MailboxDesk:
 
     # Google
 
-    def save_app(
+    async def save_app(
         self, tenant_id: UUID, *, administrator: bool, client_id: str, client_secret: str
     ) -> MailboxStatus:
         """Keep the customer's Google client id and secret. Saving new ones signs the
         mailbox out, because the old sign-in belongs to the old client."""
         self._administrator(administrator, "change the mailbox")
         secrets = self._need_secrets()
-        self._no_other_provider(tenant_id, "google")
-        self._mailboxes.save_app(
+        await self._no_other_provider(tenant_id, "google")
+        await self._mailboxes.save_app(
             tenant_id,
             client_id=clean_client_id(client_id),
             client_secret_sealed=secrets.encrypt(clean_client_secret(client_secret)),
             now=self._clock(),
         )
-        return self.status(tenant_id)
+        return await self.status(tenant_id)
 
-    def start(self, tenant_id: UUID, *, administrator: bool, user_id: UUID) -> str:
+    async def start(self, tenant_id: UUID, *, administrator: bool, user_id: UUID) -> str:
         """Where to send the person to approve. The link works once, for 15 minutes."""
         self._administrator(administrator, "connect the mailbox")
         secrets = self._need_secrets()
-        stored = self._mailboxes.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         if stored is None or stored.provider != "google":
             raise ConflictError("enter your Google client ID and secret first")
         now = self._clock()
         expires = now + STATE_LIFETIME
         nonce = random.token_urlsafe(24)
-        self._mailboxes.begin_connect(
+        await self._mailboxes.begin_connect(
             tenant_id, pending_hash=_hash(nonce), expires=expires, now=now
         )
         return self._google.consent_url(
@@ -403,7 +419,7 @@ class MailboxDesk:
             ),
         )
 
-    def _claim(
+    async def _claim(
         self, secrets: Secrets, state: str, purpose: str
     ) -> tuple[ParsedState, StoredMailbox]:
         """The sign-in this `state` belongs to, used up so the link works once."""
@@ -411,7 +427,7 @@ class MailboxDesk:
         parsed = parse_state(secrets, state, now=now, purpose=purpose)
         if parsed is None:
             raise ValidationError("This sign-in link has expired. Start again.")
-        stored = self._mailboxes.get(parsed.tenant_id)
+        stored = await self._mailboxes.get(parsed.tenant_id)
         if (
             stored is None
             or not stored.pending_hash
@@ -421,19 +437,20 @@ class MailboxDesk:
         ):
             raise ValidationError("This sign-in link was already used or has expired. Start again.")
         # One use only, whatever happens next.
-        self._mailboxes.clear_pending(parsed.tenant_id)
+        await self._mailboxes.clear_pending(parsed.tenant_id)
         return parsed, stored
 
-    def finish(self, state: str, code: str) -> str:
+    async def finish(self, state: str, code: str) -> str:
         """Called when Google sends the person back. Returns the connected address.
         Raises `ValidationError` with a sentence for the customer when it cannot connect."""
         secrets = self._need_secrets()
-        parsed, stored = self._claim(secrets, state, STATE_PURPOSE)
+        parsed, stored = await self._claim(secrets, state, STATE_PURPOSE)
         if stored.provider != "google":
             raise ValidationError("This sign-in link was already used or has expired. Start again.")
         try:
             secret = secrets.decrypt(stored.client_secret_sealed)
-            connection = self._google.connect(
+            connection = await asyncio.to_thread(
+                self._google.connect,
                 client_id=stored.client_id,
                 client_secret=secret,
                 redirect_uri=self._redirect,
@@ -443,7 +460,7 @@ class MailboxDesk:
             raise ValidationError(str(error)) from error
         except ValueError as error:
             raise ValidationError(UNREADABLE) from error
-        self._mailboxes.complete_connect(
+        await self._mailboxes.complete_connect(
             parsed.tenant_id,
             refresh_token_sealed=secrets.encrypt(connection.refresh_token),
             address=connection.address,
@@ -455,7 +472,7 @@ class MailboxDesk:
 
     # Microsoft
 
-    def start_microsoft(
+    async def start_microsoft(
         self,
         tenant_id: UUID,
         *,
@@ -470,13 +487,13 @@ class MailboxDesk:
         minutes. Signing in again keeps the old connection until the new one finishes."""
         self._administrator(administrator, "connect the mailbox")
         secrets, microsoft = self._need_microsoft()
-        self._no_other_provider(tenant_id, "microsoft")
+        await self._no_other_provider(tenant_id, "microsoft")
         shared = mailbox_type == "shared"
         address = clean_shared_address(shared_address) if shared else ""
         hint = login_hint.strip().lower()
         if hint and "@" not in hint:
             hint = ""
-        stored = self._mailboxes.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         again = (
             stored is not None
             and stored.provider == "microsoft"
@@ -485,7 +502,7 @@ class MailboxDesk:
         now = self._clock()
         expires = now + STATE_LIFETIME
         nonce = random.token_urlsafe(24)
-        self._mailboxes.begin_microsoft(
+        await self._mailboxes.begin_microsoft(
             tenant_id,
             mailbox_type=mailbox_type,
             address=address,
@@ -512,17 +529,18 @@ class MailboxDesk:
             again=again,
         )
 
-    def finish_microsoft(self, state: str, code: str) -> Connected:
+    async def finish_microsoft(self, state: str, code: str) -> Connected:
         """Called when Microsoft sends the person back with a code. Raises
         `ValidationError` with a sentence for the customer when it cannot connect."""
         secrets, microsoft = self._need_microsoft()
-        parsed, stored = self._claim(secrets, state, MICROSOFT_PURPOSE)
+        parsed, stored = await self._claim(secrets, state, MICROSOFT_PURPOSE)
         if stored.provider != "microsoft":
             raise ValidationError("This sign-in link was already used or has expired. Start again.")
         verifier, _ = pkce(secrets, parsed.nonce)
         shared = stored.mailbox_type == "shared"
         try:
-            connection = microsoft.connect(
+            connection = await asyncio.to_thread(
+                microsoft.connect,
                 redirect_uri=self._microsoft_redirect,
                 code=code,
                 code_verifier=verifier,
@@ -539,10 +557,10 @@ class MailboxDesk:
         state_now: MailboxState = "connected"
         message = ""
         if shared:
-            state_now, message = self._probe(
+            state_now, message = await self._probe(
                 microsoft, connection.refresh_token, address, connection.signed_in
             )
-        self._mailboxes.complete_connect(
+        await self._mailboxes.complete_connect(
             parsed.tenant_id,
             refresh_token_sealed=secrets.encrypt(connection.refresh_token),
             address=address,
@@ -554,7 +572,7 @@ class MailboxDesk:
         )
         return Connected(address=address, state=state_now, message=message)
 
-    def _probe(
+    async def _probe(
         self, microsoft: MicrosoftMail, refresh: str, shared: str, person: str
     ) -> tuple[MailboxState, str]:
         """Send one short email from the shared mailbox to the person, to learn now whether
@@ -570,7 +588,7 @@ class MailboxDesk:
             ),
         )
         try:
-            microsoft.send(refresh_token=refresh, raw=raw, mailbox=shared)
+            await asyncio.to_thread(microsoft.send, refresh_token=refresh, raw=raw, mailbox=shared)
         except SendAsDenied as error:
             return "needs_it_setup", str(error)
         except MailboxAuthError as error:
@@ -580,11 +598,11 @@ class MailboxDesk:
             return "connected", ""
         return "connected", ""
 
-    def check_shared(self, tenant_id: UUID, *, administrator: bool) -> MailboxStatus:
+    async def check_shared(self, tenant_id: UUID, *, administrator: bool) -> MailboxStatus:
         """After IT gives "Send As" on the shared mailbox: try again."""
         self._administrator(administrator, "check the mailbox")
         secrets, microsoft = self._need_microsoft()
-        stored = self._mailboxes.get(tenant_id)
+        stored = await self._mailboxes.get(tenant_id)
         if stored is None or stored.provider != "microsoft" or stored.mailbox_type != "shared":
             raise ConflictError("connect a shared Microsoft mailbox first")
         if stored.state not in ("needs_it_setup", "connected"):
@@ -593,18 +611,20 @@ class MailboxDesk:
             refresh = secrets.decrypt(stored.refresh_token_sealed)
         except ValueError as error:
             raise ValidationError(UNREADABLE) from error
-        state_now, message = self._probe(microsoft, refresh, stored.address, stored.connected_user)
-        self._mailboxes.set_state(tenant_id, state_now, now=self._clock())
+        state_now, message = await self._probe(
+            microsoft, refresh, stored.address, stored.connected_user
+        )
+        await self._mailboxes.set_state(tenant_id, state_now, now=self._clock())
         if message:
             raise ConflictError(message)
-        return self.status(tenant_id)
+        return await self.status(tenant_id)
 
-    def refused_microsoft(self, state: str, error: str, description: str) -> MailboxAuthError:
+    async def refused_microsoft(self, state: str, error: str, description: str) -> MailboxAuthError:
         """Microsoft sent the person back without a code. Uses up the link and says why."""
         secrets, microsoft = self._need_microsoft()
         parsed = parse_state(secrets, state, now=self._clock(), purpose=MICROSOFT_PURPOSE)
         if parsed is not None:
-            self._mailboxes.clear_pending(parsed.tenant_id)
+            await self._mailboxes.clear_pending(parsed.tenant_id)
         return microsoft.refusal(error, description)
 
     def admin_consent(self, tenant_id: UUID, *, administrator: bool, user_id: UUID) -> AdminConsent:
@@ -635,12 +655,12 @@ class MailboxDesk:
             parse_state(self._secrets, state, now=self._clock(), purpose=ADMIN_PURPOSE) is not None
         )
 
-    def disconnect(self, tenant_id: UUID, *, administrator: bool) -> MailboxStatus:
+    async def disconnect(self, tenant_id: UUID, *, administrator: bool) -> MailboxStatus:
         """Forget the mailbox and its sign-in. The customer can also take access away at
         myaccount.google.com/permissions or myapps.microsoft.com."""
         self._administrator(administrator, "disconnect the mailbox")
-        self._mailboxes.delete(tenant_id)
-        return self.status(tenant_id)
+        await self._mailboxes.delete(tenant_id)
+        return await self.status(tenant_id)
 
 
 def admin_consent_needed(error: MailboxAuthError) -> bool:

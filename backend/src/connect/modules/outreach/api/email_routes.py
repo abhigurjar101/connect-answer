@@ -88,9 +88,11 @@ class MembersResponse(BaseModel):
     group: GroupResponse
 
 
-def _templates(client: ClientSales) -> TemplatesResponse:
+async def _templates(client: ClientSales) -> TemplatesResponse:
     return TemplatesResponse(
-        items=[SavedTemplateResponse.of(item) for item in client.desk.templates(client.tenant_id)],
+        items=[
+            SavedTemplateResponse.of(item) for item in await client.desk.templates(client.tenant_id)
+        ],
         max_templates=MAX_TEMPLATES,
         merge_fields=list(MERGE_FIELDS),
         max_words=MAX_WORDS,
@@ -100,16 +102,16 @@ def _templates(client: ClientSales) -> TemplatesResponse:
 
 
 @router.get("/templates")
-def list_templates(client: Client) -> TemplatesResponse:
+async def list_templates(client: Client) -> TemplatesResponse:
     """Up to 10 emails. The default goes to leads with no email of their own or their
     group's."""
-    return _templates(client)
+    return await _templates(client)
 
 
 @router.post("/templates", status_code=201)
-def add_template(body: TemplateBody, client: Client) -> SavedTemplateResponse:
+async def add_template(body: TemplateBody, client: Client) -> SavedTemplateResponse:
     return SavedTemplateResponse.of(
-        client.desk.add_template(
+        await client.desk.add_template(
             client.tenant_id,
             name=body.name,
             template=clean_template(subject=body.subject, body=body.body),
@@ -118,9 +120,11 @@ def add_template(body: TemplateBody, client: Client) -> SavedTemplateResponse:
 
 
 @router.put("/templates/{template_id}")
-def update_template(template_id: UUID, body: TemplateBody, client: Client) -> SavedTemplateResponse:
+async def update_template(
+    template_id: UUID, body: TemplateBody, client: Client
+) -> SavedTemplateResponse:
     return SavedTemplateResponse.of(
-        client.desk.update_template(
+        await client.desk.update_template(
             client.tenant_id,
             template_id,
             name=body.name,
@@ -130,64 +134,64 @@ def update_template(template_id: UUID, body: TemplateBody, client: Client) -> Sa
 
 
 @router.post("/templates/{template_id}/default")
-def make_default_template(template_id: UUID, client: Client) -> TemplatesResponse:
-    client.desk.make_default(client.tenant_id, template_id)
-    return _templates(client)
+async def make_default_template(template_id: UUID, client: Client) -> TemplatesResponse:
+    await client.desk.make_default(client.tenant_id, template_id)
+    return await _templates(client)
 
 
 @router.delete("/templates/{template_id}")
-def delete_template(template_id: UUID, client: Client) -> TemplatesResponse:
+async def delete_template(template_id: UUID, client: Client) -> TemplatesResponse:
     """Leads and groups that used this email get the default instead."""
-    client.desk.delete_template(client.tenant_id, template_id)
-    return _templates(client)
+    await client.desk.delete_template(client.tenant_id, template_id)
+    return await _templates(client)
 
 
 @router.get("/groups")
-def list_groups(client: Client) -> GroupsResponse:
+async def list_groups(client: Client) -> GroupsResponse:
     return GroupsResponse(
-        items=[GroupResponse.of(item) for item in client.desk.groups(client.tenant_id)]
+        items=[GroupResponse.of(item) for item in await client.desk.groups(client.tenant_id)]
     )
 
 
 @router.post("/groups", status_code=201)
-def add_group(body: GroupBody, client: Client) -> GroupResponse:
+async def add_group(body: GroupBody, client: Client) -> GroupResponse:
     return GroupResponse.of(
-        client.desk.add_group(client.tenant_id, name=body.name, template_id=body.template_id)
+        await client.desk.add_group(client.tenant_id, name=body.name, template_id=body.template_id)
     )
 
 
 @router.put("/groups/{group_id}")
-def update_group(group_id: UUID, body: GroupBody, client: Client) -> GroupResponse:
+async def update_group(group_id: UUID, body: GroupBody, client: Client) -> GroupResponse:
     return GroupResponse.of(
-        client.desk.update_group(
+        await client.desk.update_group(
             client.tenant_id, group_id, name=body.name, template_id=body.template_id
         )
     )
 
 
 @router.delete("/groups/{group_id}", status_code=204)
-def delete_group(group_id: UUID, client: Client) -> None:
+async def delete_group(group_id: UUID, client: Client) -> None:
     """The leads stay in the list."""
-    client.desk.delete_group(client.tenant_id, group_id)
+    await client.desk.delete_group(client.tenant_id, group_id)
 
 
 @router.post("/groups/{group_id}/members")
-def add_members(group_id: UUID, body: MembersBody, client: Client) -> MembersResponse:
-    changed = client.desk.change_members(client.tenant_id, group_id, body.lead_ids, add=True)
+async def add_members(group_id: UUID, body: MembersBody, client: Client) -> MembersResponse:
+    changed = await client.desk.change_members(client.tenant_id, group_id, body.lead_ids, add=True)
     return MembersResponse(
         changed=changed,
         group=GroupResponse.of(
-            next(item for item in client.desk.groups(client.tenant_id) if item.id == group_id)
+            next(item for item in await client.desk.groups(client.tenant_id) if item.id == group_id)
         ),
     )
 
 
 @router.post("/groups/{group_id}/members/remove")
-def remove_members(group_id: UUID, body: MembersBody, client: Client) -> MembersResponse:
-    changed = client.desk.change_members(client.tenant_id, group_id, body.lead_ids, add=False)
+async def remove_members(group_id: UUID, body: MembersBody, client: Client) -> MembersResponse:
+    changed = await client.desk.change_members(client.tenant_id, group_id, body.lead_ids, add=False)
     return MembersResponse(
         changed=changed,
         group=GroupResponse.of(
-            next(item for item in client.desk.groups(client.tenant_id) if item.id == group_id)
+            next(item for item in await client.desk.groups(client.tenant_id) if item.id == group_id)
         ),
     )

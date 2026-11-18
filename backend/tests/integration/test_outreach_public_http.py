@@ -1,8 +1,7 @@
 """The two public pages of the sending feature, over real HTTP and a real database (each
 organization's own): Google's return address, and the unsubscribe link in every email."""
 
-from collections.abc import Iterator
-from contextlib import ExitStack
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
@@ -12,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from connect.hosts.api.app import create_app
 from connect.modules.outreach.application.desk import Actor, SalesDesk
@@ -28,7 +27,7 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlTemplateStore,
 )
 from connect.modules.outreach.tests.fakes import CLIENT_ID, CLIENT_SECRET, FakeGoogle, state_of
-from connect.platform.persistence.databases import set_databases
+from connect.platform.persistence.databases import set_databases, shared_engine
 from connect.platform.persistence.engine import dispose_engine
 from connect.platform.security.secrets import SecretBox, generate_key
 from testsupport import DatabaseUrls, TenantDatabases
@@ -55,26 +54,29 @@ class Rig:
         self.secrets = SecretBox(key)
         self.google = google
         self.tenant = TENANT
-        self._stack = ExitStack()
-        self._sessions: dict[UUID, Session] = {}
+        self._engines: list[AsyncEngine] = []
+        self._sessions: dict[UUID, AsyncSession] = {}
 
     def use(self, tenant_id: UUID = TENANT) -> None:
         """Point `session` at this organization's database."""
         self.tenant = tenant_id
 
     @property
-    def session(self) -> Session:
+    def session(self) -> AsyncSession:
         """A session on the current organization's own database, kept for the test."""
         if self.tenant not in self._sessions:
-            self._sessions[self.tenant] = self._stack.enter_context(
-                self.tenant_dbs.session(self.tenant)
-            )
+            engine = shared_engine(self.tenant_dbs.url(self.tenant), null_pool=True)
+            self._engines.append(engine)
+            self._sessions[self.tenant] = AsyncSession(engine, expire_on_commit=False)
         return self._sessions[self.tenant]
 
-    def close(self) -> None:
-        self._stack.close()
+    async def close(self) -> None:
+        for session in self._sessions.values():
+            await session.close()
+        for engine in self._engines:
+            await engine.dispose()
 
-    def save_and_start(self) -> str:
+    async def save_and_start(self) -> str:
         """A mailbox with credentials saved and a sign-in link out. Returns its state."""
         self.use()
         desk = MailboxDesk(
@@ -84,13 +86,15 @@ class Rig:
             api_public_url=API,
             clock=lambda: NOW.replace(year=2099),
         )
-        desk.save_app(TENANT, administrator=True, client_id=CLIENT_ID, client_secret=CLIENT_SECRET)
+        await desk.save_app(
+            TENANT, administrator=True, client_id=CLIENT_ID, client_secret=CLIENT_SECRET
+        )
         # Dated far ahead so the link is still good when the real clock reads it.
-        url = desk.start(TENANT, administrator=True, user_id=USER)
-        self.session.commit()
+        url = await desk.start(TENANT, administrator=True, user_id=USER)
+        await self.session.commit()
         return state_of(url)
 
-    def hire(self, business: str) -> UUID:
+    async def hire(self, business: str) -> UUID:
         """Sam hired with one lead. Returns the lead's id."""
         self.use()
         desk = SalesDesk(
@@ -102,40 +106,42 @@ class Rig:
             groups=SqlGroupStore(self.session),
             clock=lambda: NOW,
         )
-        desk.hire(OWNER, TENANT, business_name=business)
-        lead = desk.add_lead(
+        await desk.hire(OWNER, TENANT, business_name=business)
+        lead = await desk.add_lead(
             TENANT,
             clean_lead(email="pat@example.com", first_name="Pat", last_name="", company="Acme"),
         )
-        self.session.commit()
+        await self.session.commit()
         return lead.id
 
-    def lead_status(self, lead_id: UUID) -> str:
+    async def lead_status(self, lead_id: UUID) -> str:
         self.use()
-        status = self.session.scalar(
+        status = await self.session.scalar(
             text("SELECT status FROM sales_leads WHERE id = :i"), {"i": lead_id}
         )
-        self.session.rollback()
+        await self.session.rollback()
         return str(status)
 
-    def mailbox_state(self) -> str:
+    async def mailbox_state(self) -> str:
         self.use()
-        found = self.session.execute(
-            text("SELECT state, pending_hash FROM sales_mailboxes WHERE tenant_id = :t"),
-            {"t": TENANT},
+        found = (
+            await self.session.execute(
+                text("SELECT state, pending_hash FROM sales_mailboxes WHERE tenant_id = :t"),
+                {"t": TENANT},
+            )
         ).one()
-        self.session.rollback()
+        await self.session.rollback()
         assert found.pending_hash == "" or found.state == "app_saved"
         return str(found.state)
 
 
 @pytest.fixture
-def rig(
+async def rig(
     database_urls: DatabaseUrls,
     admin_engine: Engine,
     tenant_dbs: TenantDatabases,
     clean_database: None,
-) -> Iterator[Rig]:
+) -> AsyncIterator[Rig]:
     with admin_engine.begin() as connection:
         for tenant_id, slug in ((TENANT, "example"), (OTHER, "other")):
             connection.execute(
@@ -150,7 +156,7 @@ def rig(
     key = generate_key()
     # The process keeps its database engines. Make sure this app uses the test databases.
     dispose_engine()
-    set_databases(None)
+    await set_databases(None)
     app = create_app(
         database_urls.settings(
             secret_key=key,
@@ -165,7 +171,7 @@ def rig(
     try:
         yield found
     finally:
-        found.close()
+        await found.close()
         dispose_engine()
 
 
@@ -179,23 +185,23 @@ def _go(rig: Rig, state: str, **query: str) -> tuple[int, dict[str, list[str]]]:
 # Google's return
 
 
-def test_google_sending_the_person_back_connects_the_mailbox_and_sends_them_to_sam(
+async def test_google_sending_the_person_back_connects_the_mailbox_and_sends_them_to_sam(
     rig: Rig,
 ) -> None:
-    state = rig.save_and_start()
+    state = await rig.save_and_start()
     status, query = _go(rig, state, code="the-code")
     assert status == 303
     assert query == {"mailbox": ["connected"], "address": ["pat@mailbox.example.test"]}
-    assert rig.mailbox_state() == "connected"
+    assert await rig.mailbox_state() == "connected"
     assert rig.google.connects[0]["code"] == "the-code"
     # Nothing landed in the other organization's database.
     rig.use(OTHER)
-    assert rig.session.scalar(text("SELECT count(*) FROM sales_mailboxes")) == 0
-    rig.session.rollback()
+    assert await rig.session.scalar(text("SELECT count(*) FROM sales_mailboxes")) == 0
+    await rig.session.rollback()
 
 
-def test_a_sign_in_link_cannot_be_used_twice_or_made_up(rig: Rig) -> None:
-    state = rig.save_and_start()
+async def test_a_sign_in_link_cannot_be_used_twice_or_made_up(rig: Rig) -> None:
+    state = await rig.save_and_start()
     _go(rig, state, code="the-code")
     status, query = _go(rig, state, code="another")
     assert (status, query["mailbox"]) == (303, ["error"])
@@ -205,33 +211,33 @@ def test_a_sign_in_link_cannot_be_used_twice_or_made_up(rig: Rig) -> None:
     assert forged["mailbox"] == ["error"] and "expired" in forged["message"][0]
 
 
-def test_a_person_who_cancels_at_google_is_told_and_the_link_is_used_up(rig: Rig) -> None:
-    state = rig.save_and_start()
+async def test_a_person_who_cancels_at_google_is_told_and_the_link_is_used_up(rig: Rig) -> None:
+    state = await rig.save_and_start()
     _, query = _go(rig, state, error="access_denied")
     assert query["mailbox"] == ["error"] and "cancelled" in query["message"][0]
     assert rig.google.connects == []
     # The link was used up by the cancel, so it cannot be tried afterwards.
     _, again = _go(rig, state, code="late")
     assert again["mailbox"] == ["error"]
-    assert rig.mailbox_state() == "app_saved"
+    assert await rig.mailbox_state() == "app_saved"
 
 
-def test_a_refusal_from_google_is_explained_in_the_redirect(rig: Rig) -> None:
+async def test_a_refusal_from_google_is_explained_in_the_redirect(rig: Rig) -> None:
     from connect.integrations.ports import MailboxAuthError
 
-    state = rig.save_and_start()
+    state = await rig.save_and_start()
     rig.google.connect_error = MailboxAuthError("Google did not accept the client secret.")
     _, query = _go(rig, state, code="c")
     assert query["mailbox"] == ["error"]
     assert query["message"] == ["Google did not accept the client secret."]
-    assert rig.mailbox_state() == "app_saved"
+    assert await rig.mailbox_state() == "app_saved"
 
 
 # The unsubscribe link
 
 
-def test_opening_the_link_changes_nothing_and_confirming_unsubscribes(rig: Rig) -> None:
-    lead = rig.hire("Example Supply Co")
+async def test_opening_the_link_changes_nothing_and_confirming_unsubscribes(rig: Rig) -> None:
+    lead = await rig.hire("Example Supply Co")
     token = make_token(rig.secrets, tenant_id=TENANT, lead_id=lead)
 
     page = rig.client.get(f"{UNSUB}/{token}")
@@ -241,30 +247,30 @@ def test_opening_the_link_changes_nothing_and_confirming_unsubscribes(rig: Rig) 
     assert page.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in page.headers["content-security-policy"]
     # A mail scanner that opens the link has not unsubscribed anyone.
-    assert rig.lead_status(lead) == "active"
+    assert await rig.lead_status(lead) == "active"
 
     done = rig.client.post(f"{UNSUB}/{token}")
     assert done.status_code == 200 and "You're unsubscribed" in done.text
-    assert rig.lead_status(lead) == "unsubscribed"
+    assert await rig.lead_status(lead) == "unsubscribed"
     # A mail app's one-click button posts the same way, and twice is harmless.
     again = rig.client.post(f"{UNSUB}/{token}", data={"List-Unsubscribe": "One-Click"})
     assert again.status_code == 200
     assert "You're not on the list" in rig.client.get(f"{UNSUB}/{token}").text
 
 
-def test_a_link_that_was_not_made_by_us_does_nothing(rig: Rig) -> None:
-    lead = rig.hire("Example Supply Co")
+async def test_a_link_that_was_not_made_by_us_does_nothing(rig: Rig) -> None:
+    lead = await rig.hire("Example Supply Co")
     token = make_token(rig.secrets, tenant_id=TENANT, lead_id=lead)
     other_key = make_token(SecretBox(generate_key()), tenant_id=TENANT, lead_id=lead)
     moved = token.replace(TENANT.hex, OTHER.hex, 1)
     for bad in (other_key, moved, "nonsense", token[:-2] + "xx"):
         assert rig.client.get(f"{UNSUB}/{bad}").status_code == 404
         assert rig.client.post(f"{UNSUB}/{bad}").status_code == 404
-    assert rig.lead_status(lead) == "active"
+    assert await rig.lead_status(lead) == "active"
 
 
-def test_the_business_name_cannot_inject_markup_into_the_page(rig: Rig) -> None:
-    lead = rig.hire("Evil <script>alert(1)</script> Co")
+async def test_the_business_name_cannot_inject_markup_into_the_page(rig: Rig) -> None:
+    lead = await rig.hire("Evil <script>alert(1)</script> Co")
     token = make_token(rig.secrets, tenant_id=TENANT, lead_id=lead)
     page = rig.client.get(f"{UNSUB}/{token}")
     assert "<script>" not in page.text

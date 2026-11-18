@@ -17,12 +17,12 @@ def require_tenant_access(principal: Principal, tenant_id: UUID) -> None:
         raise PermissionDeniedError("tenant access denied")
 
 
-def require_module(
+async def require_module(
     principal: Principal, access: ModuleAccess, tenant_id: UUID, module: str
 ) -> None:
     """Refuse a client whose tenant does not have this module. A module's routes call
     this after `require_tenant_access`. Staff are not limited by a tenant's modules."""
     if principal.kind == "staff":
         return
-    if module not in access.enabled(tenant_id):
+    if module not in await access.enabled(tenant_id):
         raise PermissionDeniedError("this module is not turned on for your organization")

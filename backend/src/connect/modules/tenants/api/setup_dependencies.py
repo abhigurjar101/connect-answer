@@ -5,13 +5,13 @@ People, memberships and invitations are in the control plane; the business profi
 branches and onboarding choices are in the tenant's own database (ADR-002).
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.application.people import People
 from connect.modules.tenants.application.setup import Actor, OrganizationSetup
@@ -34,7 +34,7 @@ from connect.platform.security.policies import require_tenant_access
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 from connect.platform.tenancy.directory import ModuleAccess, PeopleDirectory
 
-PeopleDirectoryFactory = Callable[[Session], PeopleDirectory]
+PeopleDirectoryFactory = Callable[[AsyncSession], PeopleDirectory]
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,9 +54,9 @@ class SetupHandlers:
 
 
 def build_setup_handlers(
-    session: Session,
+    session: AsyncSession,
     *,
-    tenant_session: Session,
+    tenant_session: AsyncSession,
     actor: Actor,
     tenant_id: UUID,
     directory: PeopleDirectory,
@@ -88,19 +88,19 @@ def get_tenant_runtime(request: Request) -> TenantRuntime:
     return runtime
 
 
-def get_setup_handlers(
+async def get_setup_handlers(
     tenant_id: UUID,
     principal: Annotated[Principal, Depends(get_principal)],
     settings: Annotated[Settings, Depends(get_request_settings)],
     runtime: Annotated[TenantRuntime, Depends(get_tenant_runtime)],
-) -> Iterator[SetupHandlers]:
+) -> AsyncIterator[SetupHandlers]:
     require_tenant_access(principal, tenant_id)
     databases = get_databases(settings)
     session = databases.control_plane()
     try:
-        if not role_enforces_rls(session):
+        if not await role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
-        apply_session_context(
+        await apply_session_context(
             session,
             principal_kind=principal.kind,
             tenant_id=tenant_id,
@@ -109,11 +109,11 @@ def get_setup_handlers(
         if principal.kind == "staff":
             actor = Actor(user_id=principal.user_id, is_staff=True, role=None)
         else:
-            membership = SqlMemberStore(session).get(tenant_id, principal.user_id)
+            membership = await SqlMemberStore(session).get(tenant_id, principal.user_id)
             if membership is None:
                 raise PermissionDeniedError("tenant access denied")
             actor = Actor(user_id=principal.user_id, is_staff=False, role=membership.role)
-        with databases.tenant(tenant_id) as tenant_session:
+        async with databases.tenant(tenant_id) as tenant_session:
             yield build_setup_handlers(
                 session,
                 tenant_session=tenant_session,
@@ -121,10 +121,10 @@ def get_setup_handlers(
                 tenant_id=tenant_id,
                 directory=runtime.people_directory(session),
             )
-            tenant_session.commit()
-        session.commit()
+            await tenant_session.commit()
+        await session.commit()
     except Exception:
-        session.rollback()
+        await session.rollback()
         raise
     finally:
-        session.close()
+        await session.close()

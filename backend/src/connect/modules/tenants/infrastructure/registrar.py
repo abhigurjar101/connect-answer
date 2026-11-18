@@ -8,7 +8,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.domain.tenant import (
     TenantId,
@@ -30,14 +30,14 @@ class SqlOrganizationRegistrar:
     """Sets the session's row-level security context. Use it on a session that serves
     one sign-up and nobody else."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def check(self, *, name: str, organization_type: str) -> None:
+    async def check(self, *, name: str, organization_type: str) -> None:
         validate_name(name)
         parse_organization_type(organization_type)
 
-    def open(
+    async def open(
         self,
         *,
         name: str,
@@ -51,7 +51,7 @@ class SqlOrganizationRegistrar:
         code = new_tenant_code()
         # No tenant list: only the registration policies can pass, and they allow this
         # one tenant and this one owner.
-        apply_session_context(
+        await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=tenant_id,
@@ -73,7 +73,7 @@ class SqlOrganizationRegistrar:
                 status="provisioning",
             )
         )
-        self._session.flush()
+        await self._session.flush()
         self._session.add(
             MembershipRow(
                 id=new_id(),
@@ -83,33 +83,35 @@ class SqlOrganizationRegistrar:
                 created_at=now,
             )
         )
-        self._session.flush()
+        await self._session.flush()
         return RegisteredOrganization(tenant_id=tenant_id, code=code, name=cleaned)
 
-    def start_onboarding(self, owner_user_id: UUID) -> int:
-        apply_session_context(
+    async def start_onboarding(self, owner_user_id: UUID) -> int:
+        await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=None,
             tenant_ids=frozenset(),
             user_id=owner_user_id,
         )
-        owned = self._session.scalars(
-            select(MembershipRow.tenant_id).where(
-                MembershipRow.user_id == owner_user_id, MembershipRow.role == "owner"
+        owned = (
+            await self._session.scalars(
+                select(MembershipRow.tenant_id).where(
+                    MembershipRow.user_id == owner_user_id, MembershipRow.role == "owner"
+                )
             )
         ).all()
         moved = 0
         for tenant_id in owned:
             # The update policy needs the row to be readable, so name the tenant here.
-            apply_session_context(
+            await apply_session_context(
                 self._session,
                 principal_kind="registration",
                 tenant_id=tenant_id,
                 tenant_ids=frozenset({tenant_id}),
                 user_id=owner_user_id,
             )
-            result = self._session.execute(
+            result = await self._session.execute(
                 update(TenantRow)
                 .where(
                     TenantRow.id == tenant_id,
@@ -121,8 +123,8 @@ class SqlOrganizationRegistrar:
             if isinstance(count, int) and count:
                 moved += count
                 # Verified: now the organization gets its own database.
-                queue_provisioning(self._session, tenant_id, now=utcnow())
-        apply_session_context(
+                await queue_provisioning(self._session, tenant_id, now=utcnow())
+        await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=None,

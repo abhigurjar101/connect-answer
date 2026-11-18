@@ -40,13 +40,13 @@ def organization_types() -> list[OrganizationTypeResponse]:
 
 
 @router.get("")
-def list_tenants(
+async def list_tenants(
     principal: Annotated[Principal, Depends(get_principal)],
     handlers: Annotated[TenantHandlers, Depends(get_handlers)],
     limit: Annotated[int, Query()] = 50,
     cursor: Annotated[UUID | None, Query()] = None,
 ) -> TenantListResponse:
-    page = handlers.list_tenants.execute(
+    page = await handlers.list_tenants.execute(
         tenant_ids=None if principal.kind == "staff" else principal.tenant_ids,
         limit=_limit(limit),
         cursor=cursor,
@@ -58,13 +58,13 @@ def list_tenants(
 
 
 @router.post("", status_code=201)
-def create_tenant(
+async def create_tenant(
     body: CreateTenantRequest,
     principal: Annotated[Principal, Depends(get_principal)],
     handlers: Annotated[TenantHandlers, Depends(get_handlers)],
 ) -> TenantResponse:
     require_staff(principal)
-    tenant = handlers.create_tenant.execute(
+    tenant = await handlers.create_tenant.execute(
         CreateTenantCommand(
             name=body.name,
             slug=body.slug,
@@ -75,24 +75,24 @@ def create_tenant(
 
 
 @router.get("/{tenant_id}")
-def get_tenant(
+async def get_tenant(
     tenant_id: UUID,
     principal: Annotated[Principal, Depends(get_principal)],
     handlers: Annotated[TenantHandlers, Depends(get_handlers)],
 ) -> TenantResponse:
     require_tenant_access(principal, tenant_id)
-    return TenantResponse.from_tenant(handlers.get_tenant.execute(tenant_id))
+    return TenantResponse.from_tenant(await handlers.get_tenant.execute(tenant_id))
 
 
 @router.post("/{tenant_id}/memberships", status_code=201)
-def add_membership(
+async def add_membership(
     tenant_id: UUID,
     body: AddMembershipRequest,
     principal: Annotated[Principal, Depends(get_principal)],
     handlers: Annotated[TenantHandlers, Depends(get_handlers)],
 ) -> MembershipResponse:
     require_staff(principal)
-    membership = handlers.add_membership.execute(
+    membership = await handlers.add_membership.execute(
         AddMembershipCommand(tenant_id=tenant_id, user_id=body.user_id, role=body.role)
     )
     return MembershipResponse.from_membership(membership)

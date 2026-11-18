@@ -1,7 +1,6 @@
 """Concierge use cases."""
 
-from collections.abc import Generator
-from contextlib import closing
+from collections.abc import AsyncGenerator
 
 import structlog
 
@@ -28,6 +27,7 @@ from connect.modules.concierge.domain.contact import (
 from connect.modules.concierge.domain.conversation import ChatMessage, validate_history
 from connect.modules.concierge.domain.lead import validate_lead
 from connect.platform.common.errors import RateLimitedError
+from connect.platform.common.threads import iterate_in_thread
 
 _log = structlog.get_logger()
 
@@ -42,7 +42,7 @@ class SubmitLead:
         self._desk = desk
         self._limits = limits
 
-    def execute(self, command: SubmitLeadCommand) -> None:
+    async def execute(self, command: SubmitLeadCommand) -> None:
         if not self._limits.submissions.allow(command.client_key):
             raise RateLimitedError(SUBMISSIONS_RATE_LIMITED)
         if command.website.strip():
@@ -55,7 +55,7 @@ class SubmitLead:
             message=command.message,
             require_email=True,
         )
-        self._desk.submit_lead(lead, "contact_form")
+        await self._desk.submit_lead(lead, "contact_form")
 
 
 class ConciergeChat:
@@ -71,7 +71,7 @@ class ConciergeChat:
         self._limits = limits
         self._system_prompt = system_prompt
 
-    def open(self, command: ChatCommand) -> Generator[ChatEvent]:
+    def open(self, command: ChatCommand) -> AsyncGenerator[ChatEvent]:
         """Check the caller and the history, then return the event stream.
 
         Limit and validation failures raise here, before any event exists. Later
@@ -82,11 +82,11 @@ class ConciergeChat:
         history = validate_history(command.messages)
         return self._run(history, command.client_key)
 
-    def _run(
+    async def _run(
         self,
         history: list[ChatMessage],
         client_key: str,
-    ) -> Generator[ChatEvent]:
+    ) -> AsyncGenerator[ChatEvent]:
         try:
             conversation = self._model.start(
                 system=self._system_prompt,
@@ -98,12 +98,15 @@ class ConciergeChat:
                 end: LlmTurnEnd | None = None
                 try:
                     # Closing the turn stops the model stream when the visitor leaves.
-                    with closing(conversation.stream_turn()) as parts:
-                        for part in parts:
+                    parts = iterate_in_thread(conversation.stream_turn())
+                    try:
+                        async for part in parts:
                             if isinstance(part, LlmTextDelta):
                                 yield ChatEvent.delta(part.text)
                             else:
                                 end = part
+                    finally:
+                        await parts.aclose()
                 except LlmMalformedOutput:
                     malformed += 1
                     if malformed > MAX_MALFORMED_TURNS:
@@ -116,8 +119,9 @@ class ConciergeChat:
                     break
                 results: list[LlmToolResult] = []
                 for call in end.tool_calls:
-                    outcome = self._tools.run(call, client_key=client_key)
-                    yield from outcome.events
+                    outcome = await self._tools.run(call, client_key=client_key)
+                    for event in outcome.events:
+                        yield event
                     results.append(
                         LlmToolResult(
                             call_id=call.id,

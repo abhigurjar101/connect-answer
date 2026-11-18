@@ -3,15 +3,15 @@
 from datetime import datetime
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.identity.application.services import LOGIN_FAILED
 from connect.modules.identity.infrastructure.models import AuthEventRow
 from connect.platform.alerts.alerts import Finding
 
 
-def repeated_sign_in_failures(
-    session: Session, *, since: datetime, per_account: int, per_address: int
+async def repeated_sign_in_failures(
+    session: AsyncSession, *, since: datetime, per_account: int, per_address: int
 ) -> list[Finding]:
     """One account or one network address failing to sign in again and again.
 
@@ -22,7 +22,7 @@ def repeated_sign_in_failures(
         (AuthEventRow.subject_hash, per_account, "account"),
         (AuthEventRow.client_hash, per_address, "address"),
     ):
-        rows = session.execute(
+        rows = await session.execute(
             select(column, func.count().label("failures"))
             .where(
                 AuthEventRow.event_type == LOGIN_FAILED,

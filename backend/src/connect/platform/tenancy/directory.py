@@ -33,9 +33,9 @@ class TenantLabel:
 class TenantCatalog(Protocol):
     """Names and states of tenants, for modules that list work by tenant."""
 
-    def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]: ...
+    async def describe(self, tenant_ids: list[UUID]) -> dict[UUID, TenantLabel]: ...
 
-    def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
+    async def page(self, *, query: str, limit: int, offset: int) -> tuple[list[TenantLabel], int]:
         """Tenants whose name or code contains `query`, by name, and how many match."""
         ...
 
@@ -43,11 +43,11 @@ class TenantCatalog(Protocol):
 class ModuleAccess(Protocol):
     """Which product modules a tenant has. Staff set this in the admin portal."""
 
-    def enabled(self, tenant_id: UUID) -> frozenset[str]: ...
+    async def enabled(self, tenant_id: UUID) -> frozenset[str]: ...
 
 
 class MembershipDirectory(Protocol):
-    def tenants_for(self, user_id: UUID) -> list[TenantAccess]: ...
+    async def tenants_for(self, user_id: UUID) -> list[TenantAccess]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,11 +58,11 @@ class RegisteredOrganization:
 
 
 class OrganizationRegistrar(Protocol):
-    def check(self, *, name: str, organization_type: str) -> None:
+    async def check(self, *, name: str, organization_type: str) -> None:
         """Raise `ValidationError` when the name or the type would be refused."""
         ...
 
-    def open(
+    async def open(
         self,
         *,
         name: str,
@@ -73,7 +73,7 @@ class OrganizationRegistrar(Protocol):
         """Create a tenant that is pending verification, owned by this person."""
         ...
 
-    def start_onboarding(self, owner_user_id: UUID) -> int:
+    async def start_onboarding(self, owner_user_id: UUID) -> int:
         """Move the person's pending tenants on to onboarding. Returns how many moved."""
         ...
 
@@ -89,11 +89,11 @@ class InvitationPreview:
 class InvitationDesk(Protocol):
     """Used while the invited person is not signed in. The tenants module implements it."""
 
-    def preview(self, token: str) -> InvitationPreview | None:
+    async def preview(self, token: str) -> InvitationPreview | None:
         """The open invitation this token belongs to, or None."""
         ...
 
-    def accept(self, token: str, user_id: UUID, *, now: datetime) -> bool:
+    async def accept(self, token: str, user_id: UUID, *, now: datetime) -> bool:
         """Add the membership the invitation names and close it. False if it is not open."""
         ...
 
@@ -108,9 +108,9 @@ class PersonSummary:
 class PeopleDirectory(Protocol):
     """Names and addresses of account holders. The identity module implements it."""
 
-    def describe(self, user_ids: list[UUID]) -> dict[UUID, PersonSummary]: ...
+    async def describe(self, user_ids: list[UUID]) -> dict[UUID, PersonSummary]: ...
 
-    def find_by_email(self, email: str) -> PersonSummary | None: ...
+    async def find_by_email(self, email: str) -> PersonSummary | None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,10 +123,10 @@ class OrganizationInvitationPreview:
 class OrganizationInvitationDesk(Protocol):
     """An invitation from staff to register an organization. The tenants module implements it."""
 
-    def preview(self, token: str) -> OrganizationInvitationPreview | None:
+    async def preview(self, token: str) -> OrganizationInvitationPreview | None:
         """The open invitation this token belongs to, or None."""
         ...
 
-    def close(self, token: str, *, now: datetime) -> bool:
+    async def close(self, token: str, *, now: datetime) -> bool:
         """Mark the invitation accepted. False if it is not open."""
         ...

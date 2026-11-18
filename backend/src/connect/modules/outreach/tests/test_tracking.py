@@ -127,22 +127,24 @@ def test_open_and_click_links_are_signed() -> None:
 # The email itself
 
 
-def _sent_world(**settings: object) -> World:
+async def _sent_world(**settings: object) -> World:
     world = World()
-    _ready(world, leads=1, **settings)
-    world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=1, **settings)
+    await world.sender.run(TENANT, administrator=True)
     return world
 
 
-def test_a_real_email_has_an_html_copy_with_an_open_image_and_the_text_copy_stays_plain() -> None:
+async def test_a_real_email_has_an_html_copy_with_an_open_image_and_the_text_copy_stays_plain() -> (
+    None
+):
     world = World()
-    _ready(world, leads=1)
-    world.desk.save_template(
+    await _ready(world, leads=1)
+    await world.desk.save_template(
         world.agents.rows[TENANT].hired_by and _owner(),
         TENANT,
         _template("Hi {{firstName}}, details at https://example.com/info ."),
     )
-    world.sender.run(TENANT, administrator=True)
+    await world.sender.run(TENANT, administrator=True)
     raw = world.google.sent[0]
     page = _html(raw)
     assert "/api/v1/outreach/t/o/" in page
@@ -167,21 +169,21 @@ def _template(body: str):  # type: ignore[no-untyped-def]
     return clean_template(subject="Quick question, {{firstName}}", body=body)
 
 
-def test_switching_tracking_off_sends_plain_text_only() -> None:
-    world = _sent_world(track_opens=False)
+async def test_switching_tracking_off_sends_plain_text_only() -> None:
+    world = await _sent_world(track_opens=False)
     assert _message(world.google.sent[0]).get_body(preferencelist=("html",)) is None
 
 
-def test_a_test_email_is_plain_text_only() -> None:
+async def test_a_test_email_is_plain_text_only() -> None:
     world = World()
-    _ready(world, leads=1, test_mode=True)
-    world.sender.run(TENANT, administrator=True)
+    await _ready(world, leads=1, test_mode=True)
+    await world.sender.run(TENANT, administrator=True)
     raw = world.google.sent[0]
     assert b"/t/o/" not in raw and b"text/html" not in raw
 
 
-def test_the_tracking_links_name_the_email_that_was_sent() -> None:
-    world = _sent_world()
+async def test_the_tracking_links_name_the_email_that_was_sent() -> None:
+    world = await _sent_world()
     [send] = world.sends.rows.values()
     page = _html(world.google.sent[0])
     marker = "/api/v1/outreach/t/o/"
@@ -193,21 +195,25 @@ def test_the_tracking_links_name_the_email_that_was_sent() -> None:
 # Recording visits
 
 
-def test_only_a_real_sent_email_can_be_recorded() -> None:
-    world = _sent_world()
+async def test_only_a_real_sent_email_can_be_recorded() -> None:
+    world = await _sent_world()
     [send] = world.sends.rows.values()
-    assert world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
-    assert not world.tracking.record(TENANT, uuid4(), kind="open", url="", user_agent="Chrome")
-    assert not world.tracking.record(UUID(int=5), send.id, kind="open", url="", user_agent="Chrome")
+    assert await world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
+    assert not await world.tracking.record(
+        TENANT, uuid4(), kind="open", url="", user_agent="Chrome"
+    )
+    assert not await world.tracking.record(
+        UUID(int=5), send.id, kind="open", url="", user_agent="Chrome"
+    )
     assert len(world.events.rows) == 1
 
 
-def test_a_visit_right_after_sending_is_marked_as_a_machine() -> None:
-    world = _sent_world()
+async def test_a_visit_right_after_sending_is_marked_as_a_machine() -> None:
+    world = await _sent_world()
     [send] = world.sends.rows.values()
-    world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
+    await world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
     world.advance(minutes=10)
-    world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
+    await world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
     assert [event.likely_scanner for event in world.events.rows] == [True, False]
 
 
@@ -243,12 +249,12 @@ def test_the_download_quotes_formulas_in_imported_names() -> None:
 # The summary email
 
 
-def test_the_summary_goes_to_the_mailbox_after_the_working_day_once() -> None:
-    world = _sent_world(summary="daily")
-    assert world.summary.send(TENANT, only_if_due=True) is False  # 10:00 in New York
+async def test_the_summary_goes_to_the_mailbox_after_the_working_day_once() -> None:
+    world = await _sent_world(summary="daily")
+    assert await world.summary.send(TENANT, only_if_due=True) is False  # 10:00 in New York
     world.advance(hours=8)  # 18:00
-    assert world.summary.send(TENANT, only_if_due=True) is True
-    assert world.summary.send(TENANT, only_if_due=True) is False
+    assert await world.summary.send(TENANT, only_if_due=True) is True
+    assert await world.summary.send(TENANT, only_if_due=True) is False
     summary = world.google.sent[-1]
     message = _message(summary)
     assert message["To"] == "pat@mailbox.example.test"
@@ -256,31 +262,31 @@ def test_the_summary_goes_to_the_mailbox_after_the_working_day_once() -> None:
     assert world.agents.rows[TENANT].settings.summary_sent_on is not None
 
 
-def test_the_weekly_summary_waits_for_monday() -> None:
-    world = _sent_world(summary="weekly")
+async def test_the_weekly_summary_waits_for_monday() -> None:
+    world = await _sent_world(summary="weekly")
     world.advance(hours=8)  # Tuesday evening
-    assert world.summary.send(TENANT, only_if_due=True) is False
+    assert await world.summary.send(TENANT, only_if_due=True) is False
     world.now = datetime(2026, 11, 23, 23, 0, tzinfo=NOW.tzinfo)  # Monday 18:00 in New York
-    assert world.summary.send(TENANT, only_if_due=True) is True
+    assert await world.summary.send(TENANT, only_if_due=True) is True
 
 
-def test_no_summary_when_it_is_off_and_a_manual_one_needs_a_mailbox() -> None:
-    world = _sent_world()
+async def test_no_summary_when_it_is_off_and_a_manual_one_needs_a_mailbox() -> None:
+    world = await _sent_world()
     world.advance(hours=8)
-    assert world.summary.send(TENANT, only_if_due=True) is False
-    assert world.summary.send(TENANT, only_if_due=False) is True
+    assert await world.summary.send(TENANT, only_if_due=True) is False
+    assert await world.summary.send(TENANT, only_if_due=False) is True
     world.mailboxes.rows.pop(TENANT)
     with pytest.raises(ConflictError):
-        world.summary.send(TENANT, only_if_due=False)
+        await world.summary.send(TENANT, only_if_due=False)
 
 
-def test_saving_settings_keeps_the_day_the_summary_last_went() -> None:
-    world = _sent_world(summary="daily")
+async def test_saving_settings_keeps_the_day_the_summary_last_went() -> None:
+    world = await _sent_world(summary="daily")
     world.advance(hours=8)
-    world.summary.send(TENANT, only_if_due=True)
+    await world.summary.send(TENANT, only_if_due=True)
     sent_on = world.agents.rows[TENANT].settings.summary_sent_on
     saved = replace(world.agents.rows[TENANT].settings, summary_sent_on=None, daily_cap=30)
     from connect.modules.outreach.tests.fakes import OWNER
 
-    world.desk.update_settings(OWNER, TENANT, saved)
+    await world.desk.update_settings(OWNER, TENANT, saved)
     assert world.agents.rows[TENANT].settings.summary_sent_on == sent_on

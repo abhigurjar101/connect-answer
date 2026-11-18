@@ -3,13 +3,18 @@
 Blueprint 08 §7 and 20 §5.1: `/health/live` answers while the process runs; `/health/ready`
 and `/health/startup` answer 200 only while `ready()` is true (the control plane and the
 platform database can be reached). A tenant database is never checked.
+
+The probes are served from a thread; `ready()` is a coroutine run on the host's event loop,
+where its database engines live, and must answer within five seconds.
 """
 
 from __future__ import annotations
 
+import asyncio
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import structlog
 
@@ -22,24 +27,29 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def start_health_server(port: int, ready: Callable[[], bool]) -> ThreadingHTTPServer | None:
-    """Serve the probes on `port`. On a machine running several hosts at once (local
-    development) the port may be taken: the process then runs without probes."""
+Ready = Callable[[], Coroutine[Any, Any, bool]]
+
+
+def start_health_server(port: int, ready: Ready) -> ThreadingHTTPServer | None:
+    """Serve the probes on `port`. Call from inside the host's event loop. On a machine
+    running several hosts at once (local development) the port may be taken: the process
+    then runs without probes."""
+    loop = asyncio.get_running_loop()
     try:
-        return _start(port, ready)
+        return _start(port, lambda: asyncio.run_coroutine_threadsafe(ready(), loop).result(5))
     except OSError:
         log.warning("health.port_in_use", port=port)
         return None
 
 
-def _start(port: int, ready: Callable[[], bool]) -> ThreadingHTTPServer:
+def _start(port: int, ready: Callable[[], object]) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             if self.path == "/health/live":
                 ok = True
             elif self.path in ("/health/ready", "/health/startup"):
                 try:
-                    ok = ready()
+                    ok = ready() is True
                 except Exception:
                     ok = False
             else:
