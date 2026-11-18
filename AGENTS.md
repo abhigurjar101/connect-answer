@@ -8,7 +8,7 @@ The target architecture is the approved platform blueprint. What we adopt from i
 
 Connect Answer is a modular monolith on Azure (ADR-004). Its processes are the API, the outbox worker, the scheduler, and the release-time migration runner `connect-migrate`; the BFF, workflow worker and intelligence hosts are being added.
 
-The web client is one Vite app today (clients use `/app`, staff use `/admin`); it is moving to four apps under `ui/apps` (ADR-008).
+The frontend is the pnpm workspace in `ui/` (blueprint ADR-008): `ui/apps/marketing-web` (public site and website chat), `ui/apps/main-web` (client sign-in and the `/app` workspace, signed in through the BFF), `ui/apps/admin-web` (staff portal at `/admin`) and `ui/apps/mobile` (Expo). Shared code lives in `ui/packages/*`; no app imports another app. Check it with `tools/verify-ui.ps1`.
 
 Modules: `tenants`, `identity`, `plans`, `concierge`, `outreach`. Add another module when its first use case is being built, using the layout in `backend/src/connect/modules/README.md`.
 

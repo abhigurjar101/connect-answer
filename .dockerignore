@@ -15,8 +15,6 @@ AIDocs
 deploy
 infrastructure/providers
 infrastructure/environments
-frontend/tests/playwright-report
-frontend/tests/test-results
 ui/tests/playwright-report
 ui/tests/test-results
 **/*.tfstate

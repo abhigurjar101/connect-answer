@@ -6,7 +6,7 @@ Connect Answer hires AI employees for a tenant: Sales, Service, Billing, and Int
 
 - `backend/` — FastAPI API, outbox worker, and APScheduler process
 - `database/` — Alembic migrations, row-level security, and synthetic seed data
-- `frontend/` — one Vite + React app, with `/app` for clients and `/admin` for staff
+- `ui/` — pnpm workspace: `apps/marketing-web` (public site and chat), `apps/main-web` (client sign-in and `/app`), `apps/admin-web` (staff `/admin`), `apps/mobile` (Expo), shared `packages/*`, Playwright in `tests/`
 - `contracts/openapi.json` — exported from the API
 - `AIDocs/` — product and engineering documents
 - `.ai/` — developer-agent rules, separate from the product AI runtime

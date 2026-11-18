@@ -1,0 +1,178 @@
+/**
+ * The production browser session: the BFF host (Ory Hydra + PKCE) holds the tokens
+ * server side; the browser only has the BFF's HttpOnly cookie (decision 006, D6).
+ *
+ *   GET  {bff}/bff/session         200 { authenticated, user_id, tenant_key, expires_at } | 401
+ *   GET  {bff}/bff/login?return_to starts sign-in (a browser navigation)
+ *   POST {bff}/bff/hydra/login     the login page answers Hydra's login challenge
+ *   POST {bff}/bff/logout          { logout_url }
+ *   *    {bff}/bff/api/<path>      the API, with `X-Connect-Bff: 1` on every write
+ *
+ * `{bff}` is the BFF origin; "" means the app's own origin (production). Nothing here
+ * touches browser storage, and no token ever reaches page code.
+ */
+import type { SessionAdapter } from "./index";
+
+/** The CSRF header the BFF checks on every state-changing request (decision D6). */
+export const BFF_CSRF_HEADER = { "x-connect-bff": "1" } as const;
+
+export interface BffSessionSnapshot {
+  authenticated: boolean;
+  user_id: string;
+  tenant_key: string | null;
+  expires_at: string;
+}
+
+export interface BffTenantChoice {
+  key: string;
+  name: string;
+}
+
+export type HydraLoginResult =
+  | { kind: "redirect"; redirectTo: string }
+  | { kind: "choose_tenant"; tenants: BffTenantChoice[] }
+  | { kind: "error"; status: number; code: string; message: string };
+
+export interface BffClientOptions {
+  /** BFF origin, e.g. `http://localhost:8010`. "" (the default) is the app's own origin. */
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  /** How the browser leaves the page. Defaults to `window.location.assign`. */
+  navigate?: (url: string) => void;
+}
+
+const GENERIC = "Sign-in did not complete. Try again.";
+
+function trim(value: string | undefined): string {
+  return (value ?? "").replace(/\/+$/, "");
+}
+
+/** Reads `{ error: { code, message } }`, the BFF's error body. */
+async function readError(response: Response): Promise<{ code: string; message: string; body: unknown }> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  const error = (body as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+  return {
+    code: typeof error?.code === "string" ? error.code : "error",
+    message: typeof error?.message === "string" ? error.message : GENERIC,
+    body,
+  };
+}
+
+export function createBffClient(options: BffClientOptions = {}) {
+  const base = trim(options.baseUrl);
+  const doFetch = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const navigate = options.navigate ?? ((url: string) => window.location.assign(url));
+
+  return {
+    baseUrl: base,
+
+    /** Where the API lives behind the BFF; `/api/v1/x` becomes `/bff/api/x`. */
+    rewriteApiPath: (path: string) => path.replace(/^\/api\/v1(?=\/|$)/, "/bff/api"),
+
+    /** The URL that starts sign-in. `returnTo` is a relative path or our own origin's URL. */
+    loginUrl: (returnTo: string) => `${base}/bff/login?return_to=${encodeURIComponent(returnTo)}`,
+
+    /** Starts sign-in: the browser goes to the BFF, then Hydra, then back to the login page. */
+    startLogin(returnTo: string) {
+      navigate(`${base}/bff/login?return_to=${encodeURIComponent(returnTo)}`);
+    },
+
+    /** The BFF's session, or null when nobody is signed in. Throws when unreachable. */
+    async session(): Promise<BffSessionSnapshot | null> {
+      const response = await doFetch(`${base}/bff/session`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+      });
+      if (response.status === 401) return null;
+      if (!response.ok) throw new Error(`bff session returned ${response.status}`);
+      const body = (await response.json()) as BffSessionSnapshot;
+      return body.authenticated ? body : null;
+    },
+
+    /** Answers Hydra's login challenge with the person's credentials. */
+    async submitLogin(input: {
+      loginChallenge: string;
+      email: string;
+      password: string;
+      tenantKey?: string;
+    }): Promise<HydraLoginResult> {
+      let response: Response;
+      try {
+        response = await doFetch(`${base}/bff/hydra/login`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
+          body: JSON.stringify({
+            login_challenge: input.loginChallenge,
+            email: input.email,
+            password: input.password,
+            ...(input.tenantKey ? { tenant_key: input.tenantKey } : {}),
+          }),
+        });
+      } catch {
+        return {
+          kind: "error",
+          status: 0,
+          code: "network",
+          message: "We couldn't reach the server. Check your connection and try again.",
+        };
+      }
+      if (response.ok) {
+        const body = (await response.json()) as { redirect_to?: unknown };
+        if (typeof body.redirect_to === "string") return { kind: "redirect", redirectTo: body.redirect_to };
+        return { kind: "error", status: response.status, code: "error", message: GENERIC };
+      }
+      const { code, message, body } = await readError(response);
+      if (response.status === 409 && code === "choose_tenant") {
+        const raw = (body as { tenants?: unknown } | undefined)?.tenants;
+        const tenants = Array.isArray(raw)
+          ? raw.flatMap((item: unknown) => {
+              const entry = item as { key?: unknown; name?: unknown } | null;
+              return typeof entry?.key === "string"
+                ? [{ key: entry.key, name: typeof entry.name === "string" ? entry.name : entry.key }]
+                : [];
+            })
+          : [];
+        return { kind: "choose_tenant", tenants };
+      }
+      return { kind: "error", status: response.status, code, message };
+    },
+
+    /** Ends the BFF session and sends the browser to the identity provider's logout. */
+    async logout(): Promise<void> {
+      const response = await doFetch(`${base}/bff/logout`, {
+        method: "POST",
+        credentials: "include",
+        headers: { accept: "application/json", ...BFF_CSRF_HEADER },
+      });
+      if (!response.ok) throw new Error(`bff logout returned ${response.status}`);
+      const body = (await response.json().catch(() => ({}))) as { logout_url?: unknown };
+      if (typeof body.logout_url === "string") navigate(body.logout_url);
+    },
+  };
+}
+
+export type BffClient = ReturnType<typeof createBffClient>;
+
+/**
+ * The production session adapter. The BFF snapshot carries ids only, so `toSession`
+ * turns it into the app's session shape (main-web asks the API for `/auth/me`).
+ */
+export function createBffSessionAdapter<TSession>(
+  client: BffClient,
+  toSession: (snapshot: BffSessionSnapshot) => Promise<TSession>,
+): SessionAdapter<TSession> {
+  return {
+    kind: "bff",
+    async load() {
+      const snapshot = await client.session();
+      return snapshot ? toSession(snapshot) : null;
+    },
+    signOut: () => client.logout(),
+  };
+}

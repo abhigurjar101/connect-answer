@@ -159,9 +159,9 @@ The Tax ID and NPI are business identifiers, not patient information. No patient
 
 ## Web pages
 
-In `frontend/apps/web/src/features/workspace`: `/app` (setup checklist), `/app/profile`, `/app/branches`, `/app/users`. `/accept-invite` is in `features/auth`.
+In `ui/apps/main-web/src/features/workspace`: `/app` (setup checklist), `/app/profile`, `/app/branches`, `/app/users`. `/accept-invite` is in `features/auth`.
 
-In `frontend/apps/web/src/features/admin`: `/admin` (tenants), `/admin/tenants/{id}`, `/admin/notifications`, `/admin/modules`, `/admin/billing`, `/admin/invitations`, `/admin/roles`, `/admin/audit`. Every list uses `DataTable.tsx`, which pages and sorts; the server pages the tenant, module access, invitation, and audit lists. `staffAuth.tsx` holds staff sign-in: Microsoft sign-in with PKCE when `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, and `VITE_ENTRA_API_SCOPE` are set, and a local sign-in on a developer's machine otherwise.
+In `ui/apps/admin-web/src/features/admin`: `/admin` (tenants), `/admin/tenants/{id}`, `/admin/notifications`, `/admin/modules`, `/admin/billing`, `/admin/invitations`, `/admin/roles`, `/admin/audit`. Every list uses `EnterpriseDataGrid` from `@connect/data-grid`, which pages and sorts; the server pages the tenant, module access, invitation, and audit lists. `app/staffAuth.tsx` holds staff sign-in: Microsoft sign-in with PKCE when `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, and `VITE_ENTRA_API_SCOPE` are set, and a local sign-in on a developer's machine otherwise.
 
 ## Not built yet
 

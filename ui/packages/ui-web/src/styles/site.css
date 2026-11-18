@@ -1,0 +1,147 @@
+/* Public site base, shared by marketing-web and the main-web sign-in pages. Scoped under
+   .landing so app screens are unaffected. Moved out of the marketing home stylesheet. */
+
+html {
+  scroll-behavior: smooth;
+}
+
+.landing {
+  --gutter: clamp(20px, 4vw, 56px);
+  --header-height: 72px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-x: clip;
+}
+
+.landing,
+.landing *,
+.landing *::before,
+.landing *::after {
+  box-sizing: border-box;
+}
+
+.landing [id] {
+  scroll-margin-top: var(--header-height);
+}
+
+.landing .wrap {
+  width: min(1200px, calc(100% - 2 * var(--gutter)));
+  margin: 0 auto;
+}
+
+.landing h1,
+.landing h2,
+.landing h3,
+.landing p,
+.landing ul,
+.landing ol,
+.landing dl,
+.landing dd {
+  margin: 0;
+}
+
+.landing ul,
+.landing ol {
+  list-style: none;
+  padding: 0;
+}
+
+.landing h1,
+.landing h2 {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+.landing h1 {
+  font-size: clamp(2.75rem, 5.6vw, 5rem);
+  line-height: 1.02;
+}
+
+.landing h2 {
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  line-height: 1.06;
+}
+
+.landing h3 {
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.landing h1 em,
+.landing h2 em {
+  color: var(--color-accent);
+  font-style: italic;
+}
+
+.landing .eyebrow {
+  margin-bottom: var(--space-4);
+}
+
+.landing .lede {
+  max-width: 44rem;
+  margin-top: var(--space-5);
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  text-wrap: pretty;
+}
+
+.landing .fine-print {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.landing .skip {
+  z-index: 40;
+  color: var(--color-ink);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.landing :focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.landing .hero :focus-visible,
+.landing .section-night :focus-visible,
+.landing .site-footer :focus-visible,
+.landing .site-header[data-scrolled="false"] :focus-visible {
+  outline-color: var(--color-accent-bright);
+}
+
+.landing .closing :focus-visible {
+  outline-color: var(--color-ink);
+}
+
+/* Logo: the light-background version shows once the header turns light. */
+
+.brand-logo {
+  display: inline-flex;
+}
+
+.brand-logo img {
+  display: block;
+  width: auto;
+  height: 36px;
+}
+
+.brand-logo img.brand-logo-light,
+.site-header[data-scrolled="true"] .brand-logo img.brand-logo-dark {
+  display: none;
+}
+
+.site-header[data-scrolled="true"] .brand-logo img.brand-logo-light {
+  display: block;
+}

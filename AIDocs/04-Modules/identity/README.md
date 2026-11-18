@@ -93,7 +93,7 @@ Outbox: the four `identity.*` events above, each carrying only a user id.
 
 ## Web pages
 
-In `frontend/apps/web/src/features/auth`: `/register`, `/verify-email`, `/login`, `/forgot-password`, `/reset-password`, `/accept-invite`. `api.ts` is the only file that calls these routes.
+In `ui/apps/main-web/src/features/auth`: `/register`, `/verify-email`, `/login`, `/forgot-password`, `/reset-password`, `/accept-invite`. `api.ts` is the only file that calls these routes.
 
 - The page holds no token. Every call sends the cookie with `credentials: "include"`, and nothing is written to local or session storage.
 - The emailed token is read from the address once and removed from the address bar and the history entry before the request is made.

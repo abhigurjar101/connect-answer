@@ -1,0 +1,46 @@
+{
+  "name": "@connect/mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Expo SDK 56 + Expo Router vertical slice: sign-in, home, profile. Shares contracts and Zod schemas; no DOM, no Tailwind.",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "lint": "eslint app src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@connect/api-client": "workspace:*",
+    "@connect/auth-core": "workspace:*",
+    "@connect/design-tokens": "workspace:*",
+    "@connect/forms": "workspace:*",
+    "@expo/metro-runtime": "~56.0.21",
+    "expo": "~56.0.24",
+    "expo-constants": "~56.0.27",
+    "expo-linking": "~56.0.19",
+    "expo-router": "~56.2.22",
+    "expo-secure-store": "~56.0.4",
+    "expo-status-bar": "~56.0.4",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-native": "0.85.3",
+    "react-native-reanimated": "4.3.1",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-web": "~0.21.0",
+    "react-native-worklets": "0.8.3",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "@react-native/metro-config": "0.85.3",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

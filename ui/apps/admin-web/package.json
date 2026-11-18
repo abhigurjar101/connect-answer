@@ -1,0 +1,49 @@
+{
+  "name": "@connect/admin-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Staff portal (feature admin). Staff sign in with Microsoft Entra (MSAL dev adapter).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "^4.30.0",
+    "@connect/api-client": "workspace:*",
+    "@connect/cache-policy": "workspace:*",
+    "@connect/data-grid": "workspace:*",
+    "@connect/permissions": "workspace:*",
+    "@connect/route-manifest": "workspace:*",
+    "@connect/telemetry": "workspace:*",
+    "@connect/ui-web": "workspace:*",
+    "@connect/utilities": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-router": "catalog:"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "@connect/design-tokens": "workspace:*",
+    "@rolldown/plugin-babel": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
