@@ -1,16 +1,32 @@
+# Connect Answer CI/CD (Azure DevOps). Pull requests run the three gates. A merge to main also
+# builds, signs and pushes every image, then releases to stage and (after approval) prod.
+# Rollback: AIDocs/09-Deployment/Runbooks/rollback.md (previous digests, no rebuild).
+name: $(Date:yyyyMMdd)$(Rev:.r)
+
 trigger:
+  batch: true
   branches:
     include:
-      - master
       - main
+  paths:
+    exclude:
+      - deploy/overlays/*/kustomization.yaml
+      - deploy/config/*/release.env
 
 pr:
   branches:
     include:
-      - master
       - main
+
+variables:
+  - template: .azuredevops/pipelines/templates/variables.yml
+  # LAST_RESTORE_DRILL_DATE and other release settings. Never secrets for the app itself.
+  - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/main') }}:
+      - group: connect-release
 
 stages:
   - template: .azuredevops/pipelines/ci-backend.yml
   - template: .azuredevops/pipelines/ci-frontend.yml
   - template: .azuredevops/pipelines/security.yml
+  - template: .azuredevops/pipelines/build-images.yml
+  - template: .azuredevops/pipelines/deploy.yml

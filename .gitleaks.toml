@@ -6,4 +6,7 @@ paths = [
   '''\.env\.example$''',
   '''database/seed_data/.*''',
   '''database/connect/scripts/init_local_roles\.sql$''',
+  # Local Compose stack and fakes: Azurite's published development key, local-only passwords.
+  '''docker-compose\.yml$''',
+  '''backend/tests/unit/test_object_stores\.py$''',
 ]

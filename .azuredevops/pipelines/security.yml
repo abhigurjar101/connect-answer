@@ -1,14 +1,90 @@
+# Security gate (22 §7): secrets, dependency audits, IaC misconfiguration, container images.
+# Vulnerability policy: Critical fails here; High is reported here and blocks the production
+# promotion in deploy.yml; exceptions live in .trivyignore with an owner and an expiry.
+parameters:
+  - name: images
+    type: object
+    default:
+      - api
+      - bff
+      - continuous-worker
+      - scheduler
+      - workflow-worker
+      - intelligence
+      - marketing-web
+      - admin-web
+      - main-web
+
 stages:
   - stage: security
     displayName: Security
+    dependsOn: []
     jobs:
-      - job: scan
+      - job: secrets
+        displayName: Secret scan (gitleaks)
         pool:
-          vmImage: ubuntu-latest
+          vmImage: ubuntu-24.04
         steps:
+          - checkout: self
+            fetchDepth: 0
+          - template: templates/install-tools.yml
+            parameters:
+              tools: [gitleaks]
+          - script: gitleaks git --config .gitleaks.toml --redact --exit-code 1 --log-opts="--all" .
+            displayName: gitleaks (full history)
           - script: bash scripts/compliance/check-no-phi.sh
             displayName: PHI pattern scan
-          - script: uv run --with pip-audit pip-audit
-            displayName: Python dependency scan
-          - script: pnpm audit --audit-level high
-            displayName: JavaScript dependency scan
+
+      - job: dependencies
+        displayName: Dependency audit
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - template: templates/setup-uv.yml
+          - script: |
+              set -euo pipefail
+              uv export --frozen --all-packages --no-dev --no-emit-workspace --format requirements-txt -o "$(Agent.TempDirectory)/requirements.txt"
+              uv run --frozen --with pip-audit pip-audit --strict --requirement "$(Agent.TempDirectory)/requirements.txt" --disable-pip
+            displayName: pip-audit (uv.lock, runtime dependencies)
+          - template: templates/setup-pnpm.yml
+          - script: pnpm audit --audit-level high --prod
+            displayName: pnpm audit (high and above)
+
+      - job: iac
+        displayName: IaC and Dockerfile misconfiguration (Trivy)
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - template: templates/install-tools.yml
+            parameters:
+              tools: [trivy]
+          - script: >-
+              trivy config --exit-code 1 --severity CRITICAL,HIGH
+              infrastructure/docker deploy infrastructure/providers/azure
+            displayName: trivy config
+
+      # On pull requests only: build each image locally and scan it. On main the same scan
+      # runs inside build-images.yml before anything is pushed.
+      - job: images
+        displayName: Image scan (Trivy)
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+        pool:
+          vmImage: ubuntu-24.04
+        strategy:
+          matrix:
+            ${{ each image in parameters.images }}:
+              ${{ replace(image, '-', '_') }}:
+                IMAGE: ${{ image }}
+        steps:
+          - template: templates/install-tools.yml
+            parameters:
+              tools: [trivy]
+          - script: |
+              set -euo pipefail
+              docker buildx build --load -f "infrastructure/docker/$(IMAGE).Dockerfile" -t "scan/connect-$(IMAGE):pr" .
+            displayName: Build connect-$(IMAGE)
+          - script: |
+              set -euo pipefail
+              trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "scan/connect-$(IMAGE):pr"
+              trivy image --scanners vuln --severity HIGH --exit-code 0 "scan/connect-$(IMAGE):pr"
+            displayName: Trivy (Critical blocks, High reported)

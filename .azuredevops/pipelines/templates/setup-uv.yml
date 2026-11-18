@@ -1,10 +1,11 @@
+# Pinned uv; uv installs the Python that .python-version names. Dependencies only from uv.lock.
 steps:
-  - task: UsePythonVersion@0
-    inputs:
-      versionSpec: "3.13"
-  - script: curl -LsSf https://astral.sh/uv/install.sh | sh
-    displayName: Install uv
-  - script: echo "##vso[task.prependpath]$HOME/.local/bin"
-    displayName: Add uv to PATH
-  - script: uv sync --all-packages --group dev
-    displayName: Sync Python dependencies
+  - script: |
+      set -euo pipefail
+      curl -LsSf "https://astral.sh/uv/$(UV_VERSION)/install.sh" | sh
+      echo "##vso[task.prependpath]$HOME/.local/bin"
+    displayName: Install uv $(UV_VERSION)
+  - script: uv lock --check
+    displayName: uv.lock matches pyproject
+  - script: uv sync --frozen --all-packages --group dev
+    displayName: Sync Python dependencies (frozen)

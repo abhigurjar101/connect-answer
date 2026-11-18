@@ -1,6 +1,6 @@
 # Website release: what the branch adds and how to repeat it in production
 
-Branch: `login-and-register-functionality`, cut from `master` after the marketing site and website concierge merged (PR 20649). Names of settings are listed here. Values are never written down. Keep them in `.env` locally and in the host's environment settings in production.
+Branch: `login-and-register-functionality`, cut from `master` after the marketing site and website concierge merged (PR 20649). Names of settings are listed here. Values are never written down. Keep them in `.env` locally and in Key Vault (secrets) or `deploy/config` (non-secret settings) in Azure.
 
 ## What the branch adds
 
@@ -20,7 +20,7 @@ Two migrations, in order. Both create their tables in `public` explicitly.
 | --- | --- | --- |
 | `20261113_0002` | `concierge_voice_calls` | One row per call request: number, first name, consent version and time, hashed visitor address, status, Vapi call id |
 | `20261113_0003` | `concierge_leads` | One row per lead: source, status (`new`, `contacted`, `qualified`, `closed`), contact fields, `notified_at` |
-| `20261116_0004` | `messaging_outbox` (changed) | Adds `next_attempt_at` and `failed_at`, and lets `tenant_id` be empty for platform events. The worker now runs a handler per event and retries failures. See `infrastructure/render/README.md` |
+| `20261116_0004` | `messaging_outbox` (changed) | Adds `next_attempt_at` and `failed_at`, and lets `tenant_id` be empty for platform events. The worker now runs a handler per event and retries failures. |
 | `20261116_0005` | `users`, `user_credentials`, `user_sessions`, `auth_events` | Client accounts and sign-in. Also lets a signed-in person read their own memberships. See `AIDocs/04-Modules/identity/README.md` |
 | `20261116_0006` | `user_tokens`; new columns on `users` and `tenants` | Registration: one-time email tokens, accepted terms, tenant `code`, `organization_type`, `lifecycle_status`, and the sign-up path through row-level security. Existing tenants become `active` |
 | `20261116_0007` | `tenant_profiles`, `tenant_branches`, `tenant_invitations`, `tenant_onboarding_skips` | Organization setup and user invitations, all under row-level security. See `AIDocs/04-Modules/tenants/README.md` |
@@ -32,7 +32,7 @@ Two migrations, in order. Both create their tables in `public` explicitly.
 - The migrations grant `SELECT, INSERT, UPDATE` to `connect_app` only if that role exists when they run. If you create `connect_app` afterwards, run:
   `GRANT SELECT, INSERT, UPDATE ON TABLE public.concierge_voice_calls, public.concierge_leads TO connect_app;`
 - Check: `select tablename from pg_tables where schemaname = 'public' and tablename like 'concierge%';` must list both tables.
-- `render.yaml` currently gives the API the same connection string for app and migration. The security model expects `connect_app`, a role that cannot bypass row-level security, for the running API. Create it before go-live (see `database/README.md`).
+- The running API must connect as a role that cannot bypass row-level security, never as the migration owner. In Azure the application and migration connection strings are separate Key Vault secrets read by separate workload identities (`deploy/README.md`).
 
 ## Settings
 

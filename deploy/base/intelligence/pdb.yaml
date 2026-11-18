@@ -1,0 +1,10 @@
+# connect-intelligence: PodDisruptionBudget (22 §3.2).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-intelligence
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-intelligence
+  minAvailable: 1

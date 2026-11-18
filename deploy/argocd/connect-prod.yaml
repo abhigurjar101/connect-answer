@@ -1,0 +1,34 @@
+# Argo CD application for prod. The deploy pipeline commits image digests to
+# deploy/overlays/prod; Argo CD syncs them. Prod has the same automation: its approval
+# gate is the pipeline environment check that guards the digest commit.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: connect-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: connect
+  source:
+    repoURL: https://dev.azure.com/dpat1411/Connect%20Answer%20AI/_git/Connect%20Answer%20AI
+    targetRevision: main
+    path: deploy/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: connect-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - PruneLast=true
+      - ServerSideApply=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+  revisionHistoryLimit: 10

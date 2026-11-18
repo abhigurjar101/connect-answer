@@ -1,36 +1,38 @@
-trigger:
-  branches:
-    include:
-      - master
-      - main
-
+# Release (22 §3, §6.2): stage, then prod behind the approval on the `connect-prod`
+# environment. Each environment: promote the signed digests (cosign copy keeps digest,
+# signature and attestations), run the control-plane + platform migration Job with the new
+# api digest, bump the GitOps overlay, let Argo CD roll out, then a health gate.
+# The tenant fleet migration is not here: it is the manual Job in deploy/jobs/tenant-fleet.
 stages:
-  - stage: build
+  - stage: deploy_stage
+    displayName: Deploy to stage
+    dependsOn: build_images
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
-      - job: image
-        pool:
-          vmImage: ubuntu-latest
-        steps:
-          - template: templates/docker-build.yml
-  - stage: stage_deploy
-    dependsOn: build
+      - template: templates/deploy-environment.yml
+        parameters:
+          environment: stage
+          serviceConnection: sc-connect-stage
+          registry: acrconnectstage.azurecr.io
+          sourceRegistry: acrconnectdev.azurecr.io
+          resourceGroup: rg-connect-stage
+          cluster: aks-connect-stage
+          domain: stage.connectanswer.com
+          blockOnHighCves: false
+
+  - stage: deploy_prod
+    displayName: Deploy to prod
+    dependsOn: deploy_stage
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
-      - job: deploy
-        pool:
-          vmImage: ubuntu-latest
-        steps:
-          - script: echo "Deploy the image to the Render stage environment."
-            displayName: Stage
-  - stage: prod_deploy
-    dependsOn: stage_deploy
-    jobs:
-      - deployment: production
-        environment: production
-        pool:
-          vmImage: ubuntu-latest
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - script: echo "Deploy the image to the Render production environment after approval."
-                  displayName: Production
+      - template: templates/deploy-environment.yml
+        parameters:
+          environment: prod
+          serviceConnection: sc-connect-prod
+          registry: acrconnectprod.azurecr.io
+          sourceRegistry: acrconnectstage.azurecr.io
+          resourceGroup: rg-connect-prod
+          cluster: aks-connect-prod
+          domain: connectanswer.com
+          blockOnHighCves: true
+          requireRestoreDrillWithinDays: 35

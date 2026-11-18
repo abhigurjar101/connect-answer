@@ -1,0 +1,10 @@
+# connect-admin-web: PodDisruptionBudget.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-admin-web
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-admin-web
+  minAvailable: 50%

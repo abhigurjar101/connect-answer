@@ -1,0 +1,20 @@
+# connect-marketing-web: ClusterIP service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: connect-marketing-web
+  labels:
+    app.kubernetes.io/name: connect-marketing-web
+    app.kubernetes.io/component: marketing-web
+    app.kubernetes.io/part-of: connect-answer
+    connect.answer/tier: web
+    connect.answer/exposed: 'true'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: connect-marketing-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

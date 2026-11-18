@@ -1,0 +1,8 @@
+# Kyverno ClusterPolicies for the connect namespaces.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - verify-images.yaml
+  - require-non-root.yaml
+  - disallow-latest-tag.yaml
+  - restrict-registries.yaml

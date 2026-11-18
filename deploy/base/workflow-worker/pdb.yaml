@@ -1,0 +1,10 @@
+# connect-workflow-worker: PodDisruptionBudget (22 §3.2).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-workflow-worker
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-workflow-worker
+  minAvailable: 1

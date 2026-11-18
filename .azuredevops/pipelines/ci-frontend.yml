@@ -1,23 +1,44 @@
+# Frontend gate (15 §9 verify-ui): frozen lockfile, lint, typecheck, Vitest, the three web
+# builds, Playwright. Mobile (ui/apps/mobile) ships through Expo EAS and has no image.
+parameters:
+  - name: webApps
+    type: object
+    default:
+      - marketing-web
+      - admin-web
+      - main-web
+
 stages:
   - stage: frontend
     displayName: Frontend
+    dependsOn: []
     jobs:
-      - job: test
+      - job: verify
+        displayName: Verify UI
+        timeoutInMinutes: 45
         pool:
-          vmImage: ubuntu-latest
+          vmImage: ubuntu-24.04
         steps:
           - template: templates/setup-pnpm.yml
           - script: pnpm install --frozen-lockfile
-            displayName: Install
-          - script: pnpm --filter @connect/shared-ui build:tokens && git diff --exit-code -- frontend/packages/shared-ui/src/tokens.css
-            displayName: Token drift
+            displayName: Install (frozen lockfile)
           - script: pnpm lint
             displayName: ESLint
           - script: pnpm typecheck
             displayName: Typecheck
           - script: pnpm test
             displayName: Vitest
-          - script: pnpm --filter @connect/web build
-            displayName: Build
-          - script: pnpm exec playwright install --with-deps chromium && pnpm --filter @connect/tests test:e2e
+          - ${{ each app in parameters.webApps }}:
+              - script: pnpm --filter "./ui/apps/${{ app }}..." run --if-present build
+                displayName: Build ${{ app }}
+          - script: |
+              set -euo pipefail
+              pnpm exec playwright install --with-deps chromium
+              pnpm --filter "./ui/tests" run test:e2e
             displayName: Playwright
+          - task: PublishPipelineArtifact@1
+            condition: failed()
+            inputs:
+              targetPath: ui/tests/playwright-report
+              artifact: playwright-report-$(System.JobAttempt)
+            displayName: Keep the Playwright report
