@@ -8,12 +8,11 @@ from fastapi.testclient import TestClient
 from connect.hosts.api.app import create_app
 from connect.modules.tenants.api.dependencies import TenantHandlers, get_handlers
 from connect.modules.tenants.application.services import (
-    AddMembership,
     CreateTenant,
     GetTenant,
     ListTenants,
 )
-from connect.modules.tenants.tests.fakes import MemoryMemberships, MemoryOutbox, MemoryTenants
+from connect.modules.tenants.tests.fakes import MemoryOutbox, MemoryTenants
 from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
 from connect.platform.config.settings import Settings
@@ -35,7 +34,6 @@ async def _client(principal: Principal | None) -> tuple[TestClient, MemoryTenant
         create_tenant=CreateTenant(tenants, outbox, clock=clock),
         get_tenant=GetTenant(tenants),
         list_tenants=ListTenants(tenants),
-        add_membership=AddMembership(tenants, MemoryMemberships(), outbox, clock=clock),
     )
     app.dependency_overrides[get_handlers] = lambda: handlers
     if principal is not None:

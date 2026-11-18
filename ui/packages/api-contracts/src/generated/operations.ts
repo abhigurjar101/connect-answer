@@ -9,7 +9,6 @@ import type {
   AcceptedResponse,
   AccountPageResponse,
   ActionBody,
-  AddMembershipRequest,
   AdminConsentResponse,
   AlertPageResponse,
   AlertResponse,
@@ -78,25 +77,26 @@ import type {
   ListSalesLeadsApiV1TenantsTenantIdSalesAgentLeadsGetParams,
   ListTenantsApiV1AdminTenantsGetParams,
   ListTenantsApiV1TenantsGetParams,
+  LiveHealthLiveGet200,
   LogReplyBody,
-  LoginRequest,
   MailboxAppBody,
   MailboxResponse,
   MemberRolePageResponse,
   MembersApiV1AdminMembersGetParams,
   MembersBody,
   MembersResponse,
-  MembershipResponse,
   MicrosoftCallbackApiV1OutreachMicrosoftCallbackGetParams,
   MicrosoftConnectBody,
   ModuleAccessApiV1AdminModuleAccessGetParams,
   ModuleAccessResponse,
   ModuleChangeBody,
   OnboardingResponse,
+  OrganizationEmailRequest,
   OrganizationInvitationPageResponse,
   OrganizationInvitationPreviewResponse,
   OrganizationInvitationsApiV1AdminOrganizationInvitationsGetParams,
   OrganizationInviteBody,
+  OrganizationTokenRequest,
   OrganizationTypeResponse,
   OverviewResponse,
   PeopleResponse,
@@ -219,6 +219,31 @@ export const rootGet = async ( options?: RequestInit): Promise<RootGet200> => {
 
 
 
+export const getLiveHealthLiveGetUrl = () => {
+
+
+
+
+  return `/health/live`
+}
+
+/**
+ * The process is up. Never touches a database.
+ * @summary Live
+ */
+export const liveHealthLiveGet = async ( options?: RequestInit): Promise<LiveHealthLiveGet200> => {
+
+  return contractFetch<LiveHealthLiveGet200>(getLiveHealthLiveGetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getReadyHealthReadyGetUrl = () => {
 
 
@@ -243,30 +268,6 @@ export const readyHealthReadyGet = async ( options?: RequestInit): Promise<Ready
 
 
 
-export const getLoginApiV1AuthLoginPostUrl = () => {
-
-
-
-
-  return `/api/v1/auth/login`
-}
-
-/**
- * @summary Login
- */
-export const loginApiV1AuthLoginPost = async (loginRequest: LoginRequest, options?: RequestInit): Promise<SessionResponse> => {
-
-  return contractFetch<SessionResponse>(getLoginApiV1AuthLoginPostUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(loginRequest)
-  }
-);}
-
-
-
 export const getMeApiV1AuthMeGetUrl = () => {
 
 
@@ -276,7 +277,8 @@ export const getMeApiV1AuthMeGetUrl = () => {
 }
 
 /**
- * The signed-in person and their tenants. 401 when there is no live session.
+ * The signed-in person and their organization, from the platform access token the BFF
+ * sends. The token is bound to one organization (D30). 401 without one.
  * @summary Me
  */
 export const meApiV1AuthMeGet = async ( options?: RequestInit): Promise<SessionResponse> => {
@@ -285,55 +287,6 @@ export const meApiV1AuthMeGet = async ( options?: RequestInit): Promise<SessionR
   {
     ...options,
     method: 'GET'
-
-
-  }
-);}
-
-
-
-export const getLogoutApiV1AuthLogoutPostUrl = () => {
-
-
-
-
-  return `/api/v1/auth/logout`
-}
-
-/**
- * @summary Logout
- */
-export const logoutApiV1AuthLogoutPost = async ( options?: RequestInit): Promise<void> => {
-
-  return contractFetch<void>(getLogoutApiV1AuthLogoutPostUrl(),
-  {
-    ...options,
-    method: 'POST'
-
-
-  }
-);}
-
-
-
-export const getLogoutAllApiV1AuthLogoutAllPostUrl = () => {
-
-
-
-
-  return `/api/v1/auth/logout-all`
-}
-
-/**
- * End every session the signed-in person has, on every device.
- * @summary Logout All
- */
-export const logoutAllApiV1AuthLogoutAllPost = async ( options?: RequestInit): Promise<void> => {
-
-  return contractFetch<void>(getLogoutAllApiV1AuthLogoutAllPostUrl(),
-  {
-    ...options,
-    method: 'POST'
 
 
   }
@@ -375,7 +328,8 @@ export const getRegisterApiV1AuthRegisterPostUrl = () => {
 }
 
 /**
- * Always 202 for a valid form, whether or not the email already has an account.
+ * 202 for a valid form. The organization's workspace is made once the address is
+ * verified (D34).
  * @summary Register
  */
 export const registerApiV1AuthRegisterPost = async (registerRequest: RegisterRequest, options?: RequestInit): Promise<RegisterResponse> => {
@@ -473,16 +427,17 @@ export const getForgotPasswordApiV1AuthForgotPasswordPostUrl = () => {
 }
 
 /**
+ * The same answer for an unknown organization, an unknown address and a real one.
  * @summary Forgot Password
  */
-export const forgotPasswordApiV1AuthForgotPasswordPost = async (emailRequest: EmailRequest, options?: RequestInit): Promise<AcceptedResponse> => {
+export const forgotPasswordApiV1AuthForgotPasswordPost = async (organizationEmailRequest: OrganizationEmailRequest, options?: RequestInit): Promise<AcceptedResponse> => {
 
   return contractFetch<AcceptedResponse>(getForgotPasswordApiV1AuthForgotPasswordPostUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(emailRequest)
+    body: JSON.stringify(organizationEmailRequest)
   }
 );}
 
@@ -524,14 +479,14 @@ export const getPreviewInvitationApiV1AuthInvitationsPreviewPostUrl = () => {
  * Who is inviting, and whether the person must create an account to accept.
  * @summary Preview Invitation
  */
-export const previewInvitationApiV1AuthInvitationsPreviewPost = async (tokenRequest: TokenRequest, options?: RequestInit): Promise<InvitationPreviewResponse> => {
+export const previewInvitationApiV1AuthInvitationsPreviewPost = async (organizationTokenRequest: OrganizationTokenRequest, options?: RequestInit): Promise<InvitationPreviewResponse> => {
 
   return contractFetch<InvitationPreviewResponse>(getPreviewInvitationApiV1AuthInvitationsPreviewPostUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(tokenRequest)
+    body: JSON.stringify(organizationTokenRequest)
   }
 );}
 
@@ -660,31 +615,6 @@ export const getTenantApiV1TenantsTenantIdGet = async (tenantId: string, options
     method: 'GET'
 
 
-  }
-);}
-
-
-
-export const getAddMembershipApiV1TenantsTenantIdMembershipsPostUrl = (tenantId: string,) => {
-
-
-
-
-  return `/api/v1/tenants/${tenantId}/memberships`
-}
-
-/**
- * @summary Add Membership
- */
-export const addMembershipApiV1TenantsTenantIdMembershipsPost = async (tenantId: string,
-    addMembershipRequest: AddMembershipRequest, options?: RequestInit): Promise<MembershipResponse> => {
-
-  return contractFetch<MembershipResponse>(getAddMembershipApiV1TenantsTenantIdMembershipsPostUrl(tenantId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(addMembershipRequest)
   }
 );}
 
@@ -1486,7 +1416,7 @@ export const rolesApiV1AdminRolesGet = async ( options?: RequestInit): Promise<R
 
 
 
-export const getMembersApiV1AdminMembersGetUrl = (params?: MembersApiV1AdminMembersGetParams,) => {
+export const getMembersApiV1AdminMembersGetUrl = (params: MembersApiV1AdminMembersGetParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -1502,10 +1432,11 @@ export const getMembersApiV1AdminMembersGetUrl = (params?: MembersApiV1AdminMemb
 }
 
 /**
- * Everyone who belongs to an organization and the role they hold there.
+ * Everyone who belongs to one organization and the role they hold there (D31: one
+ * organization's database at a time).
  * @summary Members
  */
-export const membersApiV1AdminMembersGet = async (params?: MembersApiV1AdminMembersGetParams, options?: RequestInit): Promise<MemberRolePageResponse> => {
+export const membersApiV1AdminMembersGet = async (params: MembersApiV1AdminMembersGetParams, options?: RequestInit): Promise<MemberRolePageResponse> => {
 
   return contractFetch<MemberRolePageResponse>(getMembersApiV1AdminMembersGetUrl(params),
   {

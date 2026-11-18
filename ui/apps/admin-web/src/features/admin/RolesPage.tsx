@@ -6,11 +6,13 @@ import {
   formatWhen,
   getRoles,
   listMembers,
+  listTenants,
   type LabelledItem,
   type MemberRole,
   type Page,
   type RoleCatalog,
   type RoleInfo,
+  type TenantSummary,
 } from "./api";
 import { EnterpriseDataGrid, type Column, type PageState } from "@connect/data-grid";
 import { useStaff } from "../../app/staffAuth";
@@ -113,6 +115,9 @@ export function RolesPage() {
   const [paging, setPaging] = useState<PageState>({ page: 0, pageSize: 25 });
   const [members, setMembers] = useState<Page<MemberRole> | null>(null);
   const [membersError, setMembersError] = useState("");
+  // People live in each organization's own database (D30), so staff look at one at a time.
+  const [organizations, setOrganizations] = useState<TenantSummary[]>([]);
+  const [tenantId, setTenantId] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -130,8 +135,28 @@ export function RolesPage() {
 
   useEffect(() => {
     let current = true;
+    listTenants(call, { limit: 100, offset: 0, status: "", query: "", sort: "name", direction: "asc" })
+      .then((found) => {
+        if (current) setOrganizations(found.items);
+      })
+      .catch((caught: unknown) => {
+        if (current) setMembersError(messageOf(caught));
+      });
+    return () => {
+      current = false;
+    };
+  }, [call]);
+
+  useEffect(() => {
+    let current = true;
     setMembersError("");
-    listMembers(call, role, { limit: paging.pageSize, offset: paging.page * paging.pageSize })
+    if (!tenantId) {
+      setMembers(null);
+      return () => {
+        current = false;
+      };
+    }
+    listMembers(call, tenantId, role, { limit: paging.pageSize, offset: paging.page * paging.pageSize })
       .then((found) => {
         if (current) setMembers(found);
       })
@@ -141,7 +166,7 @@ export function RolesPage() {
     return () => {
       current = false;
     };
-  }, [call, role, paging]);
+  }, [call, tenantId, role, paging]);
 
   return (
     <>
@@ -212,6 +237,25 @@ export function RolesPage() {
         <div className="ad-card-head">
           <h2>Who holds which role</h2>
           <div>
+            <label className="visually-hidden" htmlFor="member-organization">
+              Organization
+            </label>
+            <select
+              id="member-organization"
+              value={tenantId}
+              onChange={(event) => {
+                setTenantId(event.target.value);
+                setPaging((existing) => ({ ...existing, page: 0 }));
+              }}
+            >
+              <option value="">Choose an organization</option>
+              {organizations.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({item.code})
+                </option>
+              ))}
+            </select>
+
             <label className="visually-hidden" htmlFor="member-role">
               Role
             </label>
@@ -241,7 +285,7 @@ export function RolesPage() {
           paging={paging}
           onPaging={setPaging}
           error={membersError}
-          empty="Nobody has joined an organization yet."
+          empty={tenantId ? "Nobody holds a role here yet." : "Choose an organization to see its people."}
         />
       </div>
     </>

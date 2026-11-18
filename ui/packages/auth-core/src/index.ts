@@ -44,7 +44,7 @@ export {
   type BffClient,
   type BffClientOptions,
   type BffSessionSnapshot,
-  type BffTenantChoice,
+  type BffOrganization,
   type HydraLoginResult,
 } from "./bff";
 

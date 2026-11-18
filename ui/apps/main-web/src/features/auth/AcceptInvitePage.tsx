@@ -11,10 +11,11 @@ import {
   fetchTermsVersion,
   messageOf,
   previewInvitation,
-  takeTokenFromHash,
+  takeLinkFromHash,
   type InvitationPreview,
 } from "./api";
 import type { LoginLocationState } from "./LoginPage";
+import { rememberOrganization } from "./organization";
 import { fullNameError, newPasswordError } from "./validation";
 
 const roleText: Record<string, string> = {
@@ -23,15 +24,17 @@ const roleText: Record<string, string> = {
 };
 
 /** Read once per page load and kept out of the address bar from then on. */
-let pageToken: string | undefined;
+let pageLink: { token: string; organization: string } | undefined;
 let pagePreview: Promise<InvitationPreview> | undefined;
 
-function previewOnce(): { token: string; preview: Promise<InvitationPreview> } {
-  pageToken ??= takeTokenFromHash();
-  pagePreview ??= pageToken
-    ? previewInvitation(pageToken)
-    : Promise.reject(new ApiError(400, "invalid_token", "no token"));
-  return { token: pageToken, preview: pagePreview };
+function previewOnce(): { token: string; organization: string; preview: Promise<InvitationPreview> } {
+  pageLink ??= takeLinkFromHash();
+  const { token, organization } = pageLink;
+  pagePreview ??=
+    token && organization
+      ? previewInvitation(organization, token)
+      : Promise.reject(new ApiError(400, "invalid_token", "no token"));
+  return { token, organization, preview: pagePreview };
 }
 
 interface Errors {
@@ -43,7 +46,7 @@ interface Errors {
 export function AcceptInvitePage() {
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
-  const [token] = useState(() => previewOnce().token);
+  const [{ token, organization }] = useState(() => previewOnce());
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -90,6 +93,7 @@ export function AcceptInvitePage() {
     try {
       if (invitation.needs_account) {
         await acceptInvitation({
+          organization,
           token,
           fullName: fullName.trim(),
           password,
@@ -97,9 +101,10 @@ export function AcceptInvitePage() {
           termsVersion: await fetchTermsVersion(),
         });
       } else {
-        await acceptInvitation({ token });
+        await acceptInvitation({ organization, token });
       }
-      pageToken = "";
+      rememberOrganization(organization);
+      pageLink = { token: "", organization: "" };
       const state: LoginLocationState = {
         notice: `You joined ${invitation.organization_name}. Sign in to open it.`,
       };

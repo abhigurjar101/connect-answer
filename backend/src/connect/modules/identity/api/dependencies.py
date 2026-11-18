@@ -1,10 +1,20 @@
-"""Composition root for account HTTP routes."""
+"""Composition root for account HTTP routes.
+
+Two kinds of work, on two kinds of database:
+
+- sign-up, verification and invitations from staff happen before an organization has a
+  database, so they run on the control plane as the `registration` kind (D34);
+- password reset, invitations to join, and `/auth/me` belong to one organization and run on its
+  own database (D30). The organization comes from its code (D33) or, for `/auth/me`, from the
+  signed-in principal. Signing in itself happens in the BFF (D32).
+"""
 
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,18 +23,15 @@ from connect.modules.identity.application.invitations import Invitations
 from connect.modules.identity.application.ports import PasswordHasher, UserRepository
 from connect.modules.identity.application.registration import (
     AccountPolicy,
+    ForgotPassword,
     Register,
-    RequestAccountEmail,
+    ResendVerification,
     ResetPassword,
     VerifyEmail,
 )
-from connect.modules.identity.application.services import (
-    ResolveSession,
-    SignIn,
-    SignInPolicy,
-    SignOut,
-)
-from connect.modules.identity.infrastructure.authenticator import DirectoryFactory
+from connect.modules.identity.application.services import SignIn, SignInPolicy
+from connect.modules.identity.infrastructure.models import RegistrationEventRow
+from connect.modules.identity.infrastructure.pending import SqlPendingRegistrations
 from connect.modules.identity.infrastructure.repository import (
     SqlAuthEventLog,
     SqlCredentialStore,
@@ -33,20 +40,23 @@ from connect.modules.identity.infrastructure.repository import (
     SqlUserRepository,
 )
 from connect.platform.auth.dependencies import get_request_settings, require_trusted_origin
-from connect.platform.common.errors import ServiceUnavailableError
+from connect.platform.common.errors import ServiceUnavailableError, tenant_not_found
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.outbox import SqlOutbox
+from connect.platform.persistence.databases import get_databases
 from connect.platform.persistence.engine import get_sessionmaker
-from connect.platform.tenancy.context import SessionKind, apply_session_context, role_enforces_rls
+from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 from connect.platform.tenancy.directory import (
+    ACCESSIBLE_STATUSES,
     InvitationDesk,
-    MembershipDirectory,
     OrganizationInvitationDesk,
     OrganizationRegistrar,
 )
+from connect.platform.tenancy.registry import TenantRecord
 
 RegistrarFactory = Callable[[AsyncSession], OrganizationRegistrar]
-InvitationDeskFactory = Callable[[AsyncSession], InvitationDesk]
+# The session is the organization's own; the string is its name, for the preview.
+InvitationDeskFactory = Callable[[AsyncSession, str], InvitationDesk]
 OrganizationInvitationDeskFactory = Callable[[AsyncSession], OrganizationInvitationDesk]
 
 
@@ -56,7 +66,6 @@ class IdentityRuntime:
 
     hasher: PasswordHasher
     policy: SignInPolicy
-    directory: DirectoryFactory
     registrar: RegistrarFactory
     invitation_desk: InvitationDeskFactory
     organization_invitation_desk: OrganizationInvitationDeskFactory
@@ -64,25 +73,25 @@ class IdentityRuntime:
 
 
 @dataclass(frozen=True, slots=True)
-class IdentityHandlers:
-    sign_in: SignIn
-    resolve: ResolveSession
-    sign_out: SignOut
-    directory: MembershipDirectory
-    commit: Callable[[], Awaitable[None]]
-    users: UserRepository
+class AccountHandlers:
+    """Control plane: the flows anyone can start before an organization has a database."""
+
+    register: Register
+    resend_verification: ResendVerification
+    verify_email: VerifyEmail
+    organization_invitations: OrganizationInvitationDesk
 
 
 @dataclass(frozen=True, slots=True)
-class AccountHandlers:
-    """The flows anyone can start without signing in."""
+class OrganizationHandlers:
+    """One organization's database: reset, invitations to join, and who someone is."""
 
-    register: Register
-    request_email: RequestAccountEmail
-    verify_email: VerifyEmail
+    organization: TenantRecord
+    forgot_password: ForgotPassword
     reset_password: ResetPassword
     invitations: Invitations
-    organization_invitations: OrganizationInvitationDesk
+    users: UserRepository
+    commit: Callable[[], Awaitable[None]]
 
 
 def sign_in_policy(settings: Settings) -> SignInPolicy:
@@ -95,39 +104,27 @@ def sign_in_policy(settings: Settings) -> SignInPolicy:
     )
 
 
-def build_handlers(session: AsyncSession, runtime: IdentityRuntime) -> IdentityHandlers:
-    users = SqlUserRepository(session)
-    sessions = SqlSessionStore(session)
-    events = SqlAuthEventLog(session)
-    return IdentityHandlers(
-        sign_in=SignIn(
-            users=users,
-            credentials=SqlCredentialStore(session),
-            sessions=sessions,
-            events=events,
-            hasher=runtime.hasher,
-            policy=runtime.policy,
-        ),
-        resolve=ResolveSession(users=users, sessions=sessions, policy=runtime.policy),
-        sign_out=SignOut(sessions=sessions, events=events),
-        directory=runtime.directory(session),
-        commit=session.commit,
-        users=users,
+def build_sign_in(session: AsyncSession, runtime: IdentityRuntime) -> SignIn:
+    """Signing in to one organization, on its own database (the BFF's login step)."""
+    return SignIn(
+        users=SqlUserRepository(session),
+        credentials=SqlCredentialStore(session),
+        sessions=SqlSessionStore(session),
+        events=SqlAuthEventLog(session),
+        hasher=runtime.hasher,
+        policy=runtime.policy,
     )
 
 
 def build_account_handlers(session: AsyncSession, runtime: IdentityRuntime) -> AccountHandlers:
-    users = SqlUserRepository(session)
-    credentials = SqlCredentialStore(session)
-    tokens = SqlTokenStore(session)
-    events = SqlAuthEventLog(session)
+    pending = SqlPendingRegistrations(session)
+    events = SqlAuthEventLog(session, row=RegistrationEventRow)
     outbox = SqlOutbox(session)
     organizations = runtime.registrar(session)
     organization_invitations = runtime.organization_invitation_desk(session)
     return AccountHandlers(
         register=Register(
-            users=users,
-            credentials=credentials,
+            pending=pending,
             events=events,
             hasher=runtime.hasher,
             organizations=organizations,
@@ -135,31 +132,52 @@ def build_account_handlers(session: AsyncSession, runtime: IdentityRuntime) -> A
             policy=runtime.account_policy,
             invitations=organization_invitations,
         ),
-        request_email=RequestAccountEmail(
-            users=users, events=events, outbox=outbox, policy=runtime.account_policy
+        resend_verification=ResendVerification(
+            pending=pending, events=events, outbox=outbox, policy=runtime.account_policy
         ),
-        verify_email=VerifyEmail(
-            users=users, tokens=tokens, events=events, organizations=organizations
+        verify_email=VerifyEmail(pending=pending, events=events, organizations=organizations),
+        organization_invitations=organization_invitations,
+    )
+
+
+def build_organization_handlers(
+    session: AsyncSession, runtime: IdentityRuntime, organization: TenantRecord
+) -> OrganizationHandlers:
+    users = SqlUserRepository(session)
+    credentials = SqlCredentialStore(session)
+    events = SqlAuthEventLog(session)
+    outbox = SqlOutbox(session)
+    sessions = SqlSessionStore(session)
+    return OrganizationHandlers(
+        organization=organization,
+        forgot_password=ForgotPassword(
+            users=users,
+            events=events,
+            outbox=outbox,
+            policy=runtime.account_policy,
+            tenant_id=organization.id,
+            organization_code=organization.code,
         ),
         reset_password=ResetPassword(
             users=users,
             credentials=credentials,
-            tokens=tokens,
-            sessions=SqlSessionStore(session),
+            tokens=SqlTokenStore(session),
+            sessions=sessions,
             events=events,
             hasher=runtime.hasher,
             outbox=outbox,
+            tenant_id=organization.id,
         ),
         invitations=Invitations(
             users=users,
             credentials=credentials,
-            sessions=SqlSessionStore(session),
+            sessions=sessions,
             events=events,
             hasher=runtime.hasher,
-            desk=runtime.invitation_desk(session),
-            organizations=organizations,
+            desk=runtime.invitation_desk(session, organization.name),
         ),
-        organization_invitations=organization_invitations,
+        users=users,
+        commit=session.commit,
     )
 
 
@@ -171,14 +189,14 @@ def get_runtime(request: Request) -> IdentityRuntime:
 
 
 @asynccontextmanager
-async def _session(settings: Settings, kind: SessionKind) -> AsyncGenerator[AsyncSession]:
-    """Commit when the request succeeds, roll back when it raises."""
+async def _control_plane(settings: Settings) -> AsyncGenerator[AsyncSession]:
+    """The registration kind on the control plane. Commit on success, roll back on error."""
     session = get_sessionmaker(settings)()
     try:
         if not await role_enforces_rls(session):
             raise ServiceUnavailableError("database role bypasses row-level security")
         await apply_session_context(
-            session, principal_kind=kind, tenant_id=None, tenant_ids=frozenset()
+            session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
         )
         yield session
         await session.commit()
@@ -189,21 +207,43 @@ async def _session(settings: Settings, kind: SessionKind) -> AsyncGenerator[Asyn
         await session.close()
 
 
-async def get_handlers(
-    runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
-    settings: Annotated[Settings, Depends(get_request_settings)],
-) -> AsyncIterator[IdentityHandlers]:
-    async with _session(settings, "client") as session:
-        yield build_handlers(session, runtime)
-
-
 async def get_account_handlers(
     runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> AsyncIterator[AccountHandlers]:
     """Runs as the `registration` kind: see `platform/tenancy/context.py`."""
-    async with _session(settings, "registration") as session:
+    async with _control_plane(settings) as session:
         yield build_account_handlers(session, runtime)
+
+
+async def accessible_organization(settings: Settings, code: str) -> TenantRecord:
+    """The organization with this code, if people can sign in to it now. One answer for
+    unknown, closed and not-yet-ready organizations, so codes cannot be probed."""
+    record = await get_databases(settings).registry.by_code(code)
+    if record.status != "active" or record.lifecycle_status not in ACCESSIBLE_STATUSES:
+        raise tenant_not_found()
+    return record
+
+
+@asynccontextmanager
+async def organization_session(settings: Settings, tenant_id: UUID) -> AsyncGenerator[AsyncSession]:
+    """One organization's database. Commit on success, roll back on error."""
+    async with get_databases(settings).tenant(tenant_id) as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+
+
+@asynccontextmanager
+async def organization_handlers(
+    runtime: IdentityRuntime, settings: Settings, code: str
+) -> AsyncGenerator[OrganizationHandlers]:
+    organization = await accessible_organization(settings, code)
+    async with organization_session(settings, organization.id) as session:
+        yield build_organization_handlers(session, runtime, organization)
 
 
 def trusted_origin(

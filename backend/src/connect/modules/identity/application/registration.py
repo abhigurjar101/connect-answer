@@ -1,8 +1,12 @@
 """Sign-up, email verification, and password reset.
 
-None of these tell the caller whether an email address has an account. Sign-up, resend,
-and forgot-password return the same answer either way, and the person learns the rest
-from the email.
+A sign-up creates the organization (pending verification) and a pending registration in the
+control plane; the owner's account appears in the organization's own database once the address
+is verified and the database exists (decisions D22, D34). Password reset happens inside one
+organization's database (D30): the person names the organization first (D33).
+
+None of these tell the caller whether an email address has an account. Resend and
+forgot-password answer the same either way, and the person learns the rest from the email.
 """
 
 import asyncio
@@ -16,6 +20,7 @@ from connect.modules.identity.application.ports import (
     AuthEventLog,
     CredentialStore,
     PasswordHasher,
+    PendingRegistrations,
     SessionStore,
     TokenStore,
     UserRepository,
@@ -23,6 +28,7 @@ from connect.modules.identity.application.ports import (
 from connect.modules.identity.application.services import PASSWORD_RESET
 from connect.modules.identity.domain.errors import InvalidTokenError
 from connect.modules.identity.domain.registration import (
+    PendingRegistration,
     normalize_phone,
     require_terms,
     validate_full_name,
@@ -35,7 +41,6 @@ from connect.platform.common.errors import RateLimitedError, ValidationError
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.messaging.contracts import (
-    DUPLICATE_REGISTRATION,
     PASSWORD_CHANGED,
     PASSWORD_RESET_REQUESTED,
     VERIFICATION_REQUESTED,
@@ -97,24 +102,27 @@ class _AccountEmails:
             occurred_at=now,
         )
 
-    def queue(self, contract: EventContract, user_id: UUID, *, now: datetime) -> None:
-        # The event names the user only. The worker creates the token when it sends.
+    def queue(
+        self,
+        contract: EventContract,
+        payload: dict[str, object],
+        *,
+        tenant_id: UUID | None,
+        now: datetime,
+    ) -> None:
+        # The event names who and where only. The worker creates the token when it sends.
         self._outbox.append(
-            tenant_id=None,
-            event_type=contract.type,
-            payload={"user_id": str(user_id)},
-            occurred_at=now,
+            tenant_id=tenant_id, event_type=contract.type, payload=payload, occurred_at=now
         )
 
 
 class Register:
-    """Create the account, the organization, and the owner membership in one transaction."""
+    """Create the organization (pending verification) and its pending registration."""
 
     def __init__(
         self,
         *,
-        users: UserRepository,
-        credentials: CredentialStore,
+        pending: PendingRegistrations,
         events: AuthEventLog,
         hasher: PasswordHasher,
         organizations: OrganizationRegistrar,
@@ -123,8 +131,7 @@ class Register:
         invitations: OrganizationInvitationDesk | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        self._users = users
-        self._credentials = credentials
+        self._pending = pending
         self._events = events
         self._hasher = hasher
         self._organizations = organizations
@@ -134,11 +141,9 @@ class Register:
         self._emails = _AccountEmails(events=events, outbox=outbox, policy=policy)
 
     async def execute(self, command: RegisterCommand) -> bool:
-        """True only when the person registered through an invitation from staff and can
-        sign in straight away. Otherwise False, whether the email was new or already
-        known: the two look the same to the caller."""
-        # Validate everything first, so a known email cannot be told apart by which
-        # error comes back.
+        """True only when the person registered through an invitation from staff: the
+        address is proven, so the organization's database is on its way and they can sign
+        in once it is ready. Otherwise False, and a verification email is on its way."""
         email = normalize_email(command.email)
         full_name = validate_full_name(command.full_name)
         phone = normalize_phone(command.phone)
@@ -159,53 +164,43 @@ class Register:
         )
         if attempts >= self._policy.max_registrations_per_client:
             raise RateLimitedError("Too many registrations. Try again later.")
-        await self._record(REGISTER_ATTEMPT, None, subject_hash, client_hash, now)
+        await self._record(REGISTER_ATTEMPT, subject_hash, client_hash, now)
 
-        # Hash in both branches so they take the same time.
         password_hash = await asyncio.to_thread(self._hasher.hash, command.password)
         may_email = await self._emails.allowed(
             subject_hash=subject_hash, client_hash=client_hash, now=now
         )
         await self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
 
-        existing = await self._users.get_by_email(email)
-        if existing is not None:
-            if may_email and existing.is_active:
-                contract = (
-                    DUPLICATE_REGISTRATION if existing.is_verified else VERIFICATION_REQUESTED
-                )
-                self._emails.queue(contract, existing.id, now=now)
-            return False
-
-        user = User(
+        organization = await self._organizations.open(
+            name=command.organization_name,
+            organization_type=command.organization_type,
+            now=now,
+        )
+        pending = PendingRegistration(
             id=new_id(),
+            tenant_id=organization.tenant_id,
             email=email,
             full_name=full_name,
             phone=phone,
-            status="active",
-            # An invitation from staff was sent to this mailbox, so holding its token
-            # proves the address, the same as a verification link.
-            email_verified_at=now if invited else None,
-            created_at=now,
-            updated_at=now,
+            password_hash=password_hash,
             terms_version=terms_version,
             terms_accepted_at=now,
+            created_at=now,
+            # An invitation from staff was sent to this mailbox, so holding its token
+            # proves the address, the same as a verification link.
+            verified_at=now if invited else None,
         )
-        await self._users.add(user)
-        await self._credentials.set_hash(user.id, password_hash, now=now)
-        await self._organizations.open(
-            name=command.organization_name,
-            organization_type=command.organization_type,
-            owner_user_id=user.id,
-            now=now,
-        )
-        await self._record(ACCOUNT_REGISTERED, user.id, subject_hash, client_hash, now)
+        await self._pending.add(pending)
+        await self._record(ACCOUNT_REGISTERED, subject_hash, client_hash, now)
         if invited and self._invitations is not None:
-            await self._organizations.start_onboarding(user.id)
+            await self._organizations.start_onboarding(organization.tenant_id)
             await self._invitations.close(command.invitation_token, now=now)
             return True
         if may_email:
-            self._emails.queue(VERIFICATION_REQUESTED, user.id, now=now)
+            self._emails.queue(
+                VERIFICATION_REQUESTED, {"pending_id": str(pending.id)}, tenant_id=None, now=now
+            )
         return False
 
     async def _invited(self, token: str, email: str) -> bool:
@@ -220,24 +215,54 @@ class Register:
         return True
 
     async def _record(
-        self,
-        event_type: str,
-        user_id: UUID | None,
-        subject_hash: str,
-        client_hash: str,
-        now: datetime,
+        self, event_type: str, subject_hash: str, client_hash: str, now: datetime
     ) -> None:
         await self._events.record(
             event_type=event_type,
-            user_id=user_id,
+            user_id=None,
             subject_hash=subject_hash,
             client_hash=client_hash,
             occurred_at=now,
         )
 
 
-class RequestAccountEmail:
-    """Resend the verification link, or start a password reset. Always answers the same."""
+class ResendVerification:
+    """Send the verification link again for every unverified sign-up of this address."""
+
+    def __init__(
+        self,
+        *,
+        pending: PendingRegistrations,
+        events: AuthEventLog,
+        outbox: OutboxWriter,
+        policy: AccountPolicy,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._pending = pending
+        self._clock = clock or utcnow
+        self._emails = _AccountEmails(events=events, outbox=outbox, policy=policy)
+
+    async def execute(self, *, email: str, client_key: str) -> None:
+        now = self._clock()
+        try:
+            cleaned = normalize_email(email)
+        except ValidationError:
+            return
+        subject_hash, client_hash = hash_key(cleaned), hash_key(client_key)
+        allowed = await self._emails.allowed(
+            subject_hash=subject_hash, client_hash=client_hash, now=now
+        )
+        await self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
+        if not allowed:
+            return
+        for pending in await self._pending.unverified_for_email(cleaned):
+            self._emails.queue(
+                VERIFICATION_REQUESTED, {"pending_id": str(pending.id)}, tenant_id=None, now=now
+            )
+
+
+class ForgotPassword:
+    """Start a password reset in one organization. Always answers the same."""
 
     def __init__(
         self,
@@ -246,44 +271,61 @@ class RequestAccountEmail:
         events: AuthEventLog,
         outbox: OutboxWriter,
         policy: AccountPolicy,
+        tenant_id: UUID,
+        organization_code: str,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._users = users
+        self._tenant_id = tenant_id
+        self._code = organization_code
         self._clock = clock or utcnow
         self._emails = _AccountEmails(events=events, outbox=outbox, policy=policy)
 
-    async def resend_verification(self, *, email: str, client_key: str) -> None:
-        user, now = await self._eligible(email, client_key)
-        if user is not None and not user.is_verified:
-            self._emails.queue(VERIFICATION_REQUESTED, user.id, now=now)
-
-    async def forgot_password(self, *, email: str, client_key: str) -> None:
-        """An unverified account gets the verification link instead: it has to prove
-        the mailbox before it can set a password by email."""
-        user, now = await self._eligible(email, client_key)
-        if user is None:
-            return
-        contract = PASSWORD_RESET_REQUESTED if user.is_verified else VERIFICATION_REQUESTED
-        self._emails.queue(contract, user.id, now=now)
-
-    async def _eligible(self, email: str, client_key: str) -> tuple[User | None, datetime]:
+    async def execute(self, *, email: str, client_key: str) -> None:
         now = self._clock()
         try:
             cleaned = normalize_email(email)
         except ValidationError:
-            return None, now
-        subject_hash = hash_key(cleaned)
-        client_hash = hash_key(client_key)
+            return
+        subject_hash, client_hash = hash_key(cleaned), hash_key(client_key)
         allowed = await self._emails.allowed(
             subject_hash=subject_hash, client_hash=client_hash, now=now
         )
         await self._emails.note_request(subject_hash=subject_hash, client_hash=client_hash, now=now)
         if not allowed:
-            return None, now
+            return
         user = await self._users.get_by_email(cleaned)
         if user is None or not user.is_active:
-            return None, now
-        return user, now
+            return
+        self._emails.queue(
+            PASSWORD_RESET_REQUESTED,
+            {"user_id": str(user.id), "organization": self._code},
+            tenant_id=self._tenant_id,
+            now=now,
+        )
+
+
+class IssueVerification:
+    """Make the one-time verification token for a pending sign-up. The worker calls this
+    when it sends the email; a newer token replaces an older one."""
+
+    def __init__(
+        self, *, pending: PendingRegistrations, clock: Callable[[], datetime] | None = None
+    ) -> None:
+        self._pending = pending
+        self._clock = clock or utcnow
+
+    async def execute(self, pending_id: UUID) -> tuple[PendingRegistration, str] | None:
+        found = await self._pending.get(pending_id)
+        if found is None or found.is_verified:
+            return None
+        raw = new_session_token()
+        await self._pending.set_token(
+            found.id,
+            hash_token(raw),
+            expires_at=self._clock() + TOKEN_LIFETIME["verify_email"],
+        )
+        return found, raw
 
 
 class IssueToken:
@@ -312,39 +354,39 @@ class IssueToken:
 
 
 class VerifyEmail:
+    """The owner proved the address: the organization moves to onboarding and its database
+    is queued. The account itself is created once the database exists (D34)."""
+
     def __init__(
         self,
         *,
-        users: UserRepository,
-        tokens: TokenStore,
+        pending: PendingRegistrations,
         events: AuthEventLog,
         organizations: OrganizationRegistrar,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        self._users = users
-        self._tokens = tokens
+        self._pending = pending
         self._events = events
         self._organizations = organizations
         self._clock = clock or utcnow
 
     async def execute(self, token: str) -> bool:
-        """True when the token was good. The person's pending organization moves to onboarding."""
-        now = self._clock()
-        found = await _usable(self._tokens, token, "verify_email", now)
-        user = await self._users.get(found.user_id) if found is not None else None
-        if found is None or user is None or not user.is_active:
+        """True when the token was good."""
+        if not token:
             return False
-        await self._tokens.mark_used(found.id, now=now)
-        if not user.is_verified:
-            await self._users.mark_verified(user.id, now=now)
-            await self._events.record(
-                event_type=EMAIL_VERIFIED,
-                user_id=user.id,
-                subject_hash=hash_key(user.email),
-                client_hash="",
-                occurred_at=now,
-            )
-        await self._organizations.start_onboarding(user.id)
+        now = self._clock()
+        found = await self._pending.by_token_hash(hash_token(token))
+        if found is None or not found.token_usable(now=now):
+            return False
+        await self._pending.mark_verified(found.id, now=now)
+        await self._events.record(
+            event_type=EMAIL_VERIFIED,
+            user_id=None,
+            subject_hash=hash_key(found.email),
+            client_hash="",
+            occurred_at=now,
+        )
+        await self._organizations.start_onboarding(found.tenant_id)
         return True
 
 
@@ -359,6 +401,7 @@ class ResetPassword:
         events: AuthEventLog,
         hasher: PasswordHasher,
         outbox: OutboxWriter,
+        tenant_id: UUID | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._users = users
@@ -368,6 +411,7 @@ class ResetPassword:
         self._events = events
         self._hasher = hasher
         self._outbox = outbox
+        self._tenant_id = tenant_id
         self._clock = clock or utcnow
 
     async def execute(self, token: str, password: str) -> bool:
@@ -395,12 +439,28 @@ class ResetPassword:
             occurred_at=now,
         )
         self._outbox.append(
-            tenant_id=None,
+            tenant_id=self._tenant_id,
             event_type=PASSWORD_CHANGED.type,
             payload={"user_id": str(user.id)},
             occurred_at=now,
         )
         return True
+
+
+def new_owner(pending: PendingRegistration, *, now: datetime) -> User:
+    """The owner's account, made from the verified sign-up once the database exists."""
+    return User(
+        id=pending.id,
+        email=pending.email,
+        full_name=pending.full_name,
+        phone=pending.phone,
+        status="active",
+        email_verified_at=pending.verified_at or now,
+        created_at=pending.created_at,
+        updated_at=now,
+        terms_version=pending.terms_version,
+        terms_accepted_at=pending.terms_accepted_at,
+    )
 
 
 async def _usable(

@@ -113,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     fleet.add_argument("--canary", default="")
     release = commands.add_parser("release-quarantine")
     release.add_argument("key")
+    commands.add_parser("identity-move", help="copy people into tenant databases (D30, D34)")
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -123,6 +124,10 @@ def main(argv: list[str] | None = None) -> int:
         migrations.upgrade("control_plane", settings.control_plane_migration_url)
     elif args.command == "platform":
         migrations.upgrade("platform", settings.platform_migration_url)
+    elif args.command == "identity-move":
+        from connect.hosts.migrate.identity_move import move_identity
+
+        print(move_identity(fleet_for(settings)))
     elif args.command == "cluster":
         cluster = cluster_for(settings, fleet_for(settings))
         print(f"cluster {cluster.code} is registered")

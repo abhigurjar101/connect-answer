@@ -14,6 +14,7 @@ from connect.hosts.scheduler.alerts import (
     protection_findings,
     run_alert_checks,
 )
+from connect.platform.alerts.alerts import Finding
 from connect.platform.alerts.checks import unprotected_tables
 from connect.platform.alerts.store import SqlAlertStore
 from connect.platform.tenancy.context import apply_session_context
@@ -67,19 +68,6 @@ def _seed(admin_engine: Engine) -> None:
                 "expired": NOW - timedelta(days=6),
             },
         )
-        for _ in range(10):
-            connection.execute(
-                text(
-                    "INSERT INTO auth_events (id, occurred_at, event_type, subject_hash,"
-                    " client_hash) VALUES (:id, :at, 'login_failed', :subject, :client)"
-                ),
-                {
-                    "id": uuid4(),
-                    "at": NOW - timedelta(minutes=10),
-                    "subject": "a" * 64,
-                    "client": "b" * 64,
-                },
-            )
 
 
 def _fix(admin_engine: Engine) -> None:
@@ -87,14 +75,26 @@ def _fix(admin_engine: Engine) -> None:
         connection.execute(text("UPDATE tenants SET lifecycle_status = 'active'"))
         connection.execute(text("DELETE FROM messaging_outbox"))
         connection.execute(text("UPDATE organization_invitations SET revoked_at = now()"))
-        connection.execute(text("DELETE FROM auth_events"))
+
+
+# Failed sign-ins are recorded in each organization's own database (D30); the scheduler runs
+# that check per organization (`sign_in_findings`) and hands the findings in.
+SIGN_IN = [
+    Finding(
+        rule="signin.repeated_failures",
+        key="CA-EXAMPLE:account:aaaaaaaaaaaaaaaa",
+        severity="warning",
+        title="Repeated failed sign-ins on one account (CA-EXAMPLE)",
+        detail="10 failed sign-ins on one account since 14:50 UTC.",
+    )
+]
 
 
 async def test_checks_open_alerts_and_resolve_them_when_the_problem_is_gone(
     app_session: AsyncSession, admin_engine: Engine
 ) -> None:
     _seed(admin_engine)
-    outcome = await run_alert_checks(app_session, now=NOW)
+    outcome = await run_alert_checks(app_session, now=NOW, tenant_findings=SIGN_IN)
     await app_session.commit()
     assert (outcome.opened, outcome.resolved) == (5, 0)
 
@@ -128,7 +128,7 @@ async def test_checks_open_alerts_and_resolve_them_when_the_problem_is_gone(
 
     # Running again changes nothing but the time last seen.
     later = NOW + timedelta(minutes=5)
-    again = await run_alert_checks(app_session, now=later)
+    again = await run_alert_checks(app_session, now=later, tenant_findings=SIGN_IN)
     await app_session.commit()
     assert (again.opened, again.resolved) == (0, 0)
 

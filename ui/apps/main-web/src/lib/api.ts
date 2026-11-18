@@ -18,22 +18,14 @@ import { env } from "./env";
 /** The BFF endpoints (session, Hydra login, logout). */
 export const bff = createBffClient({ baseUrl: env.bffUrl });
 
-export const api =
-  env.authMode === "bff"
-    ? createApiClient({
-        baseUrl: env.bffUrl,
-        credentials: "include",
-        rewritePath: bff.rewriteApiPath,
-        mutationHeaders: { ...BFF_CSRF_HEADER },
-        clientVersion: env.version,
-        platform: "web",
-      })
-    : createApiClient({
-        baseUrl: env.apiBaseUrl,
-        credentials: "include",
-        clientVersion: env.version,
-        platform: "web",
-      });
+export const api = createApiClient({
+  baseUrl: env.bffUrl,
+  credentials: "include",
+  rewritePath: bff.rewriteApiPath,
+  mutationHeaders: { ...BFF_CSRF_HEADER },
+  clientVersion: env.version,
+  platform: "web",
+});
 
 // Generated operations in @connect/api-contracts use the same client.
 configureApiClient(api);

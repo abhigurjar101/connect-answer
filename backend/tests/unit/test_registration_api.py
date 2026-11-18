@@ -1,21 +1,38 @@
-"""HTTP tests for sign-up, email verification, and password reset."""
+"""HTTP tests for sign-up, email verification, password reset and invitations.
 
+Sign-up and verification run on the control plane (D34); reset and invitations run in one
+organization's database, named by its code (D30, D33). Both are swapped for in-memory stores.
+"""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from connect.hosts.api.app import create_app
 from connect.hosts.worker.handlers import build_handlers
-from connect.modules.identity.api.dependencies import AccountHandlers, get_account_handlers
+from connect.modules.identity.api import routes
+from connect.modules.identity.api.dependencies import (
+    AccountHandlers,
+    IdentityRuntime,
+    OrganizationHandlers,
+    get_account_handlers,
+)
 from connect.modules.identity.application.invitations import Invitations
 from connect.modules.identity.application.registration import (
     AccountPolicy,
+    ForgotPassword,
     IssueToken,
+    IssueVerification,
     Register,
-    RequestAccountEmail,
+    ResendVerification,
     ResetPassword,
     VerifyEmail,
+    new_owner,
 )
 from connect.modules.identity.domain.registration import TERMS_VERSION
 from connect.modules.identity.tests.fakes import (
@@ -24,15 +41,16 @@ from connect.modules.identity.tests.fakes import (
     MemoryEvents,
     MemoryOrganizationDesk,
     MemoryOutbox,
+    MemoryPending,
     MemoryRegistrar,
     MemorySessions,
     MemoryTokens,
     MemoryUsers,
     PlainHasher,
 )
+from connect.platform.common.errors import tenant_not_found
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.contracts import (
-    DUPLICATE_REGISTRATION,
     EMAIL_REQUESTED,
     INVITATION_REQUESTED,
     ORGANIZATION_INVITATION_REQUESTED,
@@ -40,11 +58,13 @@ from connect.platform.messaging.contracts import (
     PASSWORD_RESET_REQUESTED,
     VERIFICATION_REQUESTED,
 )
+from connect.platform.tenancy.registry import TenantRecord
 
 ORIGIN = "http://localhost:5173"
 HEADERS = {"origin": ORIGIN}
 EMAIL = "sam@exampleclinic.test"
 PASSWORD = "Correct-Horse-42"
+CODE = "CA-TEST2345"
 POLICY = AccountPolicy()
 FORM: dict[str, Any] = {
     "organization_name": "Example Clinic",
@@ -60,37 +80,74 @@ FORM: dict[str, Any] = {
 
 @dataclass
 class Backend:
+    # Control plane.
+    pending: MemoryPending = field(default_factory=MemoryPending)
+    signup_events: MemoryEvents = field(default_factory=MemoryEvents)
+    control_outbox: MemoryOutbox = field(default_factory=MemoryOutbox)
+    organizations: MemoryRegistrar = field(default_factory=MemoryRegistrar)
+    staff_invitations: MemoryOrganizationDesk = field(default_factory=MemoryOrganizationDesk)
+    # The organization's own database.
     users: MemoryUsers = field(default_factory=MemoryUsers)
     credentials: MemoryCredentials = field(default_factory=MemoryCredentials)
     sessions: MemorySessions = field(default_factory=MemorySessions)
     tokens: MemoryTokens = field(default_factory=MemoryTokens)
     events: MemoryEvents = field(default_factory=MemoryEvents)
-    hasher: PlainHasher = field(default_factory=PlainHasher)
-    organizations: MemoryRegistrar = field(default_factory=MemoryRegistrar)
     outbox: MemoryOutbox = field(default_factory=MemoryOutbox)
     desk: MemoryDesk = field(default_factory=MemoryDesk)
-    staff_invitations: MemoryOrganizationDesk = field(default_factory=MemoryOrganizationDesk)
+    hasher: PlainHasher = field(default_factory=PlainHasher)
+    tenant_id: UUID = field(default_factory=uuid4)
 
     def handlers(self) -> AccountHandlers:
         return AccountHandlers(
             register=Register(
-                users=self.users,
-                credentials=self.credentials,
-                events=self.events,
+                pending=self.pending,
+                events=self.signup_events,
                 hasher=self.hasher,
                 organizations=self.organizations,
-                outbox=self.outbox,
+                outbox=self.control_outbox,
                 policy=POLICY,
                 invitations=self.staff_invitations,
             ),
-            request_email=RequestAccountEmail(
-                users=self.users, events=self.events, outbox=self.outbox, policy=POLICY
+            resend_verification=ResendVerification(
+                pending=self.pending,
+                events=self.signup_events,
+                outbox=self.control_outbox,
+                policy=POLICY,
             ),
             verify_email=VerifyEmail(
+                pending=self.pending, events=self.signup_events, organizations=self.organizations
+            ),
+            organization_invitations=self.staff_invitations,
+        )
+
+    def organization(self) -> OrganizationHandlers:
+        record = TenantRecord(
+            id=self.tenant_id,
+            key="texampleclinic",
+            status="active",
+            database_name="t_texampleclinic",
+            database_reference="tenants/texampleclinic/db",
+            credential_generation=1,
+            schema_version="t_0003",
+            pooled_endpoint_ref="",
+            direct_endpoint_ref="",
+            code=CODE,
+            name="Example Clinic",
+            lifecycle_status="onboarding",
+        )
+
+        async def commit() -> None:
+            return None
+
+        return OrganizationHandlers(
+            organization=record,
+            forgot_password=ForgotPassword(
                 users=self.users,
-                tokens=self.tokens,
                 events=self.events,
-                organizations=self.organizations,
+                outbox=self.outbox,
+                policy=POLICY,
+                tenant_id=self.tenant_id,
+                organization_code=CODE,
             ),
             reset_password=ResetPassword(
                 users=self.users,
@@ -100,6 +157,7 @@ class Backend:
                 events=self.events,
                 hasher=self.hasher,
                 outbox=self.outbox,
+                tenant_id=self.tenant_id,
             ),
             invitations=Invitations(
                 users=self.users,
@@ -108,21 +166,50 @@ class Backend:
                 events=self.events,
                 hasher=self.hasher,
                 desk=self.desk,
-                organizations=self.organizations,
             ),
-            organization_invitations=self.staff_invitations,
+            users=self.users,
+            commit=commit,
         )
 
+    def sign_up_emails(self) -> list[str]:
+        return [event_type for _t, event_type, _p in self.control_outbox.events]
+
     def queued(self) -> list[str]:
-        return [event_type for _tenant, event_type, _payload in self.outbox.events]
+        return [event_type for _t, event_type, _p in self.outbox.events]
 
-    async def token(self, purpose: Any) -> str:
-        user = await self.users.get_by_email(EMAIL)
-        assert user is not None
-        return await IssueToken(tokens=self.tokens).execute(user.id, purpose)
+    async def verification_token(self) -> str:
+        pending = next(iter(self.pending.rows.values()))
+        issued = await IssueVerification(pending=self.pending).execute(pending.id)
+        assert issued is not None
+        return issued[1]
+
+    async def owner(self) -> UUID:
+        """A verified sign-up whose database exists: the worker has seeded the owner."""
+        pending = next(iter(self.pending.rows.values()))
+        await self.pending.mark_verified(pending.id, now=pending.created_at)
+        pending = next(iter(self.pending.rows.values()))
+        await self.users.add(new_owner(pending, now=pending.created_at))
+        await self.credentials.set_hash(pending.id, pending.password_hash, now=pending.created_at)
+        return pending.id
 
 
-async def _client(backend: Backend) -> TestClient:
+@pytest.fixture
+def backend(monkeypatch: pytest.MonkeyPatch) -> Backend:
+    found = Backend()
+
+    @asynccontextmanager
+    async def organization_handlers(
+        _runtime: IdentityRuntime, _settings: Settings, code: str
+    ) -> AsyncGenerator[OrganizationHandlers]:
+        if code.strip().upper() != CODE:
+            raise tenant_not_found()
+        yield found.organization()
+
+    monkeypatch.setattr(routes, "organization_handlers", organization_handlers)
+    return found
+
+
+def _client(backend: Backend) -> TestClient:
     app = create_app(
         Settings(
             env="local",
@@ -140,8 +227,8 @@ def _post(client: TestClient, path: str, body: dict[str, Any]) -> Any:
     return client.post(f"/api/v1/auth/{path}", json=body, headers=HEADERS)
 
 
-async def test_the_form_options_are_public() -> None:
-    client = await _client(Backend())
+def test_the_form_options_are_public(backend: Backend) -> None:
+    client = _client(backend)
     terms = client.get("/api/v1/auth/terms")
     assert terms.status_code == 200
     assert terms.json() == {"version": TERMS_VERSION, "password_min_length": 12}
@@ -154,30 +241,26 @@ async def test_the_form_options_are_public() -> None:
     assert len(values) == 7
 
 
-async def test_registration_is_accepted_and_creates_one_account() -> None:
-    backend = Backend()
-    response = _post(await _client(backend), "register", FORM)
+def test_a_sign_up_is_accepted_and_waits_for_verification(backend: Backend) -> None:
+    response = _post(_client(backend), "register", FORM)
     assert response.status_code == 202
     assert response.json() == {"ok": True, "verified": False}
-    assert len(backend.users.rows) == 1
-    assert backend.queued() == [VERIFICATION_REQUESTED.type]
+    assert len(backend.pending.rows) == 1
+    assert backend.users.rows == {}
+    assert backend.sign_up_emails() == [VERIFICATION_REQUESTED.type]
     assert "set-cookie" not in response.headers
 
 
-async def test_a_known_email_gets_the_same_answer_as_a_new_one() -> None:
-    backend = Backend()
-    client = await _client(backend)
+def test_the_same_address_may_sign_up_another_organization(backend: Backend) -> None:
+    client = _client(backend)
     first = _post(client, "register", FORM)
-    await backend.users.mark_verified(next(iter(backend.users.rows)), now=backend.events.rows[0][4])
     second = _post(client, "register", {**FORM, "organization_name": "Another Clinic"})
     assert (first.status_code, first.json()) == (second.status_code, second.json())
-    assert len(backend.users.rows) == 1
-    assert backend.queued()[-1] == DUPLICATE_REGISTRATION.type
+    assert len(backend.pending.rows) == 2
 
 
-async def test_a_bad_form_gets_a_plain_message_and_creates_nothing() -> None:
-    backend = Backend()
-    client = await _client(backend)
+def test_a_bad_form_gets_a_plain_message_and_creates_nothing(backend: Backend) -> None:
+    client = _client(backend)
     for change, fragment in [
         ({"password": "short"}, "at least 12"),
         ({"accept_terms": False}, "Terms of Service"),
@@ -190,22 +273,20 @@ async def test_a_bad_form_gets_a_plain_message_and_creates_nothing() -> None:
         assert response.json()["error"]["code"] == "validation_error"
         assert fragment in response.json()["error"]["message"]
         assert PASSWORD not in response.text
-    assert backend.users.rows == {}
+    assert backend.pending.rows == {}
 
 
-async def test_registration_from_another_site_is_refused() -> None:
-    backend = Backend()
-    client = await _client(backend)
+def test_registration_from_another_site_is_refused(backend: Backend) -> None:
+    client = _client(backend)
     forged = client.post(
         "/api/v1/auth/register", json=FORM, headers={"origin": "https://evil.example"}
     )
     assert forged.status_code == 403
-    assert backend.users.rows == {}
+    assert backend.pending.rows == {}
 
 
-async def test_registration_is_rate_limited_per_address() -> None:
-    backend = Backend()
-    client = await _client(backend)
+def test_registration_is_rate_limited_per_address(backend: Backend) -> None:
+    client = _client(backend)
     for index in range(5):
         assert (
             _post(client, "register", {**FORM, "email": f"p{index}@example.test"})
@@ -215,51 +296,62 @@ async def test_registration_is_rate_limited_per_address() -> None:
     assert limited.json()["error"]["code"] == "rate_limited"
 
 
-async def test_verify_email_accepts_a_good_token_once() -> None:
-    backend = Backend()
-    client = await _client(backend)
+async def test_verify_email_accepts_a_good_token_once(backend: Backend) -> None:
+    client = _client(backend)
     _post(client, "register", FORM)
-    token = await backend.token("verify_email")
+    token = await backend.verification_token()
     assert (_post(client, "verify-email", {"token": token})).status_code == 200
     again = _post(client, "verify-email", {"token": token})
     assert again.status_code == 400
     assert again.json()["error"]["code"] == "invalid_token"
-    user = await backend.users.get_by_email(EMAIL)
-    assert user is not None and user.is_verified
-    assert backend.organizations.status[user.id] == "onboarding"
+    pending = next(iter(backend.pending.rows.values()))
+    assert pending.is_verified
+    assert backend.organizations.status[pending.tenant_id] == "onboarding"
 
 
-async def test_resend_and_forgot_answer_the_same_for_any_address() -> None:
-    backend = Backend()
-    client = await _client(backend)
+def test_resend_and_forgot_answer_the_same_for_any_address(backend: Backend) -> None:
+    client = _client(backend)
     _post(client, "register", FORM)
-    for path in ("resend-verification", "forgot-password"):
-        known = _post(client, path, {"email": EMAIL})
-        unknown = _post(client, path, {"email": "nobody@example.test"})
-        garbage = _post(client, path, {"email": "not an email"})
+    for path, extra in (("resend-verification", {}), ("forgot-password", {"organization": CODE})):
+        known = _post(client, path, {"email": EMAIL, **extra})
+        unknown = _post(client, path, {"email": "nobody@example.test", **extra})
+        garbage = _post(client, path, {"email": "not an email", **extra})
         assert known.status_code == unknown.status_code == garbage.status_code == 202
         assert known.json() == unknown.json() == garbage.json() == {"ok": True}
 
 
-async def test_reset_password_changes_the_password_with_a_good_token() -> None:
-    backend = Backend()
-    client = await _client(backend)
-    _post(client, "register", FORM)
-    _post(client, "verify-email", {"token": await backend.token("verify_email")})
-    assert (_post(client, "forgot-password", {"email": EMAIL})).status_code == 202
-    assert backend.queued()[-1] == PASSWORD_RESET_REQUESTED.type
-    token = await backend.token("reset_password")
+def test_forgot_password_answers_the_same_for_an_unknown_organization(backend: Backend) -> None:
+    client = _client(backend)
+    real = _post(client, "forgot-password", {"organization": CODE, "email": EMAIL})
+    made_up = _post(client, "forgot-password", {"organization": "CA-NOPE0000", "email": EMAIL})
+    assert (real.status_code, real.json()) == (made_up.status_code, made_up.json())
 
-    weak = _post(client, "reset-password", {"token": token, "password": "weak"})
+
+async def test_reset_password_changes_the_password_with_a_good_token(backend: Backend) -> None:
+    client = _client(backend)
+    _post(client, "register", FORM)
+    user_id = await backend.owner()
+    assert (
+        _post(client, "forgot-password", {"organization": CODE, "email": EMAIL})
+    ).status_code == 202
+    assert backend.queued()[-1] == PASSWORD_RESET_REQUESTED.type
+    token = await IssueToken(tokens=backend.tokens).execute(user_id, "reset_password")
+
+    body = {"organization": CODE, "token": token}
+    weak = _post(client, "reset-password", {**body, "password": "weak"})
     assert weak.status_code == 400
-    done = _post(client, "reset-password", {"token": token, "password": "Brand-New-Pass-7"})
+    done = _post(client, "reset-password", {**body, "password": "Brand-New-Pass-7"})
     assert done.status_code == 200
-    user = await backend.users.get_by_email(EMAIL)
-    assert user is not None
-    assert backend.credentials.hashes[user.id] == "plain$Brand-New-Pass-7"
+    assert backend.credentials.hashes[user_id] == "plain$Brand-New-Pass-7"
     assert backend.queued()[-1] == PASSWORD_CHANGED.type
-    reused = _post(client, "reset-password", {"token": token, "password": "Another-Pass-88"})
+    reused = _post(client, "reset-password", {**body, "password": "Another-Pass-88"})
     assert reused.status_code == 400
+    unknown = _post(
+        client,
+        "reset-password",
+        {"organization": "CA-NOPE0000", "token": token, "password": "Brand-New-Pass-7"},
+    )
+    assert unknown.status_code == 404
 
 
 def test_the_worker_has_a_handler_for_every_account_event() -> None:
@@ -270,17 +362,15 @@ def test_the_worker_has_a_handler_for_every_account_event() -> None:
         ORGANIZATION_INVITATION_REQUESTED.type,
         VERIFICATION_REQUESTED.type,
         PASSWORD_RESET_REQUESTED.type,
-        DUPLICATE_REGISTRATION.type,
         PASSWORD_CHANGED.type,
     }
 
 
-async def test_an_invitation_is_previewed_and_accepted_by_a_new_person() -> None:
-    backend = Backend()
-    client = await _client(backend)
+async def test_an_invitation_is_previewed_and_accepted_by_a_new_person(backend: Backend) -> None:
+    client = _client(backend)
     tenant_id = backend.desk.offer("invite-token", "new.person@example.test")
 
-    preview = _post(client, "invitations/preview", {"token": "invite-token"})
+    preview = _post(client, "invitations/preview", {"organization": CODE, "token": "invite-token"})
     assert preview.status_code == 200
     assert preview.json() == {
         "organization_name": "Example Clinic",
@@ -289,7 +379,11 @@ async def test_an_invitation_is_previewed_and_accepted_by_a_new_person() -> None
         "needs_account": True,
     }
 
-    weak = _post(client, "invitations/accept", {"token": "invite-token", "full_name": "New"})
+    weak = _post(
+        client,
+        "invitations/accept",
+        {"organization": CODE, "token": "invite-token", "full_name": "New"},
+    )
     assert weak.status_code == 400
     assert backend.users.rows == {}
 
@@ -297,6 +391,7 @@ async def test_an_invitation_is_previewed_and_accepted_by_a_new_person() -> None
         client,
         "invitations/accept",
         {
+            "organization": CODE,
             "token": "invite-token",
             "full_name": "New Person",
             "password": PASSWORD,
@@ -309,15 +404,17 @@ async def test_an_invitation_is_previewed_and_accepted_by_a_new_person() -> None
     assert user is not None and user.is_verified
     assert backend.desk.accepted == [(tenant_id, user.id, "member")]
 
-    again = _post(client, "invitations/accept", {"token": "invite-token"})
+    again = _post(client, "invitations/accept", {"organization": CODE, "token": "invite-token"})
     assert again.status_code == 400
     assert again.json()["error"]["code"] == "invalid_token"
-    assert (_post(client, "invitations/preview", {"token": "nope"})).status_code == 400
+    missing = _post(client, "invitations/preview", {"organization": CODE, "token": "nope"})
+    assert missing.status_code == 400
 
 
-async def test_registering_through_an_invitation_from_staff_skips_email_verification() -> None:
-    backend = Backend()
-    client = await _client(backend)
+def test_registering_through_an_invitation_from_staff_skips_email_verification(
+    backend: Backend,
+) -> None:
+    client = _client(backend)
     backend.staff_invitations.offer("staff-invite", EMAIL)
 
     preview = _post(client, "organization-invitations/preview", {"token": "staff-invite"})
@@ -335,16 +432,16 @@ async def test_registering_through_an_invitation_from_staff_skips_email_verifica
     )
     assert other.status_code == 400
     assert "invitation was sent to" in other.json()["error"]["message"]
-    assert backend.users.rows == {}
+    assert backend.pending.rows == {}
 
     response = _post(client, "register", {**FORM, "invitation_token": "staff-invite"})
     assert response.status_code == 202
     assert response.json() == {"ok": True, "verified": True}
-    user = await backend.users.get_by_email(EMAIL)
-    assert user is not None and user.is_verified
-    assert backend.organizations.status[user.id] == "onboarding"
+    pending = next(iter(backend.pending.rows.values()))
+    assert pending.is_verified
+    assert backend.organizations.status[pending.tenant_id] == "onboarding"
     assert backend.staff_invitations.closed == ["staff-invite"]
-    assert backend.queued() == []
+    assert backend.sign_up_emails() == []
 
     used = _post(
         client,

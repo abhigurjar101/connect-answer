@@ -117,34 +117,3 @@ class SqlTenantRepository:
                 )
         rows = (await self._session.scalars(statement.limit(limit + 1))).all()
         return [to_tenant(row) for row in rows]
-
-
-class SqlMembershipRepository:
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
-
-    async def add(self, membership: Membership) -> None:
-        self._session.add(
-            MembershipRow(
-                id=membership.id,
-                tenant_id=membership.tenant_id.value,
-                user_id=membership.user_id,
-                role=membership.role,
-                created_at=membership.created_at,
-            )
-        )
-        try:
-            await self._session.flush()
-        except IntegrityError as exc:
-            raise ConflictError("membership already exists") from exc
-
-    async def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None:
-        row = await self._session.scalar(
-            select(MembershipRow).where(
-                MembershipRow.tenant_id == tenant_id.value,
-                MembershipRow.user_id == user_id,
-            )
-        )
-        if row is None:
-            return None
-        return to_membership(row)

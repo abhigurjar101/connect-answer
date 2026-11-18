@@ -34,9 +34,22 @@ def audit_recorder(session: AsyncSession) -> AuditRecorder:
     return _Audit(session)
 
 
-async def member_role(session: AsyncSession, tenant_id: UUID, user_id: UUID) -> str | None:
-    membership = await SqlMemberStore(session).get(tenant_id, user_id)
-    return None if membership is None else membership.role
+def member_role_for(
+    databases: Databases,
+) -> Callable[[AsyncSession, UUID, UUID], Awaitable[str | None]]:
+    """The person's role in the organization, read from its own database (D30). The
+    control-plane session the callers pass is not needed for it."""
+
+    async def member_role(_control: AsyncSession, tenant_id: UUID, user_id: UUID) -> str | None:
+        try:
+            async with databases.tenant(tenant_id, require_serving=False) as tenant_session:
+                membership = await SqlMemberStore(tenant_session).get(tenant_id, user_id)
+                await tenant_session.rollback()
+        except TenantStateError:
+            return None
+        return None if membership is None else membership.role
+
+    return member_role
 
 
 def setup_check(databases: Databases) -> Callable[[AsyncSession, UUID], Awaitable[bool]]:
@@ -53,7 +66,7 @@ def setup_check(databases: Databases) -> Callable[[AsyncSession, UUID], Awaitabl
                     # Read-only, and the caller has already checked who is asking.
                     actor=Actor(user_id=UUID(int=0), is_staff=True, role=None),
                     tenant_id=tenant_id,
-                    directory=SqlPeopleDirectory(session),
+                    directory=SqlPeopleDirectory(tenant_session),
                 )
                 _tenant, checklist = await handlers.setup.checklist(handlers.actor, tenant_id)
                 await tenant_session.rollback()

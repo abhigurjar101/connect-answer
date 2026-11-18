@@ -10,27 +10,23 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.modules.identity.application.commands import RegisterCommand, SignInCommand
+from connect.modules.identity.application.commands import RegisterCommand
 from connect.modules.identity.application.registration import AccountPolicy, Register
-from connect.modules.identity.application.services import SignIn, SignInPolicy
 from connect.modules.identity.domain.registration import TERMS_VERSION
-from connect.modules.identity.infrastructure.authenticator import SqlSessionAuthenticator
+from connect.modules.identity.infrastructure.models import RegistrationEventRow
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
+from connect.modules.identity.infrastructure.pending import SqlPendingRegistrations
 from connect.modules.identity.infrastructure.people import SqlPeopleDirectory
 from connect.modules.identity.infrastructure.repository import (
     SqlAuthEventLog,
-    SqlCredentialStore,
-    SqlSessionStore,
-    SqlUserRepository,
 )
+from connect.modules.identity.infrastructure.token_resolver import SqlTokenPrincipalResolver
 from connect.modules.tenants.application.modules import ModuleDesk
 from connect.modules.tenants.application.roles import RoleDirectory
 from connect.modules.tenants.application.staff import StaffActor, StaffDesk
-from connect.modules.tenants.infrastructure.directory import SqlMembershipDirectory
 from connect.modules.tenants.infrastructure.handlers import build_tenant_handlers
 from connect.modules.tenants.infrastructure.module_repository import SqlModuleStore
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
-from connect.modules.tenants.infrastructure.setup_repository import SqlMemberStore
 from connect.modules.tenants.infrastructure.staff_repository import (
     AuditRow,
     OrganizationInvitationRow,
@@ -40,12 +36,15 @@ from connect.modules.tenants.infrastructure.staff_repository import (
     SqlOrganizationInvitationStore,
     SqlTenantRegistry,
 )
+from connect.platform.auth.hydra import TokenClaims
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.messaging.outbox import SqlOutbox
 from connect.platform.messaging.relay import relay_once
+from connect.platform.persistence.databases import Databases
 from connect.platform.tenancy.context import apply_session_context
-from testsupport import async_sessions
+from connect.platform.tenancy.directory import PersonSummary
+from testsupport import DatabaseUrls, TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -80,14 +79,22 @@ class Mailbox:
         return subject
 
 
+class _NoAdministrators:
+    """These checks are about status and the audit log; notices to administrators are
+    covered where the desk is tested with people."""
+
+    async def of(self, tenant_id: UUID) -> list[PersonSummary]:
+        del tenant_id
+        return []
+
+
 async def _staff(session: AsyncSession) -> StaffDesk:
     await apply_session_context(
         session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
     return StaffDesk(
         tenants=SqlTenantRegistry(session),
-        members=SqlMemberStore(session),
-        people=SqlPeopleDirectory(session),
+        administrators=_NoAdministrators(),
         audit=SqlAuditLog(session),
         invitations=SqlOrganizationInvitationStore(session),
         outbox=SqlOutbox(session),
@@ -99,9 +106,8 @@ async def _register(session: AsyncSession, *, token: str = "", email: str = EMAI
         session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
     )
     verified = await Register(
-        users=SqlUserRepository(session),
-        credentials=SqlCredentialStore(session),
-        events=SqlAuthEventLog(session),
+        pending=SqlPendingRegistrations(session),
+        events=SqlAuthEventLog(session, row=RegistrationEventRow),
         hasher=HASHER,
         organizations=SqlOrganizationRegistrar(session),
         outbox=SqlOutbox(session),
@@ -219,54 +225,75 @@ async def test_the_audit_log_cannot_be_changed_or_read_by_a_client(
             await app_session.flush()
 
 
+def _organization_with_owner(admin_engine: Engine, tenant_dbs: TenantDatabases) -> str:
+    """An active organization with a database, holding its owner (D30). Returns its key."""
+    with admin_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO tenants (id, name, slug, healthcare_enabled, created_at,"
+                " updated_at, organization_type, lifecycle_status)"
+                " VALUES (:id, 'Example Clinic', 'example', true, :now, :now, 'clinic',"
+                " 'active')"
+            ),
+            {"id": TENANT, "now": NOW},
+        )
+    return tenant_dbs.provision(TENANT)
+
+
+async def _add_owner(tenant_dbs: TenantDatabases) -> UUID:
+    user_id = new_id()
+    async with tenant_dbs.session(TENANT) as session:
+        await session.execute(
+            text(
+                "INSERT INTO app_user (id, email, full_name, email_verified_at, created_at,"
+                " updated_at) VALUES (:id, :email, 'Sam Rivera', :now, :now, :now)"
+            ),
+            {"id": user_id, "email": EMAIL, "now": NOW},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO user_role (id, tenant_id, user_id, role, created_at)"
+                " VALUES (:id, :tenant, :user, 'owner', :now)"
+            ),
+            {"id": new_id(), "tenant": TENANT, "user": user_id, "now": NOW},
+        )
+        await session.commit()
+    return user_id
+
+
 async def test_a_suspended_tenant_drops_out_of_its_peoples_access(
-    app_session: AsyncSession, app_engine: Engine
+    app_session: AsyncSession,
+    admin_engine: Engine,
+    tenant_dbs: TenantDatabases,
+    database_urls: DatabaseUrls,
 ) -> None:
-    await _register(app_session)
-    await app_session.execute(text("UPDATE users SET email_verified_at = :now"), {"now": NOW})
-    await app_session.commit()
-    await apply_session_context(
-        app_session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
+    key = _organization_with_owner(admin_engine, tenant_dbs)
+    user_id = await _add_owner(tenant_dbs)
+    claims = TokenClaims(
+        user_id=user_id, tenant_key=key, session_id="", acr="", amr=("pwd",), auth_time=0
     )
-    user = await SqlUserRepository(app_session).get_by_email(EMAIL)
-    assert user is not None
-    await SqlOrganizationRegistrar(app_session).start_onboarding(user.id)
-    token = (
-        await SignIn(
-            users=SqlUserRepository(app_session),
-            credentials=SqlCredentialStore(app_session),
-            sessions=SqlSessionStore(app_session),
-            events=SqlAuthEventLog(app_session),
-            hasher=HASHER,
-            policy=SignInPolicy(),
-        ).execute(SignInCommand(email=EMAIL, password=PASSWORD, client_key="203.0.113.5"))
-    ).token
-    await app_session.commit()
+    databases = Databases.build(database_urls.settings())
+    try:
+        resolver = SqlTokenPrincipalResolver(databases)
+        before = await resolver.resolve(claims)
+        assert before is not None and before.tenant_ids == frozenset({TENANT})
 
-    authenticator = SqlSessionAuthenticator(
-        async_sessions(app_engine), policy=SignInPolicy(), directory=SqlMembershipDirectory
-    )
-    before = await authenticator.authenticate(token)
-    assert before is not None and len(before.tenant_ids) == 1
-    tenant_id = next(iter(before.tenant_ids))
+        await (await _staff(app_session)).act(ADMIN, TENANT, action="suspend", reason=REASON)
+        await app_session.commit()
+        databases.registry.invalidate(tenant_id=TENANT)
+        assert await resolver.resolve(claims) is None
 
-    await (await _staff(app_session)).act(ADMIN, tenant_id, action="suspend", reason=REASON)
-    await app_session.commit()
-    after = await authenticator.authenticate(token)
-    assert after is not None
-    assert after.tenant_ids == frozenset()
-    listed = await SqlMembershipDirectory(app_session).tenants_for(user.id)
-    assert [item.lifecycle_status for item in listed] == ["suspended"]
-    await app_session.rollback()
-
-    await (await _staff(app_session)).act(ADMIN, tenant_id, action="reactivate", reason=REASON)
-    await app_session.commit()
-    restored = await authenticator.authenticate(token)
-    assert restored is not None and restored.tenant_ids == frozenset({tenant_id})
+        await (await _staff(app_session)).act(ADMIN, TENANT, action="reactivate", reason=REASON)
+        await app_session.commit()
+        databases.registry.invalidate(tenant_id=TENANT)
+        restored = await resolver.resolve(claims)
+        assert restored is not None and restored.tenant_ids == frozenset({TENANT})
+    finally:
+        await databases.close()
 
 
 async def test_an_invitation_from_staff_registers_a_verified_account_in_onboarding(
-    app_session: AsyncSession, admin_engine: Engine
+    app_session: AsyncSession, admin_engine: Engine, database_urls: DatabaseUrls
 ) -> None:
     desk = await _staff(app_session)
     await desk.invite(
@@ -284,7 +311,11 @@ async def test_an_invitation_from_staff_registers_a_verified_account_in_onboardi
     await relay_once(
         app_session,
         now=utcnow(),
-        handlers=build_tenant_handlers(mailbox, web_base_url="https://app.example.test"),
+        handlers=build_tenant_handlers(
+            mailbox,
+            web_base_url="https://app.example.test",
+            registry=Databases.build(database_urls.settings()).registry,
+        ),
     )
     await app_session.commit()
     to, _subject, body = mailbox.sent[0]
@@ -312,10 +343,9 @@ async def test_an_invitation_from_staff_registers_a_verified_account_in_onboardi
     with admin_engine.connect() as connection:
         row = connection.execute(
             text(
-                "SELECT u.email_verified_at IS NOT NULL AS verified, t.lifecycle_status,"
+                "SELECT p.verified_at IS NOT NULL AS verified, t.lifecycle_status,"
                 " (SELECT accepted_at IS NOT NULL FROM organization_invitations) AS closed"
-                " FROM users u JOIN tenant_memberships m ON m.user_id = u.id"
-                " JOIN tenants t ON t.id = m.tenant_id"
+                " FROM pending_registration p JOIN tenants t ON t.id = p.tenant_id"
             )
         ).one()
         operations = connection.execute(text("SELECT kind, state FROM tenant_operation")).all()
@@ -406,17 +436,21 @@ async def test_module_access_is_set_by_staff_and_only_read_by_the_tenant(
     assert await SqlModuleStore(app_session).enabled(TENANT) == frozenset()
 
 
-async def test_staff_list_who_holds_which_role(app_session: AsyncSession) -> None:
-    await _register(app_session)
-    await apply_session_context(
-        app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-    )
-    directory = RoleDirectory(
-        memberships=SqlMembershipRegister(app_session), people=SqlPeopleDirectory(app_session)
-    )
-    page = await directory.members(ADMIN, role=None, limit=25, offset=0)
-    assert page.total == 1
-    row = page.items[0]
-    assert (row.email, row.full_name, row.record.role) == (EMAIL, "Sam Rivera", "owner")
-    assert row.record.tenant_name == "Example Clinic"
-    assert (await directory.members(ADMIN, role="member", limit=25, offset=0)).total == 0
+async def test_staff_list_who_holds_which_role_one_organization_at_a_time(
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
+) -> None:
+    _organization_with_owner(admin_engine, tenant_dbs)
+    await _add_owner(tenant_dbs)
+    async with tenant_dbs.session(TENANT) as session:
+        directory = RoleDirectory(
+            memberships=SqlMembershipRegister(
+                session, tenant_name="Example Clinic", tenant_code="CA-EXAMPLE"
+            ),
+            people=SqlPeopleDirectory(session),
+        )
+        page = await directory.members(ADMIN, role=None, limit=25, offset=0)
+        assert page.total == 1
+        row = page.items[0]
+        assert (row.email, row.full_name, row.record.role) == (EMAIL, "Sam Rivera", "owner")
+        assert row.record.tenant_name == "Example Clinic"
+        assert (await directory.members(ADMIN, role="member", limit=25, offset=0)).total == 0

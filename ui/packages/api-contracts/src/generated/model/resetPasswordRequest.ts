@@ -6,6 +6,11 @@
  */
 
 export interface ResetPasswordRequest {
+  /**
+     * @minLength 3
+     * @maxLength 40
+     */
+  organization: string;
   /** @maxLength 200 */
   token: string;
   /** @maxLength 1024 */

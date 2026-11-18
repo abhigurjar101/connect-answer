@@ -7,7 +7,7 @@ policies for that kind are in migration 20261116_0006.
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.domain.tenant import (
@@ -19,8 +19,7 @@ from connect.modules.tenants.domain.tenant import (
     validate_name,
 )
 from connect.modules.tenants.infrastructure.fleet import new_tenant_key, queue_provisioning
-from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
-from connect.platform.common.ids import new_id
+from connect.modules.tenants.infrastructure.models import TenantRow
 from connect.platform.common.time import utcnow
 from connect.platform.tenancy.context import apply_session_context
 from connect.platform.tenancy.directory import RegisteredOrganization
@@ -42,21 +41,19 @@ class SqlOrganizationRegistrar:
         *,
         name: str,
         organization_type: str,
-        owner_user_id: UUID,
         now: datetime,
     ) -> RegisteredOrganization:
         cleaned = validate_name(name)
         kind = parse_organization_type(organization_type)
         tenant_id = TenantId.new().value
         code = new_tenant_code()
-        # No tenant list: only the registration policies can pass, and they allow this
-        # one tenant and this one owner.
+        # No tenant list: only the registration policies can pass, and they allow this one
+        # tenant. Its owner waits as a pending registration until verified (D34).
         await apply_session_context(
             self._session,
             principal_kind="registration",
             tenant_id=tenant_id,
             tenant_ids=frozenset(),
-            user_id=owner_user_id,
         )
         self._session.add(
             TenantRow(
@@ -74,60 +71,27 @@ class SqlOrganizationRegistrar:
             )
         )
         await self._session.flush()
-        self._session.add(
-            MembershipRow(
-                id=new_id(),
-                tenant_id=tenant_id,
-                user_id=owner_user_id,
-                role="owner",
-                created_at=now,
-            )
-        )
-        await self._session.flush()
         return RegisteredOrganization(tenant_id=tenant_id, code=code, name=cleaned)
 
-    async def start_onboarding(self, owner_user_id: UUID) -> int:
+    async def start_onboarding(self, tenant_id: UUID) -> bool:
+        # The update policy needs the row to be readable, so name the tenant here.
         await apply_session_context(
             self._session,
             principal_kind="registration",
-            tenant_id=None,
-            tenant_ids=frozenset(),
-            user_id=owner_user_id,
+            tenant_id=tenant_id,
+            tenant_ids=frozenset({tenant_id}),
         )
-        owned = (
-            await self._session.scalars(
-                select(MembershipRow.tenant_id).where(
-                    MembershipRow.user_id == owner_user_id, MembershipRow.role == "owner"
-                )
-            )
-        ).all()
-        moved = 0
-        for tenant_id in owned:
-            # The update policy needs the row to be readable, so name the tenant here.
-            await apply_session_context(
-                self._session,
-                principal_kind="registration",
-                tenant_id=tenant_id,
-                tenant_ids=frozenset({tenant_id}),
-                user_id=owner_user_id,
-            )
-            result = await self._session.execute(
-                update(TenantRow)
-                .where(
-                    TenantRow.id == tenant_id,
-                    TenantRow.lifecycle_status == "pending_verification",
-                )
-                .values(lifecycle_status="onboarding")
-            )
-            count = getattr(result, "rowcount", 0)
-            if isinstance(count, int) and count:
-                moved += count
-                # Verified: now the organization gets its own database.
-                await queue_provisioning(self._session, tenant_id, now=utcnow())
+        result = await self._session.execute(
+            update(TenantRow)
+            .where(TenantRow.id == tenant_id, TenantRow.lifecycle_status == "pending_verification")
+            .values(lifecycle_status="onboarding")
+        )
+        count = getattr(result, "rowcount", 0)
+        moved = isinstance(count, int) and count > 0
+        if moved:
+            # Verified: now the organization gets its own database (D22).
+            await queue_provisioning(self._session, tenant_id, now=utcnow())
         await apply_session_context(
-            self._session,
-            principal_kind="registration",
-            tenant_id=None,
-            tenant_ids=frozenset(),
+            self._session, principal_kind="registration", tenant_id=None, tenant_ids=frozenset()
         )
         return moved

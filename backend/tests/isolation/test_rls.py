@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
-from sqlalchemy import create_engine, pool, select, text
+from sqlalchemy import column, create_engine, insert, pool, select, table, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,11 +27,23 @@ from connect.modules.tenants.infrastructure.fleet import (
     database_reference,
     role_name,
 )
-from connect.modules.tenants.infrastructure.models import MembershipRow, ProfileRow, TenantRow
+from connect.modules.tenants.infrastructure.models import ProfileRow, TenantRow
 from connect.platform.secrets.store import MemorySecretStore
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 from connect.platform.tenancy.registry import credential_name
 from testsupport import CLUSTER_CODE, DatabaseUrls, TenantDatabases, server_base, with_database
+
+# The control plane's old membership table. People moved into tenant databases (D30); this
+# table keeps its row-level security until a later revision drops it (D20), and that is what
+# these checks hold it to.
+_MEMBERSHIPS = table(
+    "tenant_memberships",
+    column("id"),
+    column("tenant_id"),
+    column("user_id"),
+    column("role"),
+    column("created_at"),
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -91,20 +103,19 @@ async def test_client_cannot_read_or_write_outside_its_tenant(
         tenant_id=TENANT_A,
         tenant_ids=frozenset({TENANT_A}),
     )
-    visible = set((await app_session.scalars(select(MembershipRow.tenant_id))).all())
+    visible = set((await app_session.scalars(select(_MEMBERSHIPS.c.tenant_id))).all())
     assert visible == {TENANT_A}
 
-    app_session.add(
-        MembershipRow(
-            id=UUID("77777777-7777-4777-8777-777777777777"),
-            tenant_id=TENANT_B,
-            user_id=UUID("88888888-8888-4888-8888-888888888888"),
-            role="member",
-            created_at=NOW,
-        )
-    )
     with pytest.raises(DBAPIError):
-        await app_session.flush()
+        await app_session.execute(
+            insert(_MEMBERSHIPS).values(
+                id=UUID("77777777-7777-4777-8777-777777777777"),
+                tenant_id=TENANT_B,
+                user_id=UUID("88888888-8888-4888-8888-888888888888"),
+                role="member",
+                created_at=NOW,
+            )
+        )
     await app_session.rollback()
 
     await apply_session_context(
@@ -175,28 +186,27 @@ async def test_a_person_reads_their_own_memberships_and_no_one_elses(
         tenant_ids=frozenset(),
         user_id=USER_A,
     )
-    assert set((await app_session.scalars(select(MembershipRow.user_id))).all()) == {USER_A}
+    assert set((await app_session.scalars(select(_MEMBERSHIPS.c.user_id))).all()) == {USER_A}
     assert (await app_session.scalars(select(TenantRow.id))).all() == []
 
     # Knowing who you are is not a way to write: the membership still needs a tenant.
-    app_session.add(
-        MembershipRow(
-            id=UUID("77777777-7777-4777-8777-777777777777"),
-            tenant_id=TENANT_B,
-            user_id=USER_A,
-            role="owner",
-            created_at=NOW,
-        )
-    )
     with pytest.raises(DBAPIError):
-        await app_session.flush()
+        await app_session.execute(
+            insert(_MEMBERSHIPS).values(
+                id=UUID("77777777-7777-4777-8777-777777777777"),
+                tenant_id=TENANT_B,
+                user_id=USER_A,
+                role="owner",
+                created_at=NOW,
+            )
+        )
     await app_session.rollback()
 
     # No user and no tenants: nothing is visible.
     await apply_session_context(
         app_session, principal_kind="client", tenant_id=None, tenant_ids=frozenset()
     )
-    assert (await app_session.scalars(select(MembershipRow.user_id))).all() == []
+    assert (await app_session.scalars(select(_MEMBERSHIPS.c.user_id))).all() == []
 
 
 def _two_tenants(admin_engine: Engine) -> None:

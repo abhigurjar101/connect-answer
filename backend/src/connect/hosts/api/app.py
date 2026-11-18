@@ -21,7 +21,7 @@ from connect.hosts.payments import (
     audit_recorder,
     build_payments,
     has_employee,
-    member_role,
+    member_role_for,
     setup_check,
 )
 from connect.integrations.email.google import GoogleMailClient
@@ -35,7 +35,6 @@ from connect.modules.concierge.infrastructure.lead_store import SqlLeadStore
 from connect.modules.concierge.infrastructure.voice_call_log import SqlVoiceCallLog
 from connect.modules.identity.api.dependencies import IdentityRuntime, sign_in_policy
 from connect.modules.identity.api.routes import router as identity_router
-from connect.modules.identity.infrastructure.authenticator import SqlSessionAuthenticator
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
 from connect.modules.identity.infrastructure.people import SqlPeopleDirectory
 from connect.modules.identity.infrastructure.token_resolver import SqlTokenPrincipalResolver
@@ -56,7 +55,6 @@ from connect.modules.tenants.api.routes import router as tenant_router
 from connect.modules.tenants.api.setup_dependencies import TenantRuntime
 from connect.modules.tenants.api.setup_routes import router as tenant_setup_router
 from connect.modules.tenants.api.staff_routes import router as staff_router
-from connect.modules.tenants.infrastructure.directory import SqlMembershipDirectory
 from connect.modules.tenants.infrastructure.invitation_desk import SqlInvitationDesk
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
 from connect.modules.tenants.infrastructure.staff_repository import (
@@ -69,7 +67,7 @@ from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
 from connect.platform.observability.telemetry import configure_telemetry
 from connect.platform.persistence.databases import get_databases, set_databases
-from connect.platform.persistence.engine import get_platform_sessionmaker, get_sessionmaker
+from connect.platform.persistence.engine import get_platform_sessionmaker
 from connect.platform.security.secrets import build_secret_box
 
 
@@ -132,7 +130,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     identity = IdentityRuntime(
         hasher=Argon2PasswordHasher(),
         policy=sign_in_policy(resolved),
-        directory=SqlMembershipDirectory,
         registrar=SqlOrganizationRegistrar,
         invitation_desk=SqlInvitationDesk,
         organization_invitation_desk=SqlOrganizationInvitationDesk,
@@ -145,12 +142,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         card_form_url=resolved.fluidpay_base_url,
         tenants=SqlTenantCatalog,
         audit=audit_recorder,
-        member_role=member_role,
+        member_role=member_role_for(get_databases(resolved)),
         setup_complete=setup_check(get_databases(resolved)),
         free_hire_emails=resolved.free_hire_email_set,
     )
     app.state.outreach = OutreachRuntime(
-        member_role=member_role,
+        member_role=member_role_for(get_databases(resolved)),
         has_employee=has_employee,
         google=GoogleMailClient(),
         microsoft=build_microsoft_mail(resolved),
@@ -162,17 +159,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         writer=build_writer(resolved),
         pages=SafePageReader(),
     )
-    app.state.session_authenticator = SqlSessionAuthenticator(
-        get_sessionmaker(resolved), policy=identity.policy, directory=identity.directory
-    )
     if resolved.hydra_public_url:
         # Platform access tokens from the BFF (ADR-003).
         app.state.hydra_verifier = HydraTokenVerifier(
             issuer=resolved.hydra_public_url, audience=resolved.hydra_audience
         )
-        app.state.token_resolver = SqlTokenPrincipalResolver(
-            get_sessionmaker(resolved), directory=identity.directory
-        )
+        app.state.token_resolver = SqlTokenPrincipalResolver(get_databases(resolved))
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(
         CORSMiddleware,

@@ -4,6 +4,7 @@
  *
  *   GET  {bff}/bff/session         200 { authenticated, user_id, tenant_key, expires_at } | 401
  *   GET  {bff}/bff/login?return_to starts sign-in (a browser navigation)
+ *   GET  {bff}/bff/organization?code  200 { code, name } | 404: the organization a code names
  *   POST {bff}/bff/hydra/login     the login page answers Hydra's login challenge
  *   POST {bff}/bff/logout          { logout_url }
  *   *    {bff}/bff/api/<path>      the API, with `X-Connect-Bff: 1` on every write
@@ -23,14 +24,14 @@ export interface BffSessionSnapshot {
   expires_at: string;
 }
 
-export interface BffTenantChoice {
-  key: string;
+/** An organization people sign in to, named by its code (decision D33). */
+export interface BffOrganization {
+  code: string;
   name: string;
 }
 
 export type HydraLoginResult =
   | { kind: "redirect"; redirectTo: string }
-  | { kind: "choose_tenant"; tenants: BffTenantChoice[] }
   | { kind: "error"; status: number; code: string; message: string };
 
 export interface BffClientOptions {
@@ -94,12 +95,26 @@ export function createBffClient(options: BffClientOptions = {}) {
       return body.authenticated ? body : null;
     },
 
-    /** Answers Hydra's login challenge with the person's credentials. */
+    /**
+     * The organization a code names, so the page can show where the person is signing in
+     * before they type a password. Null when the code names no open organization.
+     */
+    async organization(code: string): Promise<BffOrganization | null> {
+      const response = await doFetch(`${base}/bff/organization?code=${encodeURIComponent(code.trim())}`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+      });
+      if (response.status === 404 || response.status === 400) return null;
+      if (!response.ok) throw new Error(`bff organization returned ${response.status}`);
+      return (await response.json()) as BffOrganization;
+    },
+
+    /** Answers Hydra's login challenge with the organization and the person's credentials. */
     async submitLogin(input: {
       loginChallenge: string;
+      organization: string;
       email: string;
       password: string;
-      tenantKey?: string;
     }): Promise<HydraLoginResult> {
       let response: Response;
       try {
@@ -109,9 +124,9 @@ export function createBffClient(options: BffClientOptions = {}) {
           headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
           body: JSON.stringify({
             login_challenge: input.loginChallenge,
+            organization: input.organization.trim(),
             email: input.email,
             password: input.password,
-            ...(input.tenantKey ? { tenant_key: input.tenantKey } : {}),
           }),
         });
       } catch {
@@ -127,19 +142,7 @@ export function createBffClient(options: BffClientOptions = {}) {
         if (typeof body.redirect_to === "string") return { kind: "redirect", redirectTo: body.redirect_to };
         return { kind: "error", status: response.status, code: "error", message: GENERIC };
       }
-      const { code, message, body } = await readError(response);
-      if (response.status === 409 && code === "choose_tenant") {
-        const raw = (body as { tenants?: unknown } | undefined)?.tenants;
-        const tenants = Array.isArray(raw)
-          ? raw.flatMap((item: unknown) => {
-              const entry = item as { key?: unknown; name?: unknown } | null;
-              return typeof entry?.key === "string"
-                ? [{ key: entry.key, name: typeof entry.name === "string" ? entry.name : entry.key }]
-                : [];
-            })
-          : [];
-        return { kind: "choose_tenant", tenants };
-      }
+      const { code, message } = await readError(response);
       return { kind: "error", status: response.status, code, message };
     },
 

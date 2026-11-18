@@ -5,23 +5,20 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.modules.identity.infrastructure.repository import (
-    SqlSessionStore,
-    SqlTokenStore,
-    SqlUserRepository,
-)
+from connect.modules.identity.infrastructure.pending import SqlPendingRegistrations
+from connect.modules.identity.infrastructure.repository import SqlSessionStore, SqlTokenStore
 
 
 async def purge_ended_sessions(session: AsyncSession, *, ended_before: datetime) -> int:
-    """Also drops one-time tokens that expired before the same moment."""
+    """In one organization's database: sessions that ended, and one-time tokens that
+    expired, before this moment."""
     await SqlTokenStore(session).purge_expired_before(ended_before)
     return await SqlSessionStore(session).purge_ended_before(ended_before)
 
 
-async def unverified_users(session: AsyncSession, *, created_before: datetime) -> list[UUID]:
-    """People who registered and never verified their email."""
-    return await SqlUserRepository(session).unverified_created_before(created_before)
-
-
-async def delete_users(session: AsyncSession, user_ids: list[UUID]) -> int:
-    return await SqlUserRepository(session).delete_many(user_ids)
+async def unverified_signups(session: AsyncSession, *, created_before: datetime) -> list[UUID]:
+    """Control plane: the organizations of sign-ups that were never verified (D34)."""
+    pending = await SqlPendingRegistrations(session).expired_unverified(
+        created_before=created_before
+    )
+    return [item.tenant_id for item in pending]

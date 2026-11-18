@@ -20,8 +20,10 @@ def _greeting(full_name: str) -> str:
     return f"Hello {first}," if first else "Hello,"
 
 
-def _link(web_base_url: str, path: str, token: str) -> str:
-    return f"{web_base_url.rstrip('/')}{path}#token={token}"
+def _link(web_base_url: str, path: str, token: str, organization: str = "") -> str:
+    # The organization code rides along, so the page knows whose database to ask (D33).
+    extra = f"&org={organization}" if organization else ""
+    return f"{web_base_url.rstrip('/')}{path}#token={token}{extra}"
 
 
 def verification_email(*, full_name: str, web_base_url: str, token: str) -> Email:
@@ -39,13 +41,15 @@ def verification_email(*, full_name: str, web_base_url: str, token: str) -> Emai
     )
 
 
-def password_reset_email(*, full_name: str, web_base_url: str, token: str) -> Email:
+def password_reset_email(
+    *, full_name: str, web_base_url: str, token: str, organization: str = ""
+) -> Email:
     return Email(
         subject="Reset your Connect Answer password",
         body=(
             f"{_greeting(full_name)}\n\n"
             "Open this link to choose a new password:\n\n"
-            f"{_link(web_base_url, '/reset-password', token)}\n\n"
+            f"{_link(web_base_url, '/reset-password', token, organization)}\n\n"
             "The link works once and expires in 1 hour. "
             "If you did not ask for it, you can ignore this email and your password stays "
             "the same.\n\n"

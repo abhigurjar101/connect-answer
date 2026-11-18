@@ -40,12 +40,13 @@ from connect.hosts.bff.hydra import HydraClient, expires_soon, pkce_pair
 from connect.hosts.bff.store import BffSession, BffStore
 from connect.modules.identity.api.dependencies import (
     IdentityRuntime,
-    build_handlers,
+    accessible_organization,
+    build_sign_in,
+    organization_session,
     sign_in_policy,
 )
 from connect.modules.identity.application.commands import SignInCommand
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
-from connect.modules.tenants.infrastructure.directory import SqlMembershipDirectory
 from connect.modules.tenants.infrastructure.invitation_desk import SqlInvitationDesk
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
 from connect.modules.tenants.infrastructure.staff_repository import SqlOrganizationInvitationDesk
@@ -60,8 +61,6 @@ from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
 from connect.platform.persistence.databases import Databases, get_databases
 from connect.platform.security.secrets import build_secret_box
-from connect.platform.tenancy.context import apply_session_context
-from connect.platform.tenancy.directory import ACCESSIBLE_STATUSES
 
 log = structlog.get_logger()
 
@@ -94,10 +93,10 @@ def safe_return_to(value: str, settings: Settings) -> str:
 class LoginBody(BaseModel):
     # Hydra v26 challenges are long encrypted values (about 1.8 KB).
     login_challenge: str = Field(max_length=4096)
+    # The organization code people sign in to (D33), for example "CA-7KQ2M9XA".
+    organization: str = Field(min_length=3, max_length=40)
     email: str = Field(max_length=320)
     password: str = Field(max_length=500)
-    # The organization to sign in to, by key; needed only when the person is in several.
-    tenant_key: str = Field(default="", max_length=40)
 
 
 class Bff:
@@ -129,34 +128,10 @@ def _identity(bff: Bff) -> IdentityRuntime:
     return IdentityRuntime(
         hasher=Argon2PasswordHasher(),
         policy=sign_in_policy(bff.settings),
-        directory=SqlMembershipDirectory,
         registrar=SqlOrganizationRegistrar,
         invitation_desk=SqlInvitationDesk,
         organization_invitation_desk=SqlOrganizationInvitationDesk,
     )
-
-
-async def _tenant_keys(bff: Bff, tenant_ids: list[UUID]) -> dict[UUID, tuple[str, str]]:
-    """Registry key and name of each tenant, for active tenants only."""
-    if not tenant_ids:
-        return {}
-    session = bff.databases.control_plane()
-    try:
-        await apply_session_context(
-            session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
-        )
-        rows = (
-            await session.execute(
-                text(
-                    "SELECT id, key, name FROM tenants WHERE id = ANY(:ids) AND status = 'active'"
-                ),
-                {"ids": tenant_ids},
-            )
-        ).all()
-        await session.rollback()
-    finally:
-        await session.close()
-    return {row.id: (row.key, row.name) for row in rows}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -235,14 +210,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         query = urlencode({"login_challenge": login_challenge})
         return RedirectResponse(f"{bff.settings.login_page_url}?{query}", status_code=303)
 
+    @app.get("/bff/organization")
+    async def organization(code: str, bff: BffDep) -> dict[str, str]:
+        """The organization a code names, so the login page shows where the person is
+        signing in before they type a password (blueprint 13 §2). One 404 for unknown,
+        closed and not-yet-ready organizations."""
+        record = await accessible_organization(bff.settings, code)
+        return {"code": record.code, "name": record.name}
+
     @app.post("/bff/hydra/login")
     async def hydra_login_submit(request: Request, body: LoginBody, bff: BffDep) -> dict[str, Any]:
-        runtime = _identity(bff)
-        session = bff.databases.control_plane()
-        try:
-            handlers = build_handlers(session, runtime)
-            client = request.client.host if request.client else ""
-            result = await handlers.sign_in.execute(
+        record = await accessible_organization(bff.settings, body.organization)
+        client = request.client.host if request.client else ""
+        # Sign in against that organization's own database (D30). The attempt is recorded
+        # (and committed) whatever the outcome; the answer is decided after.
+        async with organization_session(bff.settings, record.id) as session:
+            result = await build_sign_in(session, _identity(bff)).execute(
                 SignInCommand(
                     email=body.email,
                     password=body.password,
@@ -250,40 +233,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     user_agent=request.headers.get("user-agent", ""),
                 )
             )
-            await handlers.commit()
-            if result.outcome == "throttled":
-                raise RateLimitedError("too many attempts; try again later")
-            if result.outcome == "unverified":
-                raise PermissionDeniedError("confirm your email address first")
-            if result.outcome != "signed_in" or result.user is None:
-                raise UnauthorizedError("the email or password is not right")
-            user_id = result.user.id
-            access = [
-                item
-                for item in await handlers.directory.tenants_for(user_id)
-                if item.lifecycle_status in ACCESSIBLE_STATUSES
-            ]
-            await session.commit()
-        finally:
-            await session.close()
-        keys = await _tenant_keys(bff, [item.tenant_id for item in access])
-        choices = [{"key": key, "name": name} for key, name in keys.values()]
-        if not choices:
-            raise PermissionDeniedError("your workspace is not ready yet; try again in a minute")
-        chosen = body.tenant_key or (choices[0]["key"] if len(choices) == 1 else "")
-        if chosen not in {item["key"] for item in choices}:
-            return JSONResponse(  # type: ignore[return-value]
-                status_code=409,
-                content={
-                    "error": {"code": "choose_tenant", "message": "choose an organization"},
-                    "tenants": choices,
-                },
-            )
+            role = None
+            if result.outcome == "signed_in" and result.user is not None:
+                role = await session.scalar(
+                    text("SELECT role FROM user_role WHERE user_id = :user"),
+                    {"user": result.user.id},
+                )
+        if result.outcome == "throttled":
+            raise RateLimitedError("too many attempts; try again later")
+        if result.outcome == "unverified":
+            raise PermissionDeniedError("confirm your email address first")
+        if result.outcome != "signed_in" or result.user is None or role is None:
+            raise UnauthorizedError("the email or password is not right")
         redirect = await asyncio.to_thread(
             bff.hydra.accept_login,
             body.login_challenge,
-            subject=str(user_id),
-            tenant_key=chosen,
+            subject=str(result.user.id),
+            tenant_key=record.key,
             amr=["pwd"],
         )
         return {"redirect_to": redirect}

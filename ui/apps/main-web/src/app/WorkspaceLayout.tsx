@@ -35,8 +35,8 @@ function Account() {
   const leave = async () => {
     try {
       await signOut();
-      // Through the BFF the browser is already on its way to the logout URL.
-      if (env.authMode === "bff") return;
+      // The browser is already on its way to the BFF's logout URL.
+      return;
     } catch {
       // Even if the call failed, this device stops showing the workspace.
     }

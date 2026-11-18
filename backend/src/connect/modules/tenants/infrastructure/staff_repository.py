@@ -5,7 +5,7 @@ serves a person who is not signed in."""
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, Text, Uuid, func, or_, select, update
+from sqlalchemy import DateTime, Text, Uuid, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,12 +19,17 @@ from connect.modules.tenants.domain.membership import MembershipRole, parse_role
 from connect.modules.tenants.domain.tenant import LifecycleStatus, Tenant
 from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
 from connect.modules.tenants.infrastructure.repository import to_tenant
-from connect.platform.common.errors import ConflictError
+from connect.platform.common.errors import ConflictError, TenantStateError
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.persistence.base import Base
+from connect.platform.persistence.databases import Databases
 from connect.platform.tenancy.context import apply_session_context
-from connect.platform.tenancy.directory import OrganizationInvitationPreview, TenantLabel
+from connect.platform.tenancy.directory import (
+    OrganizationInvitationPreview,
+    PersonSummary,
+    TenantLabel,
+)
 
 
 class AuditRow(Base):
@@ -145,34 +150,35 @@ class SqlTenantRegistry:
 
 
 class SqlMembershipRegister:
-    """Every membership in every tenant, for the staff roles screen."""
+    """The members of one organization, read from its own database (D31). The caller opened
+    that database and passes the organization's name and code for the rows."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, *, tenant_name: str, tenant_code: str) -> None:
         self._session = session
+        self._name = tenant_name
+        self._code = tenant_code
 
     async def list(
         self, *, role: MembershipRole | None, limit: int, offset: int
     ) -> list[MemberRecord]:
-        statement = select(MembershipRow, TenantRow.name, TenantRow.code).join(
-            TenantRow, TenantRow.id == MembershipRow.tenant_id
-        )
+        statement = select(MembershipRow)
         if role is not None:
             statement = statement.where(MembershipRow.role == role)
-        rows = await self._session.execute(
-            statement.order_by(TenantRow.name, MembershipRow.created_at, MembershipRow.id)
+        rows = await self._session.scalars(
+            statement.order_by(MembershipRow.created_at, MembershipRow.id)
             .limit(limit)
             .offset(offset)
         )
         return [
             MemberRecord(
                 tenant_id=membership.tenant_id,
-                tenant_name=name,
-                tenant_code=code,
+                tenant_name=self._name,
+                tenant_code=self._code,
                 user_id=membership.user_id,
                 role=parse_role(membership.role),
                 joined_at=membership.created_at,
             )
-            for membership, name, code in rows
+            for membership in rows
         ]
 
     async def count(self, *, role: MembershipRole | None) -> int:
@@ -180,6 +186,34 @@ class SqlMembershipRegister:
         if role is not None:
             statement = statement.where(MembershipRow.role == role)
         return int(await self._session.scalar(statement) or 0)
+
+
+class DatabaseAdministrators:
+    """Owners and administrators of an organization, from its own database. An organization
+    without a database yet (or with one that is down) has nobody to tell."""
+
+    def __init__(self, databases: Databases) -> None:
+        self._databases = databases
+
+    async def of(self, tenant_id: UUID) -> list[PersonSummary]:
+        try:
+            async with self._databases.tenant(tenant_id, require_serving=False) as session:
+                rows = (
+                    await session.execute(
+                        text(
+                            "SELECT u.id, u.email, u.full_name FROM user_role r"
+                            " JOIN app_user u ON u.id = r.user_id"
+                            " WHERE r.role IN ('owner', 'admin') AND u.status = 'active'"
+                            " ORDER BY r.created_at"
+                        )
+                    )
+                ).all()
+                await session.rollback()
+        except TenantStateError:
+            return []
+        return [
+            PersonSummary(user_id=row.id, email=row.email, full_name=row.full_name) for row in rows
+        ]
 
 
 class SqlTenantCatalog:

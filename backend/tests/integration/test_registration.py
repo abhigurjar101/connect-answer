@@ -1,6 +1,6 @@
-"""Sign-up against PostgreSQL: one transaction through row-level security in the control
-plane, the worker's email handlers, verification (which gives the organization its own
-database), password reset, and cleanup."""
+"""Sign-up against PostgreSQL: a pending registration in the control plane (D34), the worker's
+email handlers, verification (which gives the organization its own database), the owner's
+account in that database (D30), password reset there, and cleanup."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -12,18 +12,21 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.hosts.migrate.main import fleet_for
-from connect.hosts.worker.main import provision_waiting
-from connect.modules.identity.application.commands import RegisterCommand
+from connect.hosts.worker.main import provision_waiting, seed_waiting_owners
+from connect.modules.identity.application.commands import RegisterCommand, SignInCommand
 from connect.modules.identity.application.registration import (
     AccountPolicy,
+    ForgotPassword,
     Register,
-    RequestAccountEmail,
     ResetPassword,
     VerifyEmail,
 )
+from connect.modules.identity.application.services import SignIn, SignInPolicy
 from connect.modules.identity.domain.registration import TERMS_VERSION
 from connect.modules.identity.infrastructure.handlers import build_account_handlers
+from connect.modules.identity.infrastructure.models import RegistrationEventRow
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
+from connect.modules.identity.infrastructure.pending import SqlPendingRegistrations
 from connect.modules.identity.infrastructure.repository import (
     SqlAuthEventLog,
     SqlCredentialStore,
@@ -31,15 +34,14 @@ from connect.modules.identity.infrastructure.repository import (
     SqlTokenStore,
     SqlUserRepository,
 )
-from connect.modules.identity.infrastructure.retention import delete_users, unverified_users
-from connect.modules.tenants.infrastructure.directory import SqlMembershipDirectory
+from connect.modules.identity.infrastructure.retention import unverified_signups
 from connect.modules.tenants.infrastructure.fleet import (
     ROLES,
     database_name,
     new_tenant_key,
     role_name,
 )
-from connect.modules.tenants.infrastructure.models import MembershipRow, TenantRow
+from connect.modules.tenants.infrastructure.models import TenantRow
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
 from connect.modules.tenants.infrastructure.retention import remove_unverified_organizations
 from connect.platform.common.ids import new_id
@@ -68,7 +70,7 @@ class Mailbox:
         return subject
 
     def last_token(self) -> str:
-        return self.sent[-1][2].split("#token=")[1].split()[0]
+        return self.sent[-1][2].split("#token=")[1].split()[0].split("&")[0]
 
 
 async def _registration(session: AsyncSession) -> None:
@@ -82,9 +84,8 @@ async def _register(
 ) -> None:
     await _registration(session)
     await Register(
-        users=SqlUserRepository(session),
-        credentials=SqlCredentialStore(session),
-        events=SqlAuthEventLog(session),
+        pending=SqlPendingRegistrations(session),
+        events=SqlAuthEventLog(session, row=RegistrationEventRow),
         hasher=HASHER,
         organizations=SqlOrganizationRegistrar(session),
         outbox=SqlOutbox(session),
@@ -119,41 +120,50 @@ async def _deliver(session: AsyncSession, mailbox: Mailbox) -> list[str]:
 async def _verify(session: AsyncSession, token: str) -> bool:
     await _registration(session)
     done = await VerifyEmail(
-        users=SqlUserRepository(session),
-        tokens=SqlTokenStore(session),
-        events=SqlAuthEventLog(session),
+        pending=SqlPendingRegistrations(session),
+        events=SqlAuthEventLog(session, row=RegistrationEventRow),
         organizations=SqlOrganizationRegistrar(session),
     ).execute(token)
     await session.commit()
     return done
 
 
-def _tenant(admin_engine: Engine) -> dict[str, object]:
+def _tenants(admin_engine: Engine) -> list[dict[str, object]]:
     with admin_engine.connect() as connection:
-        row = (
-            connection.execute(
-                text(
-                    "SELECT code, organization_type, lifecycle_status, healthcare_enabled, slug "
-                    "FROM tenants"
-                )
+        connection.execute(text("SELECT set_config('app.principal_kind', 'staff', false)"))
+        rows = connection.execute(
+            text(
+                "SELECT name, code, organization_type, lifecycle_status, healthcare_enabled, slug"
+                " FROM tenants ORDER BY name"
             )
-            .mappings()
-            .one()
-        )
-    return dict(row)
+        ).mappings()
+        return [dict(row) for row in rows]
 
 
-async def test_sign_up_creates_the_account_tenant_and_owner_then_verification_opens_onboarding(
+def _pending(admin_engine: Engine) -> list[dict[str, object]]:
+    with admin_engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT email, verified_at, verify_token_hash FROM pending_registration"
+                " ORDER BY created_at"
+            )
+        ).mappings()
+        return [dict(row) for row in rows]
+
+
+async def test_sign_up_opens_the_organization_and_verification_starts_onboarding(
     app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
     await _register(app_session)
-    tenant = _tenant(admin_engine)
+    [tenant] = _tenants(admin_engine)
     assert str(tenant["code"]).startswith("CA-")
     assert tenant["organization_type"] == "clinic"
     assert tenant["lifecycle_status"] == "pending_verification"
     assert tenant["healthcare_enabled"] is True
     assert str(tenant["slug"]).startswith("example-clinic-")
+    [pending] = _pending(admin_engine)
+    assert pending["email"] == EMAIL and pending["verified_at"] is None
 
     mailbox = Mailbox()
     assert await _deliver(app_session, mailbox) == ["identity.verification_requested"]
@@ -163,16 +173,13 @@ async def test_sign_up_creates_the_account_tenant_and_owner_then_verification_op
     assert f"{BASE}/verify-email#token=" in body
 
     assert await _verify(app_session, mailbox.last_token()) is True
-    assert _tenant(admin_engine)["lifecycle_status"] == "onboarding"
-    user = await SqlUserRepository(app_session).get_by_email(EMAIL)
-    assert user is not None and user.is_verified
-    access = await SqlMembershipDirectory(app_session).tenants_for(user.id)
-    assert [(item.role, item.lifecycle_status) for item in access] == [("owner", "onboarding")]
+    assert _tenants(admin_engine)[0]["lifecycle_status"] == "onboarding"
+    assert _pending(admin_engine)[0]["verified_at"] is not None
     assert await _verify(app_session, mailbox.last_token()) is False
 
 
 async def test_the_stored_token_is_a_hash_and_a_failed_send_stores_nothing(
-    app_session: AsyncSession,
+    app_session: AsyncSession, admin_engine: Engine
 ) -> None:
     await _register(app_session)
 
@@ -188,7 +195,7 @@ async def test_the_stored_token_is_a_hash_and_a_failed_send_stores_nothing(
     )
     await app_session.commit()
     assert delivered == []
-    assert (await app_session.execute(text("SELECT count(*) FROM user_tokens"))).scalar_one() == 0
+    assert _pending(admin_engine)[0]["verify_token_hash"] is None
 
     mailbox = Mailbox()
     later = utcnow() + timedelta(hours=2)
@@ -199,66 +206,29 @@ async def test_the_stored_token_is_a_hash_and_a_failed_send_stores_nothing(
         app_session, now=later, handlers=build_account_handlers(mailbox, web_base_url=BASE)
     )
     await app_session.commit()
-    stored = (await app_session.execute(text("SELECT token_hash FROM user_tokens"))).scalar_one()
+    stored = str(_pending(admin_engine)[0]["verify_token_hash"])
     assert stored != mailbox.last_token()
     assert len(stored) == 64
 
 
-async def test_a_second_sign_up_with_the_same_email_creates_nothing(
+async def test_the_same_address_may_sign_up_a_second_organization(
     app_session: AsyncSession,
     admin_engine: Engine,
 ) -> None:
     await _register(app_session)
     await _register(app_session, name="Second Clinic")
-    with admin_engine.connect() as connection:
-        counts = connection.execute(
-            text("SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM tenants)")
-        ).one()
-    assert tuple(counts) == (1, 1)
-
-
-async def test_forgot_and_reset_password(app_session: AsyncSession) -> None:
-    await _register(app_session)
-    mailbox = Mailbox()
-    await _deliver(app_session, mailbox)
-    await _verify(app_session, mailbox.last_token())
-
-    await _registration(app_session)
-    await RequestAccountEmail(
-        users=SqlUserRepository(app_session),
-        events=SqlAuthEventLog(app_session),
-        outbox=SqlOutbox(app_session),
-        policy=POLICY,
-    ).forgot_password(email=EMAIL, client_key="203.0.113.5")
-    await app_session.commit()
-    assert await _deliver(app_session, mailbox) == ["identity.password_reset_requested"]
-    assert f"{BASE}/reset-password#token=" in mailbox.sent[-1][2]
-
-    await _registration(app_session)
-    done = await ResetPassword(
-        users=SqlUserRepository(app_session),
-        credentials=SqlCredentialStore(app_session),
-        tokens=SqlTokenStore(app_session),
-        sessions=SqlSessionStore(app_session),
-        events=SqlAuthEventLog(app_session),
-        hasher=HASHER,
-        outbox=SqlOutbox(app_session),
-    ).execute(mailbox.last_token(), "Brand-New-Pass-7")
-    await app_session.commit()
-    assert done is True
-    user = await SqlUserRepository(app_session).get_by_email(EMAIL)
-    assert user is not None
-    stored = await SqlCredentialStore(app_session).get_hash(user.id)
-    assert stored is not None and HASHER.verify(stored, "Brand-New-Pass-7")
-    assert await _deliver(app_session, mailbox) == ["identity.password_changed"]
-    assert "password" in mailbox.sent[-1][1].lower()
+    assert [str(item["name"]) for item in _tenants(admin_engine)] == [
+        "Example Clinic",
+        "Second Clinic",
+    ]
+    assert [item["email"] for item in _pending(admin_engine)] == [EMAIL, EMAIL]
 
 
 async def test_the_registration_kind_can_do_only_what_sign_up_needs(
     app_session: AsyncSession,
 ) -> None:
     now = datetime(2026, 11, 16, tzinfo=UTC)
-    tenant_id, user_id = new_id(), new_id()
+    tenant_id = new_id()
 
     def tenant(status: str) -> TenantRow:
         return TenantRow(
@@ -277,11 +247,7 @@ async def test_the_registration_kind_can_do_only_what_sign_up_needs(
 
     async def as_registration() -> None:
         await apply_session_context(
-            app_session,
-            principal_kind="registration",
-            tenant_id=tenant_id,
-            tenant_ids=frozenset(),
-            user_id=user_id,
+            app_session, principal_kind="registration", tenant_id=tenant_id, tenant_ids=frozenset()
         )
 
     # It cannot create a tenant that is already active.
@@ -291,25 +257,9 @@ async def test_the_registration_kind_can_do_only_what_sign_up_needs(
         await app_session.flush()
     await app_session.rollback()
 
-    # It cannot make itself anything but the owner, or add someone else.
-    await as_registration()
-    app_session.add(tenant("pending_verification"))
-    await app_session.flush()
-    for role, member in (("admin", user_id), ("owner", new_id())):
-        with pytest.raises(DBAPIError):
-            async with app_session.begin_nested():
-                app_session.add(
-                    MembershipRow(
-                        id=new_id(), tenant_id=tenant_id, user_id=member, role=role, created_at=now
-                    )
-                )
-                await app_session.flush()
-    await app_session.rollback()
-
-    # It sees no tenants and no memberships that are not its own.
+    # It sees no tenants that are not its own.
     await as_registration()
     assert (await app_session.scalars(select(TenantRow.id))).all() == []
-    assert (await app_session.scalars(select(MembershipRow.id))).all() == []
 
     # It cannot queue an event for a tenant, only a platform event.
     with pytest.raises(DBAPIError):
@@ -328,29 +278,19 @@ async def test_unverified_sign_ups_are_removed_with_their_pending_tenant(
     await _register(app_session, email="kept@example.test", name="Kept Clinic")
     mailbox = Mailbox()
     await _deliver(app_session, mailbox)
+    # Verify the second sign-up only: its email went out last.
     await _verify(app_session, mailbox.last_token())
 
     await apply_session_context(
         app_session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
     )
-    stale = await unverified_users(app_session, created_before=utcnow() + timedelta(minutes=1))
+    stale = await unverified_signups(app_session, created_before=utcnow() + timedelta(minutes=1))
     assert len(stale) == 1
     assert await remove_unverified_organizations(app_session, stale) == 1
-    assert await delete_users(app_session, stale) == 1
     await app_session.commit()
 
-    with admin_engine.connect() as connection:
-        emails = connection.execute(text("SELECT email FROM users")).scalars().all()
-        tenants = connection.execute(text("SELECT name FROM tenants")).scalars().all()
-        orphans = connection.execute(
-            text(
-                "SELECT count(*) FROM user_credentials c LEFT JOIN users u ON u.id = c.user_id"
-                " WHERE u.id IS NULL"
-            )
-        ).scalar_one()
-    assert emails == ["kept@example.test"]
-    assert tenants == ["Kept Clinic"]
-    assert orphans == 0
+    assert [str(item["name"]) for item in _tenants(admin_engine)] == ["Kept Clinic"]
+    assert [item["email"] for item in _pending(admin_engine)] == ["kept@example.test"]
 
 
 def _drop_provisioned(server: str, key: str) -> None:
@@ -366,7 +306,7 @@ def _drop_provisioned(server: str, key: str) -> None:
         engine.dispose()
 
 
-async def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it(
+async def test_a_verified_owner_gets_a_database_signs_in_and_resets_the_password_there(
     app_session: AsyncSession,
     admin_engine: Engine,
     database_urls: DatabaseUrls,
@@ -384,13 +324,13 @@ async def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it
     assert operations() == []
     assert await _verify(app_session, mailbox.last_token()) is True
     assert operations() == [("provision", "queued")]
-    # Verifying again queues nothing more.
     assert await _verify(app_session, mailbox.last_token()) is False
     assert operations() == [("provision", "queued")]
 
     with admin_engine.connect() as connection:
-        tenant_id, key, status = connection.execute(
-            text("SELECT id, key, status FROM tenants")
+        connection.execute(text("SELECT set_config('app.principal_kind', 'staff', false)"))
+        tenant_id, key, code, status = connection.execute(
+            text("SELECT id, key, code, status FROM tenants")
         ).one()
     assert status == "provisioning"
 
@@ -400,16 +340,62 @@ async def test_verifying_the_owner_queues_one_database_and_the_worker_creates_it
         assert len(await asyncio.to_thread(provision_waiting, fleet_for(settings), settings)) == 1
         assert operations() == [("provision", "succeeded")]
         assert await asyncio.to_thread(provision_waiting, fleet_for(settings), settings) == []
-        with admin_engine.connect() as connection:
-            row = connection.execute(
-                text("SELECT status, database_name, migration_state FROM tenants")
-            ).one()
-        assert tuple(row) == ("active", database_name(key), "current")
+        databases.registry.invalidate(tenant_id=tenant_id)
 
-        # The organization's own database is there, at head, through its own app role.
+        # The worker turns the verified sign-up into the owner's account (D34).
+        assert await seed_waiting_owners(databases) == 1
+        assert await seed_waiting_owners(databases) == 0
+        assert _pending(admin_engine) == []
+
         async with databases.tenant(tenant_id) as session:
-            assert await session.scalar(text("SELECT count(*) FROM tenant_profiles")) == 0
             assert await session.scalar(text("SELECT current_user")) == role_name(key, "app")
+            assert await session.scalar(text("SELECT role FROM user_role")) == "owner"
+            signed_in = await SignIn(
+                users=SqlUserRepository(session),
+                credentials=SqlCredentialStore(session),
+                sessions=SqlSessionStore(session),
+                events=SqlAuthEventLog(session),
+                hasher=HASHER,
+                policy=SignInPolicy(),
+            ).execute(SignInCommand(email=EMAIL, password=PASSWORD, client_key="203.0.113.5"))
+            assert signed_in.outcome == "signed_in"
+
+            # Forgot password, in this organization (D30, D33).
+            await ForgotPassword(
+                users=SqlUserRepository(session),
+                events=SqlAuthEventLog(session),
+                outbox=SqlOutbox(session),
+                policy=POLICY,
+                tenant_id=tenant_id,
+                organization_code=str(code),
+            ).execute(email=EMAIL, client_key="203.0.113.5")
+            await session.commit()
+            delivered = await relay_once(
+                session, now=utcnow(), handlers=build_account_handlers(mailbox, web_base_url=BASE)
+            )
+            await session.commit()
+            assert [item["event_type"] for item in delivered] == [
+                "identity.password_reset_requested"
+            ]
+            assert f"{BASE}/reset-password#token=" in mailbox.sent[-1][2]
+            assert f"&org={code}" in mailbox.sent[-1][2]
+
+            done = await ResetPassword(
+                users=SqlUserRepository(session),
+                credentials=SqlCredentialStore(session),
+                tokens=SqlTokenStore(session),
+                sessions=SqlSessionStore(session),
+                events=SqlAuthEventLog(session),
+                hasher=HASHER,
+                outbox=SqlOutbox(session),
+                tenant_id=tenant_id,
+            ).execute(mailbox.last_token(), "Brand-New-Pass-7")
+            await session.commit()
+            assert done is True
+            user = await SqlUserRepository(session).get_by_email(EMAIL)
+            assert user is not None
+            stored = await SqlCredentialStore(session).get_hash(user.id)
+            assert stored is not None and HASHER.verify(stored, "Brand-New-Pass-7")
     finally:
         await databases.close()
         _drop_provisioned(database_urls.server, key)

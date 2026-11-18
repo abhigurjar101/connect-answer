@@ -32,15 +32,13 @@ class TenantRow(Base):
 
 
 class MembershipRow(Base):
-    __tablename__ = "tenant_memberships"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "user_id", name="tenant_memberships_user_unique"),
-    )
+    """A person's role in the organization, in the organization's own database (D30)."""
+
+    __tablename__ = "user_role"
+    __table_args__ = (UniqueConstraint("user_id", name="user_role_one_per_person"),)
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-    tenant_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("tenants.id"), nullable=False
-    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     role: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -85,12 +83,12 @@ class BranchRow(Base):
 
 
 class InvitationRow(Base):
-    __tablename__ = "tenant_invitations"
+    """An invitation to join the organization, in the organization's own database."""
+
+    __tablename__ = "tenant_invitation"
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-    tenant_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
-    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     email: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[str] = mapped_column(Text, nullable=False)
     token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)

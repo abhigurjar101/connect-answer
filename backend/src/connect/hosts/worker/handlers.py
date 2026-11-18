@@ -12,6 +12,7 @@ from connect.platform.config.settings import Settings
 from connect.platform.messaging.contracts import EMAIL_REQUESTED
 from connect.platform.messaging.email import parse_email_request
 from connect.platform.messaging.relay import OutboxHandler, OutboxMessage
+from connect.platform.persistence.databases import get_databases
 
 
 def email_handler(sender: EmailSender) -> OutboxHandler:
@@ -30,5 +31,9 @@ def build_handlers(settings: Settings) -> dict[str, OutboxHandler]:
     return {
         EMAIL_REQUESTED.type: email_handler(sender),
         **build_account_handlers(sender, web_base_url=settings.web_base_url),
-        **build_tenant_handlers(sender, web_base_url=settings.web_base_url),
+        **build_tenant_handlers(
+            sender,
+            web_base_url=settings.web_base_url,
+            registry=get_databases(settings).registry,
+        ),
     }

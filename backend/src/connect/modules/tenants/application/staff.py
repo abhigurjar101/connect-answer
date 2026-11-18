@@ -8,8 +8,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from connect.modules.tenants.application.setup_ports import MemberStore
-from connect.modules.tenants.domain.invitation import clean_invitation_email, is_administrator
+from connect.modules.tenants.domain.invitation import clean_invitation_email
 from connect.modules.tenants.domain.lifecycle import (
     AuditEntry,
     OrganizationInvitation,
@@ -35,7 +34,7 @@ from connect.platform.common.time import utcnow
 from connect.platform.messaging.contracts import ORGANIZATION_INVITATION_REQUESTED
 from connect.platform.messaging.email import queue_email
 from connect.platform.messaging.ports import OutboxWriter
-from connect.platform.tenancy.directory import PeopleDirectory
+from connect.platform.tenancy.directory import PersonSummary
 
 SUPPORT_EMAIL = "sales@connectanswer.com"
 
@@ -143,21 +142,25 @@ class OrganizationInvitationStore(Protocol):
     async def revoke(self, invitation_id: UUID, *, now: datetime) -> None: ...
 
 
+class TenantAdministrators(Protocol):
+    """The owners and administrators of one organization, from its own database (D30)."""
+
+    async def of(self, tenant_id: UUID) -> list[PersonSummary]: ...
+
+
 class StaffDesk:
     def __init__(
         self,
         *,
         tenants: TenantRegistry,
-        members: MemberStore,
-        people: PeopleDirectory,
+        administrators: TenantAdministrators,
         audit: AuditLog,
         invitations: OrganizationInvitationStore,
         outbox: OutboxWriter,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._tenants = tenants
-        self._members = members
-        self._people = people
+        self._administrators = administrators
         self._audit = audit
         self._invitations = invitations
         self._outbox = outbox
@@ -238,17 +241,12 @@ class StaffDesk:
         if notice is None:
             return
         subject, template = notice
-        administrators = [
-            item.user_id
-            for item in await self._members.list(tenant.id.value)
-            if is_administrator(item.role)
-        ]
         body = (
             "Hello,\n\n"
             + template.format(name=tenant.name, reason=reason)
             + f"\n\nQuestions: {SUPPORT_EMAIL}\n"
         )
-        for person in (await self._people.describe(administrators)).values():
+        for person in await self._administrators.of(tenant.id.value):
             queue_email(
                 self._outbox,
                 tenant_id=tenant.id.value,
@@ -331,8 +329,6 @@ class StaffDesk:
         name = validate_name(organization_name)
         kind = parse_organization_type(organization_type)
         why = clean_reason(reason)
-        if await self._people.find_by_email(address) is not None:
-            raise ConflictError("this address already has an account. They can sign in instead")
         if await self._invitations.has_open(address):
             raise ConflictError("an invitation is already open for this address. Resend it instead")
         now = self._clock()

@@ -5,15 +5,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface LoginRequest {
+export interface OrganizationTokenRequest {
   /**
      * @minLength 3
-     * @maxLength 254
+     * @maxLength 40
      */
-  email: string;
-  /**
-     * @minLength 1
-     * @maxLength 1024
-     */
-  password: string;
+  organization: string;
+  /** @maxLength 200 */
+  token: string;
 }

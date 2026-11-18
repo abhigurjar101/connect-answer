@@ -5,26 +5,27 @@ import { Link, useNavigate } from "react-router";
 import { ArrowIcon } from "@connect/ui-web";
 import { PasswordChecklist, PasswordField } from "./AuthField";
 import { AuthLayout } from "./AuthLayout";
-import { ApiError, messageOf, resetPassword, takeTokenFromHash } from "./api";
+import { ApiError, messageOf, resetPassword, takeLinkFromHash } from "./api";
 import type { LoginLocationState } from "./LoginPage";
+import { rememberOrganization } from "./organization";
 import { newPasswordError } from "./validation";
 
 /** Read once per page load and kept out of the address bar from then on. */
-let pageToken: string | undefined;
+let pageLink: { token: string; organization: string } | undefined;
 
-function tokenForThisPage(): string {
-  pageToken ??= takeTokenFromHash();
-  return pageToken;
+function linkForThisPage(): { token: string; organization: string } {
+  pageLink ??= takeLinkFromHash();
+  return pageLink;
 }
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
-  const [token] = useState(tokenForThisPage);
+  const [{ token, organization }] = useState(linkForThisPage);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [expired, setExpired] = useState(!token);
+  const [expired, setExpired] = useState(!token || !organization);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -34,8 +35,9 @@ export function ResetPasswordPage() {
     setBusy(true);
     setNotice("");
     try {
-      await resetPassword(token, password);
-      pageToken = "";
+      await resetPassword(organization, token, password);
+      rememberOrganization(organization);
+      pageLink = { token: "", organization: "" };
       const state: LoginLocationState = {
         notice: "Your password is changed. Sign in with the new one.",
       };

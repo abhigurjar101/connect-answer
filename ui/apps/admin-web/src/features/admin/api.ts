@@ -246,9 +246,12 @@ export interface MemberRole {
 
 export const getRoles = (call: StaffCall) => call<RoleCatalog>("/admin/roles");
 
-export const listMembers = (call: StaffCall, role: string, page: PageQuery) =>
+/** One organization's people (decision D31: one organization's database at a time). */
+export const listMembers = (call: StaffCall, tenantId: string, role: string, page: PageQuery) =>
   call<Page<MemberRole>>(
-    `/admin/members?limit=${page.limit}&offset=${page.offset}${role ? `&role=${role}` : ""}`,
+    `/admin/members?tenant_id=${encodeURIComponent(tenantId)}&limit=${page.limit}&offset=${page.offset}${
+      role ? `&role=${role}` : ""
+    }`,
   );
 
 export interface BillingPlan {

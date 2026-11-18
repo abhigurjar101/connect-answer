@@ -1,14 +1,20 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { ArrowIcon } from "@connect/ui-web";
 import { AuthField } from "./AuthField";
 import { AuthLayout } from "./AuthLayout";
 import { forgotPassword, messageOf } from "./api";
+import { looksLikeCode, normalizeCode, recallOrganization } from "./organization";
 import { emailError } from "./validation";
 
 export function ForgotPasswordPage() {
+  const location = useLocation();
+  const fromLogin = (location.state as { organization?: string } | null)?.organization ?? "";
+  // Each organization keeps its own accounts (D30): the reset is for one of them (D33).
+  const [organization, setOrganization] = useState(() => fromLogin || recallOrganization());
+  const [organizationError, setOrganizationError] = useState<string | undefined>();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -17,13 +23,17 @@ export function ForgotPasswordPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const badCode = looksLikeCode(organization)
+      ? undefined
+      : "Enter your organization code, for example CA-7KQ2M9XA.";
+    setOrganizationError(badCode);
     const found = emailError(email);
     setError(found);
-    if (found) return;
+    if (found || badCode) return;
     setBusy(true);
     setNotice("");
     try {
-      await forgotPassword(email.trim());
+      await forgotPassword(normalizeCode(organization), email.trim());
       setSentTo(email.trim());
     } catch (caught) {
       setNotice(messageOf(caught));
@@ -63,9 +73,27 @@ export function ForgotPasswordPage() {
         <h1>
           Forgot your <em>password?</em>
         </h1>
-        <p className="auth-sub">Enter your business email and we&apos;ll send you a reset link.</p>
+        <p className="auth-sub">
+          Enter your organization code and business email, and we&apos;ll send you a reset link.
+        </p>
       </header>
       <form className="auth-form" onSubmit={submit} noValidate>
+        <AuthField
+          id="forgot-organization"
+          name="organization"
+          label="Organization code"
+          autoComplete="organization"
+          autoCapitalize="characters"
+          spellCheck={false}
+          placeholder="CA-7KQ2M9XA"
+          hint="It's in your welcome email."
+          value={organization}
+          error={organizationError}
+          onChange={(event) => {
+            setOrganization(event.target.value);
+            setOrganizationError(undefined);
+          }}
+        />
         <AuthField
           id="forgot-email"
           name="email"

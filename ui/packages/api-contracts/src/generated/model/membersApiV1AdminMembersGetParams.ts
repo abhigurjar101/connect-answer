@@ -6,6 +6,7 @@
  */
 
 export type MembersApiV1AdminMembersGetParams = {
+  tenant_id: string;
   role?: string | null;
   /**
    * @minimum 1

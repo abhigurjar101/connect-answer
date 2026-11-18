@@ -1,16 +1,21 @@
-"""Account HTTP routes: sign up, verify, sign in, sign out, and password reset."""
+"""Account HTTP routes: sign up, verify, who am I, password reset and invitations.
+
+Signing in and out happens in the BFF and Hydra (D32); the API accepts platform tokens.
+"""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import text
 
-from connect.modules.identity.api.cookies import clear_session_cookie, set_session_cookie
 from connect.modules.identity.api.dependencies import (
     AccountHandlers,
-    IdentityHandlers,
+    IdentityRuntime,
     client_key,
     get_account_handlers,
-    get_handlers,
+    get_runtime,
+    organization_handlers,
+    organization_session,
     trusted_origin,
 )
 from connect.modules.identity.api.schemas import (
@@ -18,8 +23,9 @@ from connect.modules.identity.api.schemas import (
     AcceptInvitationRequest,
     EmailRequest,
     InvitationPreviewResponse,
-    LoginRequest,
+    OrganizationEmailRequest,
     OrganizationInvitationPreviewResponse,
+    OrganizationTokenRequest,
     RegisterRequest,
     RegisterResponse,
     ResetPasswordRequest,
@@ -27,109 +33,51 @@ from connect.modules.identity.api.schemas import (
     TermsResponse,
     TokenRequest,
 )
-from connect.modules.identity.application.commands import RegisterCommand, SignInCommand
+from connect.modules.identity.application.commands import RegisterCommand
 from connect.modules.identity.application.invitations import AcceptCommand
-from connect.modules.identity.application.services import ResolvedSession
-from connect.modules.identity.domain.errors import (
-    EmailNotVerifiedError,
-    InvalidCredentialsError,
-    InvalidTokenError,
-)
+from connect.modules.identity.domain.errors import InvalidTokenError
 from connect.modules.identity.domain.registration import PASSWORD_MIN, TERMS_VERSION
+from connect.modules.identity.infrastructure.repository import SqlUserRepository
 from connect.platform.auth.dependencies import get_request_settings, hydra_principal
-from connect.platform.auth.sessions import read_session_token
-from connect.platform.common.errors import RateLimitedError, UnauthorizedError
+from connect.platform.common.errors import TenantStateError, UnauthorizedError
 from connect.platform.config.settings import Settings
+from connect.platform.persistence.databases import get_databases
+from connect.platform.tenancy.directory import TenantAccess
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-
-def _token(request: Request, settings: Settings) -> str:
-    return read_session_token(request.cookies, secure=settings.session_cookie_secure)
-
-
-async def _current(
-    request: Request, settings: Settings, handlers: IdentityHandlers
-) -> ResolvedSession:
-    resolved = await handlers.resolve.execute(_token(request, settings))
-    if resolved is None:
-        raise UnauthorizedError("sign-in required")
-    return resolved
-
-
-@router.post("/login", dependencies=[Depends(trusted_origin)])
-async def login(
-    body: LoginRequest,
-    request: Request,
-    response: Response,
-    handlers: Annotated[IdentityHandlers, Depends(get_handlers)],
-    settings: Annotated[Settings, Depends(get_request_settings)],
-) -> SessionResponse:
-    result = await handlers.sign_in.execute(
-        SignInCommand(
-            email=body.email,
-            password=body.password,
-            client_key=client_key(request),
-            user_agent=request.headers.get("user-agent", ""),
-        )
-    )
-    # Keep the recorded attempt even when the answer below is an error.
-    await handlers.commit()
-    if result.outcome == "throttled":
-        raise RateLimitedError("Too many attempts. Wait a few minutes and try again.")
-    if result.outcome == "unverified":
-        raise EmailNotVerifiedError("Verify your email address before you sign in.")
-    if result.outcome != "signed_in" or result.user is None:
-        raise InvalidCredentialsError("Email or password is incorrect.")
-    set_session_cookie(response, result.token, settings)
-    return SessionResponse.of(result.user, await handlers.directory.tenants_for(result.user.id))
+_INVALID_LINK = "This link is not valid any more. Ask for a new one."
+_INVALID_INVITATION = "This invitation is not valid any more. Ask for a new one."
 
 
 @router.get("/me")
 async def me(
     request: Request,
-    handlers: Annotated[IdentityHandlers, Depends(get_handlers)],
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> SessionResponse:
-    """The signed-in person and their tenants: from the session cookie, or from a platform
-    access token sent by the BFF, which is bound to one tenant. 401 when neither."""
-    if not _token(request, settings):
-        principal = await hydra_principal(request)
-        user = await handlers.users.get(principal.user_id) if principal is not None else None
-        if principal is None or user is None:
-            raise UnauthorizedError("sign-in required")
-        tenants = [
-            item
-            for item in await handlers.directory.tenants_for(user.id)
-            if item.tenant_id in principal.tenant_ids
-        ]
-        return SessionResponse.of(user, tenants)
-    user = (await _current(request, settings, handlers)).user
-    return SessionResponse.of(user, await handlers.directory.tenants_for(user.id))
-
-
-@router.post("/logout", status_code=204, dependencies=[Depends(trusted_origin)])
-async def logout(
-    request: Request,
-    response: Response,
-    handlers: Annotated[IdentityHandlers, Depends(get_handlers)],
-    settings: Annotated[Settings, Depends(get_request_settings)],
-) -> None:
-    await handlers.sign_out.execute(_token(request, settings))
-    clear_session_cookie(response, settings)
-
-
-@router.post("/logout-all", status_code=204, dependencies=[Depends(trusted_origin)])
-async def logout_all(
-    request: Request,
-    response: Response,
-    handlers: Annotated[IdentityHandlers, Depends(get_handlers)],
-    settings: Annotated[Settings, Depends(get_request_settings)],
-) -> None:
-    """End every session the signed-in person has, on every device."""
-    user = (await _current(request, settings, handlers)).user
-    await handlers.sign_out.everywhere(user.id)
-    clear_session_cookie(response, settings)
+    """The signed-in person and their organization, from the platform access token the BFF
+    sends. The token is bound to one organization (D30). 401 without one."""
+    principal = await hydra_principal(request)
+    if principal is None or len(principal.tenant_ids) != 1:
+        raise UnauthorizedError("sign-in required")
+    tenant_id = next(iter(principal.tenant_ids))
+    record = await get_databases(settings).registry.by_id(tenant_id)
+    async with organization_session(settings, tenant_id) as session:
+        user = await SqlUserRepository(session).get(principal.user_id)
+        role = await session.scalar(
+            text("SELECT role FROM user_role WHERE user_id = :user"), {"user": principal.user_id}
+        )
+    if user is None or role is None:
+        raise UnauthorizedError("sign-in required")
+    access = TenantAccess(
+        tenant_id=tenant_id,
+        name=record.name,
+        slug=record.slug,
+        role=str(role),
+        code=record.code,
+        lifecycle_status=record.lifecycle_status,
+    )
+    return SessionResponse.of(user, [access])
 
 
 @router.get("/terms")
@@ -144,7 +92,8 @@ async def register(
     request: Request,
     handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
 ) -> RegisterResponse:
-    """Always 202 for a valid form, whether or not the email already has an account."""
+    """202 for a valid form. The organization's workspace is made once the address is
+    verified (D34)."""
     verified = await handlers.register.execute(
         RegisterCommand(
             organization_name=body.organization_name,
@@ -170,7 +119,7 @@ async def preview_organization_invitation(
     """What an invitation from staff offers, so the sign-up form can be filled in."""
     found = await handlers.organization_invitations.preview(body.token)
     if found is None:
-        raise InvalidTokenError("This invitation is not valid any more. Ask for a new one.")
+        raise InvalidTokenError(_INVALID_INVITATION)
     return OrganizationInvitationPreviewResponse(
         email=found.email,
         organization_name=found.organization_name,
@@ -184,7 +133,7 @@ async def verify_email(
     handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
 ) -> AcceptedResponse:
     if not await handlers.verify_email.execute(body.token):
-        raise InvalidTokenError("This link is not valid any more. Ask for a new one.")
+        raise InvalidTokenError(_INVALID_LINK)
     return AcceptedResponse()
 
 
@@ -194,41 +143,50 @@ async def resend_verification(
     request: Request,
     handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
 ) -> AcceptedResponse:
-    await handlers.request_email.resend_verification(
-        email=body.email, client_key=client_key(request)
-    )
+    await handlers.resend_verification.execute(email=body.email, client_key=client_key(request))
     return AcceptedResponse()
 
 
 @router.post("/forgot-password", status_code=202, dependencies=[Depends(trusted_origin)])
 async def forgot_password(
-    body: EmailRequest,
+    body: OrganizationEmailRequest,
     request: Request,
-    handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
+    runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> AcceptedResponse:
-    await handlers.request_email.forgot_password(email=body.email, client_key=client_key(request))
+    """The same answer for an unknown organization, an unknown address and a real one."""
+    try:
+        async with organization_handlers(runtime, settings, body.organization) as handlers:
+            await handlers.forgot_password.execute(email=body.email, client_key=client_key(request))
+    except TenantStateError:
+        pass  # an unknown or closed organization answers like a known one
     return AcceptedResponse()
 
 
 @router.post("/reset-password", dependencies=[Depends(trusted_origin)])
 async def reset_password(
     body: ResetPasswordRequest,
-    handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
+    runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> AcceptedResponse:
-    if not await handlers.reset_password.execute(body.token, body.password):
-        raise InvalidTokenError("This link is not valid any more. Ask for a new one.")
+    async with organization_handlers(runtime, settings, body.organization) as handlers:
+        done = await handlers.reset_password.execute(body.token, body.password)
+    if not done:
+        raise InvalidTokenError(_INVALID_LINK)
     return AcceptedResponse()
 
 
 @router.post("/invitations/preview", dependencies=[Depends(trusted_origin)])
 async def preview_invitation(
-    body: TokenRequest,
-    handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
+    body: OrganizationTokenRequest,
+    runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> InvitationPreviewResponse:
     """Who is inviting, and whether the person must create an account to accept."""
-    found = await handlers.invitations.preview(body.token)
+    async with organization_handlers(runtime, settings, body.organization) as handlers:
+        found = await handlers.invitations.preview(body.token)
     if found is None:
-        raise InvalidTokenError("This invitation is not valid any more. Ask for a new one.")
+        raise InvalidTokenError(_INVALID_INVITATION)
     return InvitationPreviewResponse(
         organization_name=found.organization_name,
         email=found.email,
@@ -240,17 +198,19 @@ async def preview_invitation(
 @router.post("/invitations/accept", dependencies=[Depends(trusted_origin)])
 async def accept_invitation(
     body: AcceptInvitationRequest,
-    handlers: Annotated[AccountHandlers, Depends(get_account_handlers)],
+    runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> AcceptedResponse:
-    accepted = await handlers.invitations.accept(
-        AcceptCommand(
-            token=body.token,
-            full_name=body.full_name,
-            password=body.password,
-            accept_terms=body.accept_terms,
-            terms_version=body.terms_version,
+    async with organization_handlers(runtime, settings, body.organization) as handlers:
+        accepted = await handlers.invitations.accept(
+            AcceptCommand(
+                token=body.token,
+                full_name=body.full_name,
+                password=body.password,
+                accept_terms=body.accept_terms,
+                terms_version=body.terms_version,
+            )
         )
-    )
     if not accepted:
-        raise InvalidTokenError("This invitation is not valid any more. Ask for a new one.")
+        raise InvalidTokenError(_INVALID_INVITATION)
     return AcceptedResponse()

@@ -44,8 +44,8 @@ from connect.modules.tenants.domain.roles import (
 )
 from connect.modules.tenants.domain.tenant import ORGANIZATION_TYPE_LABELS, Tenant
 from connect.modules.tenants.infrastructure.module_repository import SqlModuleStore
-from connect.modules.tenants.infrastructure.setup_repository import SqlMemberStore
 from connect.modules.tenants.infrastructure.staff_repository import (
+    DatabaseAdministrators,
     SqlAuditLog,
     SqlMembershipRegister,
     SqlOrganizationInvitationStore,
@@ -85,18 +85,16 @@ class StaffHandlers:
     desk: StaffDesk
     modules: ModuleDesk
     alerts: SqlAlertStore
-    roles: RoleDirectory
     session: AsyncSession
     people: PeopleDirectory
     # Each organization's own setup (profile, branches) is in its own database.
     databases: Databases
 
 
-def build_staff_desk(session: AsyncSession, people: PeopleDirectory) -> StaffDesk:
+def build_staff_desk(session: AsyncSession, databases: Databases) -> StaffDesk:
     return StaffDesk(
         tenants=SqlTenantRegistry(session),
-        members=SqlMemberStore(session),
-        people=people,
+        administrators=DatabaseAdministrators(databases),
         audit=SqlAuditLog(session),
         invitations=SqlOrganizationInvitationStore(session),
         outbox=SqlOutbox(session),
@@ -124,14 +122,13 @@ async def get_staff_handlers(
                 email=principal.email,
                 permissions=frozenset(permissions_of(principal)),
             ),
-            desk=build_staff_desk(session, people),
+            desk=build_staff_desk(session, databases),
             modules=ModuleDesk(
                 tenants=SqlTenantRegistry(session),
                 modules=SqlModuleStore(session),
                 audit=SqlAuditLog(session),
             ),
             alerts=SqlAlertStore(session),
-            roles=RoleDirectory(memberships=SqlMembershipRegister(session), people=people),
             session=session,
             people=people,
             databases=databases,
@@ -686,14 +683,27 @@ def roles(handlers: Handlers) -> RolesResponse:
 @router.get("/members")
 async def members(
     handlers: Handlers,
+    tenant_id: UUID,
+    runtime: Annotated[TenantRuntime, Depends(get_tenant_runtime)],
     role: Annotated[str | None, Query(max_length=20)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> MemberRolePageResponse:
-    """Everyone who belongs to an organization and the role they hold there."""
-    page = await handlers.roles.members(
-        handlers.actor, role=role or None, limit=limit, offset=offset
-    )
+    """Everyone who belongs to one organization and the role they hold there (D31: one
+    organization's database at a time)."""
+    handlers.actor.require("tenants.read")
+    record = await handlers.databases.registry.by_id(tenant_id)
+    async with handlers.databases.tenant(tenant_id, require_serving=False) as session:
+        directory = RoleDirectory(
+            memberships=SqlMembershipRegister(
+                session, tenant_name=record.name, tenant_code=record.code
+            ),
+            people=runtime.people_directory(session),
+        )
+        page = await directory.members(
+            handlers.actor, role=role or None, limit=limit, offset=offset
+        )
+        await session.rollback()
     return MemberRolePageResponse(
         items=[MemberRoleResponse.of(item) for item in page.items], total=page.total
     )

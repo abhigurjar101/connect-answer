@@ -13,6 +13,7 @@ from connect.modules.identity.domain.user import User, UserStatus
 from connect.modules.identity.infrastructure.models import (
     AuthEventRow,
     CredentialRow,
+    RegistrationEventRow,
     SessionRow,
     TokenRow,
     UserRow,
@@ -262,8 +263,17 @@ class SqlSessionStore:
 
 
 class SqlAuthEventLog:
-    def __init__(self, session: AsyncSession) -> None:
+    """An organization's sign-in events (`auth_event`), or, with
+    `row=RegistrationEventRow`, the control plane's sign-up events."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        row: type[AuthEventRow] | type[RegistrationEventRow] = AuthEventRow,
+    ) -> None:
         self._session = session
+        self._row = row
 
     async def record(
         self,
@@ -275,7 +285,7 @@ class SqlAuthEventLog:
         occurred_at: datetime,
     ) -> None:
         self._session.add(
-            AuthEventRow(
+            self._row(
                 id=new_id(),
                 occurred_at=occurred_at,
                 event_type=event_type,
@@ -296,19 +306,19 @@ class SqlAuthEventLog:
     ) -> int:
         statement = (
             select(func.count())
-            .select_from(AuthEventRow)
-            .where(AuthEventRow.event_type == event_type, AuthEventRow.occurred_at >= since)
+            .select_from(self._row)
+            .where(self._row.event_type == event_type, self._row.occurred_at >= since)
         )
         if subject_hash is not None:
-            statement = statement.where(AuthEventRow.subject_hash == subject_hash)
+            statement = statement.where(self._row.subject_hash == subject_hash)
         if client_hash is not None:
-            statement = statement.where(AuthEventRow.client_hash == client_hash)
+            statement = statement.where(self._row.client_hash == client_hash)
         return int(await self._session.scalar(statement) or 0)
 
     async def latest(self, *, event_type: str, subject_hash: str) -> datetime | None:
         return await self._session.scalar(
-            select(func.max(AuthEventRow.occurred_at)).where(
-                AuthEventRow.event_type == event_type,
-                AuthEventRow.subject_hash == subject_hash,
+            select(func.max(self._row.occurred_at)).where(
+                self._row.event_type == event_type,
+                self._row.subject_hash == subject_hash,
             )
         )

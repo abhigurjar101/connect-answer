@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from connect.modules.identity.domain.registration import PendingRegistration
 from connect.modules.identity.domain.session import UserSession
 from connect.modules.identity.domain.token import TokenPurpose, UserToken
 from connect.modules.identity.domain.user import User
@@ -95,3 +96,29 @@ class PasswordHasher(Protocol):
     def burn(self, password: str) -> None:
         """Spend the time of one verify, so an unknown email answers no faster."""
         ...
+
+
+class PendingRegistrations(Protocol):
+    """Control plane: sign-ups waiting for their organization's database (D34)."""
+
+    async def add(self, pending: PendingRegistration) -> None: ...
+
+    async def get(self, pending_id: UUID) -> PendingRegistration | None: ...
+
+    async def for_tenant(self, tenant_id: UUID) -> PendingRegistration | None: ...
+
+    async def unverified_for_email(self, email: str) -> list[PendingRegistration]: ...
+
+    async def by_token_hash(self, token_hash: str) -> PendingRegistration | None: ...
+
+    async def set_token(self, pending_id: UUID, token_hash: str, *, expires_at: datetime) -> None:
+        """Replace the verification token: only the newest link works."""
+        ...
+
+    async def mark_verified(self, pending_id: UUID, *, now: datetime) -> None: ...
+
+    async def delete(self, pending_id: UUID) -> None: ...
+
+    async def expired_unverified(
+        self, *, created_before: datetime
+    ) -> list[PendingRegistration]: ...

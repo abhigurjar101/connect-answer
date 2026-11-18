@@ -119,7 +119,12 @@ describe("BFF session adapter", () => {
 });
 
 describe("Hydra login", () => {
-  const input = { loginChallenge: "c".repeat(2048), email: "a@b.co", password: "pw" };
+  const input = {
+    loginChallenge: "c".repeat(2048),
+    organization: " CA-7KQ2M9XA ",
+    email: "a@b.co",
+    password: "pw",
+  };
 
   it("posts the challenge as JSON and returns the redirect", async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, { redirect_to: "http://hydra.test/next" }));
@@ -133,30 +138,26 @@ describe("Hydra login", () => {
     expect(init.credentials).toBe("include");
     expect(JSON.parse(init.body as string)).toEqual({
       login_challenge: input.loginChallenge,
+      organization: "CA-7KQ2M9XA",
       email: "a@b.co",
       password: "pw",
     });
   });
 
-  it("asks for a workspace on 409 choose_tenant, then sends tenant_key", async () => {
+  it("looks an organization up by its code, and answers null for an unknown one", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        json(409, {
-          error: { code: "choose_tenant", message: "choose" },
-          tenants: [{ key: "acme", name: "Acme DME" }],
-        }),
-      )
-      .mockResolvedValueOnce(json(200, { redirect_to: "/next" }));
-    const client = createBffClient({ fetch: fetchMock });
-    await expect(client.submitLogin(input)).resolves.toEqual({
-      kind: "choose_tenant",
-      tenants: [{ key: "acme", name: "Acme DME" }],
+      .mockResolvedValueOnce(json(200, { code: "CA-7KQ2M9XA", name: "Acme DME" }))
+      .mockResolvedValueOnce(json(404, { error: { code: "tenant_not_found", message: "x" } }));
+    const client = createBffClient({ baseUrl: "http://localhost:8010", fetch: fetchMock });
+    await expect(client.organization(" CA-7KQ2M9XA ")).resolves.toEqual({
+      code: "CA-7KQ2M9XA",
+      name: "Acme DME",
     });
-    await client.submitLogin({ ...input, tenantKey: "acme" });
-    expect(JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string)).toMatchObject({
-      tenant_key: "acme",
-    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://localhost:8010/bff/organization?code=CA-7KQ2M9XA",
+    );
+    await expect(client.organization("CA-NOPE0000")).resolves.toBeNull();
   });
 
   it.each([401, 403, 429])("reports %s with the BFF's message", async (status) => {

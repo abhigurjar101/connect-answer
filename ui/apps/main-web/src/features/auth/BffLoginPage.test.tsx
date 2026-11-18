@@ -8,6 +8,7 @@ import { SessionProvider, type Session } from "../../app/session";
 const bff = vi.hoisted(() => ({
   startLogin: vi.fn(),
   submitLogin: vi.fn(),
+  organization: vi.fn(),
   rewriteApiPath: (path: string) => path,
 }));
 vi.mock("../../lib/api", async (original) => {
@@ -25,6 +26,7 @@ Object.defineProperty(window, "location", {
 
 afterEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 function renderAt(entry: string | { pathname: string; search?: string; state?: unknown }, signedIn = false) {
@@ -52,10 +54,12 @@ function renderAt(entry: string | { pathname: string; search?: string; state?: u
 
 const challenge = `?login_challenge=${"c".repeat(2000)}`;
 
-async function fillAndSubmit() {
-  fireEvent.change(await screen.findByLabelText("Business email"), { target: { value: "a@b.co" } });
+async function fillAndSubmit(code = "CA-7KQ2M9XA") {
+  bff.organization.mockResolvedValue({ code, name: "Acme DME" });
+  fireEvent.change(await screen.findByLabelText("Organization code"), { target: { value: code } });
+  fireEvent.change(screen.getByLabelText("Business email"), { target: { value: "a@b.co" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
-  fireEvent.click(screen.getByRole("button", { name: /Sign in|Continue/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
 
 describe("BffLoginPage", () => {
@@ -85,28 +89,32 @@ describe("BffLoginPage", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("http://hydra.test/next"));
     expect(bff.submitLogin).toHaveBeenCalledWith({
       loginChallenge: "c".repeat(2000),
+      organization: "CA-7KQ2M9XA",
       email: "a@b.co",
       password: "pw",
-      tenantKey: undefined,
     });
+    // Remembered on this device for next time (D33).
+    expect(window.localStorage.getItem("connect.organization")).toBe("CA-7KQ2M9XA");
   });
 
-  it("lets the person choose a workspace on 409, then sends tenant_key", async () => {
-    bff.submitLogin
-      .mockResolvedValueOnce({
-        kind: "choose_tenant",
-        tenants: [
-          { key: "acme", name: "Acme DME" },
-          { key: "birch", name: "Birch Sleep" },
-        ],
-      })
-      .mockResolvedValueOnce({ kind: "redirect", redirectTo: "/next" });
+  it("asks for a code it recognizes before it sends the password", async () => {
     renderAt(`/login${challenge}`);
-    await fillAndSubmit();
-    fireEvent.change(await screen.findByLabelText("Workspace"), { target: { value: "birch" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await waitFor(() => expect(bff.submitLogin).toHaveBeenCalledTimes(2));
-    expect(bff.submitLogin.mock.calls[1]?.[0]).toMatchObject({ tenantKey: "birch" });
+    bff.organization.mockResolvedValue(null);
+    fireEvent.change(await screen.findByLabelText("Organization code"), {
+      target: { value: "CA-NOPE0000" },
+    });
+    fireEvent.change(screen.getByLabelText("Business email"), { target: { value: "a@b.co" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/We don't recognize that organization code/)).toBeTruthy();
+    expect(bff.submitLogin).not.toHaveBeenCalled();
+  });
+
+  it("fills in the organization this device used last", async () => {
+    window.localStorage.setItem("connect.organization", "CA-7KQ2M9XA");
+    renderAt(`/login${challenge}`);
+    const field = (await screen.findByLabelText("Organization code")) as HTMLInputElement;
+    expect(field.value).toBe("CA-7KQ2M9XA");
   });
 
   it.each([

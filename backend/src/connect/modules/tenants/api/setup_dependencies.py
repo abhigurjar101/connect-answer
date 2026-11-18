@@ -61,8 +61,10 @@ def build_setup_handlers(
     tenant_id: UUID,
     directory: PeopleDirectory,
 ) -> SetupHandlers:
-    members = SqlMemberStore(session)
-    invitations = SqlInvitationStore(session)
+    # People and their invitations live in the organization's own database (D30); so do
+    # the invitation emails it queues. Setup's notices to staff stay on the control plane.
+    members = SqlMemberStore(tenant_session)
+    invitations = SqlInvitationStore(tenant_session)
     outbox = SqlOutbox(session)
     return SetupHandlers(
         actor=actor,
@@ -76,7 +78,12 @@ def build_setup_handlers(
             invitations=invitations,
             outbox=outbox,
         ),
-        people=People(members=members, invitations=invitations, directory=directory, outbox=outbox),
+        people=People(
+            members=members,
+            invitations=invitations,
+            directory=directory,
+            outbox=SqlOutbox(tenant_session),
+        ),
         modules=SqlModuleStore(session),
     )
 
@@ -106,20 +113,20 @@ async def get_setup_handlers(
             tenant_id=tenant_id,
             tenant_ids=principal.tenant_ids,
         )
-        if principal.kind == "staff":
-            actor = Actor(user_id=principal.user_id, is_staff=True, role=None)
-        else:
-            membership = await SqlMemberStore(session).get(tenant_id, principal.user_id)
-            if membership is None:
-                raise PermissionDeniedError("tenant access denied")
-            actor = Actor(user_id=principal.user_id, is_staff=False, role=membership.role)
         async with databases.tenant(tenant_id) as tenant_session:
+            if principal.kind == "staff":
+                actor = Actor(user_id=principal.user_id, is_staff=True, role=None)
+            else:
+                membership = await SqlMemberStore(tenant_session).get(tenant_id, principal.user_id)
+                if membership is None:
+                    raise PermissionDeniedError("tenant access denied")
+                actor = Actor(user_id=principal.user_id, is_staff=False, role=membership.role)
             yield build_setup_handlers(
                 session,
                 tenant_session=tenant_session,
                 actor=actor,
                 tenant_id=tenant_id,
-                directory=runtime.people_directory(session),
+                directory=runtime.people_directory(tenant_session),
             )
             await tenant_session.commit()
         await session.commit()

@@ -55,6 +55,12 @@ class TenantRecord:
     # Secret names holding the cluster's addresses (pooled for the API, direct for jobs).
     pooled_endpoint_ref: str
     direct_endpoint_ref: str
+    # Who it is, for sign-in (D33): the code people type, the name shown before the password,
+    # and the product state (onboarding, active, suspended...).
+    code: str = ""
+    name: str = ""
+    slug: str = ""
+    lifecycle_status: str = ""
 
 
 def credential_name(database_reference: str, role: DatabaseRole) -> str:
@@ -79,7 +85,8 @@ SELECT t.id, t.key, t.status, coalesce(t.database_name, '') AS database_name,
        coalesce(t.database_reference, '') AS database_reference, t.credential_generation,
        coalesce(t.schema_version, '') AS schema_version,
        coalesce(c.pgbouncer_txn_endpoint_ref, '') AS pooled_ref,
-       coalesce(c.postgres_endpoint_ref, '') AS direct_ref
+       coalesce(c.postgres_endpoint_ref, '') AS direct_ref,
+       t.code, t.name, t.slug, t.lifecycle_status
 FROM tenants t LEFT JOIN tenant_cluster c ON c.id = t.cluster_id
 """
 
@@ -122,6 +129,11 @@ class TenantRegistry:
 
     async def by_key(self, key: str) -> TenantRecord:
         return await self._lookup(f"key:{key}", "t.key = :value", key)
+
+    async def by_code(self, code: str) -> TenantRecord:
+        """The organization people name at sign-in (D33). Raises `TenantNotFoundError`."""
+        cleaned = code.strip().upper()
+        return await self._lookup(f"code:{cleaned}", "t.code = :value", cleaned)
 
     async def _lookup(self, cache_key: str, where: str, value: str) -> TenantRecord:
         now = self._clock()
@@ -172,11 +184,20 @@ class TenantRegistry:
             schema_version=row.schema_version,
             pooled_endpoint_ref=row.pooled_ref,
             direct_endpoint_ref=row.direct_ref,
+            code=row.code,
+            name=row.name,
+            slug=row.slug,
+            lifecycle_status=row.lifecycle_status,
         )
 
     def invalidate(self, tenant_id: UUID | None = None, key: str | None = None) -> None:
         if tenant_id is not None:
             self._cache.pop(f"id:{tenant_id}", None)
+            # Also its entries cached by key and by code.
+            for name in [
+                n for n, c in self._cache.items() if c.record and c.record.id == tenant_id
+            ]:
+                self._cache.pop(name, None)
         if key is not None:
             self._cache.pop(f"key:{key}", None)
         # A credential rotation goes through here too: forget cached secret values.

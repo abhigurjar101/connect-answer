@@ -1,12 +1,10 @@
 /**
  * Calls to the identity module of the API (`/api/v1/auth/*`).
  *
- * The session lives in an HttpOnly cookie the API sets, so every call sends
- * credentials and no token is ever held in page code.
+ * Calls go through the BFF, which holds the tokens; no token is ever held in page code.
  */
+import { organizationFromHash } from "./organization";
 import {
-  loginApiV1AuthLoginPost,
-  logoutApiV1AuthLogoutPost,
   meApiV1AuthMeGet,
   type SessionResponse,
   type TenantAccessResponse,
@@ -50,14 +48,6 @@ export async function fetchSession(): Promise<Session | null> {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;
   }
-}
-
-export function signIn(input: { email: string; password: string }): Promise<Session> {
-  return loginApiV1AuthLoginPost(input);
-}
-
-export function signOut(): Promise<void> {
-  return logoutApiV1AuthLogoutPost();
 }
 
 export function fetchTermsVersion(): Promise<string> {
@@ -110,12 +100,13 @@ export async function resendVerification(email: string): Promise<void> {
   await apiCall("/auth/resend-verification", { method: "POST", body: { email } });
 }
 
-export async function forgotPassword(email: string): Promise<void> {
-  await apiCall("/auth/forgot-password", { method: "POST", body: { email } });
+/** Each organization keeps its own accounts (D30), so these name the organization (D33). */
+export async function forgotPassword(organization: string, email: string): Promise<void> {
+  await apiCall("/auth/forgot-password", { method: "POST", body: { organization, email } });
 }
 
-export async function resetPassword(token: string, password: string): Promise<void> {
-  await apiCall("/auth/reset-password", { method: "POST", body: { token, password } });
+export async function resetPassword(organization: string, token: string, password: string): Promise<void> {
+  await apiCall("/auth/reset-password", { method: "POST", body: { organization, token, password } });
 }
 
 export interface InvitationPreview {
@@ -125,11 +116,15 @@ export interface InvitationPreview {
   needs_account: boolean;
 }
 
-export function previewInvitation(token: string): Promise<InvitationPreview> {
-  return apiCall<InvitationPreview>("/auth/invitations/preview", { method: "POST", body: { token } });
+export function previewInvitation(organization: string, token: string): Promise<InvitationPreview> {
+  return apiCall<InvitationPreview>("/auth/invitations/preview", {
+    method: "POST",
+    body: { organization, token },
+  });
 }
 
 export async function acceptInvitation(input: {
+  organization: string;
   token: string;
   fullName?: string;
   password?: string;
@@ -139,6 +134,7 @@ export async function acceptInvitation(input: {
   await apiCall("/auth/invitations/accept", {
     method: "POST",
     body: {
+      organization: input.organization,
       token: input.token,
       full_name: input.fullName ?? "",
       password: input.password ?? "",
@@ -158,4 +154,13 @@ export function takeTokenFromHash(name = "token"): string {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   return token;
+}
+
+/**
+ * The token and the organization code an emailed link carries after `#` (`token=...&org=...`),
+ * read together because reading takes them out of the address bar.
+ */
+export function takeLinkFromHash(): { token: string; organization: string } {
+  const organization = organizationFromHash(window.location.hash);
+  return { token: takeTokenFromHash(), organization };
 }

@@ -1,9 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_API_BASE_URL?: string;
   /** "bff" (default) or "cookie". */
-  readonly VITE_AUTH_MODE?: string;
   /** BFF origin, e.g. http://localhost:8010. Empty: this app's own origin. */
   readonly VITE_BFF_URL?: string;
   readonly VITE_MARKETING_URL?: string;

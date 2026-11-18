@@ -17,7 +17,6 @@ from connect.modules.identity.tests.fakes import (
     MemoryCredentials,
     MemoryDesk,
     MemoryEvents,
-    MemoryRegistrar,
     MemorySessions,
     MemoryUsers,
     PlainHasher,
@@ -39,7 +38,6 @@ class World:
     events: MemoryEvents = field(default_factory=MemoryEvents)
     hasher: PlainHasher = field(default_factory=PlainHasher)
     desk: MemoryDesk = field(default_factory=MemoryDesk)
-    organizations: MemoryRegistrar = field(default_factory=MemoryRegistrar)
 
     @property
     def invitations(self) -> Invitations:
@@ -50,7 +48,6 @@ class World:
             events=self.events,
             hasher=self.hasher,
             desk=self.desk,
-            organizations=self.organizations,
             clock=lambda: NOW,
         )
 
@@ -129,7 +126,7 @@ async def test_a_new_person_must_give_a_name_a_strong_password_and_accept_the_te
     assert await world.invitations.preview(TOKEN) is not None
 
 
-async def test_someone_with_a_verified_account_joins_without_a_password() -> None:
+async def test_someone_who_already_has_an_account_here_joins_without_a_password() -> None:
     world = World()
     existing = make_user(EMAIL)
     await world.users.add(existing)
@@ -142,27 +139,6 @@ async def test_someone_with_a_verified_account_joins_without_a_password() -> Non
     assert world.desk.accepted == [(tenant_id, existing.id, "member")]
     assert world.credentials.hashes[existing.id] == "plain$Their-Own-Pass-1"
     assert len(world.users.rows) == 1
-
-
-async def test_an_unverified_account_is_taken_over_by_the_invited_person() -> None:
-    # Someone registered this address first and chose a password, but never verified.
-    world = World()
-    squatter = make_user(EMAIL, verified=False)
-    await world.users.add(squatter)
-    world.credentials.hashes[squatter.id] = "plain$Squatters-Pass-1"
-    world.desk.offer(TOKEN, EMAIL)
-
-    preview = await world.invitations.preview(TOKEN)
-    assert preview is not None and preview.needs_account is True
-    with pytest.raises(ValidationError):
-        await world.invitations.accept(AcceptCommand(token=TOKEN))
-
-    assert await world.accept() is True
-    user = await world.users.get(squatter.id)
-    assert user is not None and user.is_verified
-    assert user.full_name == "New Person"
-    assert await world.sign_in("Squatters-Pass-1") == "invalid"
-    assert await world.sign_in(PASSWORD) == "signed_in"
 
 
 async def test_an_unknown_used_or_disabled_invitation_is_refused() -> None:

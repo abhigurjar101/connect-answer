@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
+from connect.modules.identity.domain.registration import PendingRegistration
 from connect.modules.identity.domain.session import UserSession
 from connect.modules.identity.domain.token import TokenPurpose, UserToken
 from connect.modules.identity.domain.user import User, UserStatus
@@ -14,7 +15,6 @@ from connect.platform.tenancy.directory import (
     InvitationPreview,
     OrganizationInvitationPreview,
     RegisteredOrganization,
-    TenantAccess,
 )
 
 CREATED = datetime(2026, 11, 1, tzinfo=UTC)
@@ -99,13 +99,14 @@ class MemoryOutbox:
 
 
 class MemoryRegistrar:
-    """Stands in for the tenants module: one organization per owner."""
+    """Stands in for the tenants module: organizations by id, with their state."""
 
     TYPES = frozenset({"clinic", "hospital", "business"})
 
     def __init__(self) -> None:
         self.opened: list[tuple[str, str, UUID]] = []
         self.status: dict[UUID, str] = {}
+        self.provisioning: list[UUID] = []
 
     async def check(self, *, name: str, organization_type: str) -> None:
         if not name.strip():
@@ -114,24 +115,64 @@ class MemoryRegistrar:
             raise ValidationError("choose an organization type from the list")
 
     async def open(
-        self,
-        *,
-        name: str,
-        organization_type: str,
-        owner_user_id: UUID,
-        now: datetime,
+        self, *, name: str, organization_type: str, now: datetime
     ) -> RegisteredOrganization:
         del now
         await self.check(name=name, organization_type=organization_type)
-        self.opened.append((name, organization_type, owner_user_id))
-        self.status[owner_user_id] = "pending_verification"
-        return RegisteredOrganization(tenant_id=new_id(), code="CA-TEST2345", name=name)
+        tenant_id = new_id()
+        self.opened.append((name, organization_type, tenant_id))
+        self.status[tenant_id] = "pending_verification"
+        return RegisteredOrganization(tenant_id=tenant_id, code="CA-TEST2345", name=name)
 
-    async def start_onboarding(self, owner_user_id: UUID) -> int:
-        if self.status.get(owner_user_id) != "pending_verification":
-            return 0
-        self.status[owner_user_id] = "onboarding"
-        return 1
+    async def start_onboarding(self, tenant_id: UUID) -> bool:
+        if self.status.get(tenant_id) != "pending_verification":
+            return False
+        self.status[tenant_id] = "onboarding"
+        self.provisioning.append(tenant_id)
+        return True
+
+
+class MemoryPending:
+    """Stands in for the control plane's pending registrations (D34)."""
+
+    def __init__(self) -> None:
+        self.rows: dict[UUID, PendingRegistration] = {}
+        self.token_hashes: dict[UUID, str] = {}
+
+    async def add(self, pending: PendingRegistration) -> None:
+        self.rows[pending.id] = pending
+
+    async def get(self, pending_id: UUID) -> PendingRegistration | None:
+        return self.rows.get(pending_id)
+
+    async def for_tenant(self, tenant_id: UUID) -> PendingRegistration | None:
+        return next((p for p in self.rows.values() if p.tenant_id == tenant_id), None)
+
+    async def unverified_for_email(self, email: str) -> list[PendingRegistration]:
+        return [p for p in self.rows.values() if p.email == email and not p.is_verified]
+
+    async def by_token_hash(self, token_hash: str) -> PendingRegistration | None:
+        found = next((i for i, h in self.token_hashes.items() if h == token_hash), None)
+        return None if found is None else self.rows.get(found)
+
+    async def set_token(self, pending_id: UUID, token_hash: str, *, expires_at: datetime) -> None:
+        self.token_hashes[pending_id] = token_hash
+        self.rows[pending_id] = replace(self.rows[pending_id], verify_expires_at=expires_at)
+
+    async def mark_verified(self, pending_id: UUID, *, now: datetime) -> None:
+        self.token_hashes.pop(pending_id, None)
+        self.rows[pending_id] = replace(
+            self.rows[pending_id], verified_at=now, verify_expires_at=None
+        )
+
+    async def delete(self, pending_id: UUID) -> None:
+        self.rows.pop(pending_id, None)
+        self.token_hashes.pop(pending_id, None)
+
+    async def expired_unverified(self, *, created_before: datetime) -> list[PendingRegistration]:
+        return [
+            p for p in self.rows.values() if not p.is_verified and p.created_at < created_before
+        ]
 
 
 class MemoryCredentials:
@@ -254,14 +295,6 @@ class PlainHasher:
     def burn(self, password: str) -> None:
         del password
         self.burned += 1
-
-
-class MemoryDirectory:
-    def __init__(self) -> None:
-        self.rows: dict[UUID, list[TenantAccess]] = {}
-
-    async def tenants_for(self, user_id: UUID) -> list[TenantAccess]:
-        return list(self.rows.get(user_id, []))
 
 
 class MemoryDesk:

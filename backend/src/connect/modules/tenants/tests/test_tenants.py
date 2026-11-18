@@ -5,11 +5,11 @@ from uuid import UUID
 
 import pytest
 
-from connect.modules.tenants.application.commands import AddMembershipCommand, CreateTenantCommand
-from connect.modules.tenants.application.services import AddMembership, CreateTenant, ListTenants
+from connect.modules.tenants.application.commands import CreateTenantCommand
+from connect.modules.tenants.application.services import CreateTenant, ListTenants
 from connect.modules.tenants.domain.tenant import validate_name, validate_slug
-from connect.modules.tenants.tests.fakes import MemoryMemberships, MemoryOutbox, MemoryTenants
-from connect.platform.common.errors import ConflictError, NotFoundError, ValidationError
+from connect.modules.tenants.tests.fakes import MemoryOutbox, MemoryTenants
+from connect.platform.common.errors import ConflictError, ValidationError
 
 
 def test_slug_and_name_rules() -> None:
@@ -69,15 +69,3 @@ async def test_list_tenants_returns_a_cursor() -> None:
     )
     assert [item.slug for item in second.items] == ["tenant-2"]
     assert second.next_cursor is None
-
-
-async def test_add_membership_requires_a_tenant() -> None:
-    service = AddMembership(MemoryTenants(), MemoryMemberships(), MemoryOutbox())
-    with pytest.raises(NotFoundError):
-        await service.execute(
-            AddMembershipCommand(
-                tenant_id=UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
-                user_id=UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
-                role="owner",
-            )
-        )

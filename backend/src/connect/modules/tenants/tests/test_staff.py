@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from connect.modules.tenants.application.staff import StaffActor, StaffDesk
+from connect.modules.tenants.domain.invitation import is_administrator
 from connect.modules.tenants.domain.lifecycle import (
     AuditEntry,
     OrganizationInvitation,
@@ -28,6 +29,7 @@ from connect.platform.messaging.contracts import (
     ORGANIZATION_INVITATION_REQUESTED,
 )
 from connect.platform.security.permissions import permissions_of, require_permission
+from connect.platform.tenancy.directory import PersonSummary
 
 REASON = "Reviewed the profile and the BAA"
 
@@ -144,6 +146,21 @@ SUPER = _staff("Staff.SuperAdmin")
 SUPPORT = _staff("Staff.Support")
 
 
+class MemoryAdministrators:
+    """The organization's owners and administrators, from the setup world's members."""
+
+    def __init__(self, world: SetupWorld) -> None:
+        self._world = world
+
+    async def of(self, tenant_id: UUID) -> list[PersonSummary]:
+        ids = [
+            item.user_id
+            for item in await self._world.members.list(tenant_id)
+            if is_administrator(item.role)
+        ]
+        return list((await self._world.directory.describe(ids)).values())
+
+
 @dataclass
 class Portal:
     status: LifecycleStatus = "pending_approval"
@@ -160,8 +177,7 @@ class Portal:
     def desk(self) -> StaffDesk:
         return StaffDesk(
             tenants=MemoryRegistry(self.world),
-            members=self.world.members,
-            people=self.world.directory,
+            administrators=MemoryAdministrators(self.world),
             audit=self.audit,
             invitations=self.invitations,
             outbox=self.world.outbox,
@@ -437,8 +453,8 @@ async def test_organization_invitation_rules() -> None:
         }
         return await portal.desk.invite(ADMIN, email=email, **values)
 
-    with pytest.raises(ConflictError, match="already has an account"):
-        await invite("owner@example.test")
+    # An account in another organization is no obstacle: one account per organization (D30).
+    assert (await invite("owner@example.test")).email == "owner@example.test"
     with pytest.raises(ValidationError):
         await invite("not-an-email")
     with pytest.raises(ValidationError):

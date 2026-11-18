@@ -8,12 +8,6 @@ from connect.modules.identity.domain.user import User
 from connect.platform.tenancy.directory import TenantAccess
 
 
-class LoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
-    # The cap keeps a huge body from tying up the password hasher.
-    password: str = Field(min_length=1, max_length=1024)
-
-
 class UserResponse(BaseModel):
     id: UUID
     email: str
@@ -56,7 +50,23 @@ class TokenRequest(BaseModel):
     token: str = Field(max_length=200)
 
 
+class OrganizationEmailRequest(BaseModel):
+    """Forgot password: which organization's account, and its email address (D30, D33)."""
+
+    # The organization code (D33), for example "CA-7KQ2M9XA". Email links carry it.
+    organization: str = Field(min_length=3, max_length=40)
+    email: str = Field(max_length=254)
+
+
+class OrganizationTokenRequest(BaseModel):
+    # The organization code (D33), for example "CA-7KQ2M9XA". Email links carry it.
+    organization: str = Field(min_length=3, max_length=40)
+    token: str = Field(max_length=200)
+
+
 class ResetPasswordRequest(BaseModel):
+    # The organization code (D33), for example "CA-7KQ2M9XA". Email links carry it.
+    organization: str = Field(min_length=3, max_length=40)
     token: str = Field(max_length=200)
     password: str = Field(max_length=1024)
 
@@ -68,6 +78,8 @@ class AcceptedResponse(BaseModel):
 class AcceptInvitationRequest(BaseModel):
     """Name, password, and terms are needed only when the person has no verified account."""
 
+    # The organization code (D33), for example "CA-7KQ2M9XA". Email links carry it.
+    organization: str = Field(min_length=3, max_length=40)
     token: str = Field(max_length=200)
     full_name: str = Field(default="", max_length=300)
     password: str = Field(default="", max_length=1024)

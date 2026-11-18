@@ -106,54 +106,13 @@
         }
       }
     },
-    "/api/v1/auth/login": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Login",
-        "operationId": "login_api_v1_auth_login_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/auth/me": {
       "get": {
         "tags": [
           "auth"
         ],
         "summary": "Me",
-        "description": "The signed-in person and their tenants: from the session cookie, or from a platform\naccess token sent by the BFF, which is bound to one tenant. 401 when neither.",
+        "description": "The signed-in person and their organization, from the platform access token the BFF\nsends. The token is bound to one organization (D30). 401 without one.",
         "operationId": "me_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -165,35 +124,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v1/auth/logout": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Logout",
-        "operationId": "logout_api_v1_auth_logout_post",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/logout-all": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Logout All",
-        "description": "End every session the signed-in person has, on every device.",
-        "operationId": "logout_all_api_v1_auth_logout_all_post",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           }
         }
       }
@@ -226,7 +156,7 @@
           "auth"
         ],
         "summary": "Register",
-        "description": "Always 202 for a valid form, whether or not the email already has an account.",
+        "description": "202 for a valid form. The organization's workspace is made once the address is\nverified (D34).",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -392,12 +322,13 @@
           "auth"
         ],
         "summary": "Forgot Password",
+        "description": "The same answer for an unknown organization, an unknown address and a real one.",
         "operationId": "forgot_password_api_v1_auth_forgot_password_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmailRequest"
+                "$ref": "#/components/schemas/OrganizationEmailRequest"
               }
             }
           },
@@ -480,7 +411,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TokenRequest"
+                "$ref": "#/components/schemas/OrganizationTokenRequest"
               }
             }
           },
@@ -702,59 +633,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TenantResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tenants/{tenant_id}/memberships": {
-      "post": {
-        "tags": [
-          "tenants"
-        ],
-        "summary": "Add Membership",
-        "operationId": "add_membership_api_v1_tenants__tenant_id__memberships_post",
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddMembershipRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MembershipResponse"
                 }
               }
             }
@@ -2359,9 +2237,19 @@
           "staff"
         ],
         "summary": "Members",
-        "description": "Everyone who belongs to an organization and the role they hold there.",
+        "description": "Everyone who belongs to one organization and the role they hold there (D31: one\norganization's database at a time).",
         "operationId": "members_api_v1_admin_members_get",
         "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
           {
             "name": "role",
             "in": "query",
@@ -7099,6 +6987,12 @@
     "schemas": {
       "AcceptInvitationRequest": {
         "properties": {
+          "organization": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Organization"
+          },
           "token": {
             "type": "string",
             "maxLength": 200,
@@ -7130,6 +7024,7 @@
         },
         "type": "object",
         "required": [
+          "organization",
           "token"
         ],
         "title": "AcceptInvitationRequest",
@@ -7237,28 +7132,6 @@
           "reason"
         ],
         "title": "ActionBody"
-      },
-      "AddMembershipRequest": {
-        "properties": {
-          "user_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "User Id"
-          },
-          "role": {
-            "type": "string",
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Role"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "user_id",
-          "role"
-        ],
-        "title": "AddMembershipRequest"
       },
       "AddressBody": {
         "properties": {
@@ -9567,28 +9440,6 @@
         ],
         "title": "LogReplyBody"
       },
-      "LoginRequest": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "maxLength": 254,
-            "minLength": 3,
-            "title": "Email"
-          },
-          "password": {
-            "type": "string",
-            "maxLength": 1024,
-            "minLength": 1,
-            "title": "Password"
-          }
-        },
-        "type": "object",
-        "required": [
-          "email",
-          "password"
-        ],
-        "title": "LoginRequest"
-      },
       "MailboxAppBody": {
         "properties": {
           "client_id": {
@@ -9841,43 +9692,6 @@
         ],
         "title": "MembersResponse"
       },
-      "MembershipResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "tenant_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Tenant Id"
-          },
-          "user_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "User Id"
-          },
-          "role": {
-            "type": "string",
-            "title": "Role"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "tenant_id",
-          "user_id",
-          "role",
-          "created_at"
-        ],
-        "title": "MembershipResponse"
-      },
       "MicrosoftConnectBody": {
         "properties": {
           "mailbox_type": {
@@ -10064,6 +9878,28 @@
         ],
         "title": "OnboardingResponse"
       },
+      "OrganizationEmailRequest": {
+        "properties": {
+          "organization": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Organization"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization",
+          "email"
+        ],
+        "title": "OrganizationEmailRequest",
+        "description": "Forgot password: which organization's account, and its email address (D30, D33)."
+      },
       "OrganizationInvitationPageResponse": {
         "properties": {
           "items": {
@@ -10192,6 +10028,27 @@
           "reason"
         ],
         "title": "OrganizationInviteBody"
+      },
+      "OrganizationTokenRequest": {
+        "properties": {
+          "organization": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Organization"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization",
+          "token"
+        ],
+        "title": "OrganizationTokenRequest"
       },
       "OrganizationTypeResponse": {
         "properties": {
@@ -10672,6 +10529,12 @@
       },
       "ResetPasswordRequest": {
         "properties": {
+          "organization": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Organization"
+          },
           "token": {
             "type": "string",
             "maxLength": 200,
@@ -10685,6 +10548,7 @@
         },
         "type": "object",
         "required": [
+          "organization",
           "token",
           "password"
         ],

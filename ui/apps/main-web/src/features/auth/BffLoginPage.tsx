@@ -1,4 +1,3 @@
-import type { BffTenantChoice } from "@connect/auth-core";
 import { signInSchema, useZodForm, type SignInValues } from "@connect/forms";
 import { safeReturnPath } from "@connect/route-manifest";
 import { ArrowIcon } from "@connect/ui-web";
@@ -11,6 +10,7 @@ import { AuthField, PasswordField } from "./AuthField";
 import { AuthLayout } from "./AuthLayout";
 import { CheckEmail } from "./CheckEmail";
 import type { LoginLocationState } from "./LoginPage";
+import { looksLikeCode, normalizeCode, recallOrganization, rememberOrganization } from "./organization";
 
 const SIGNIN_FAILED = "Sign-in did not complete. Try again.";
 
@@ -22,6 +22,7 @@ function returnPath(from: string | undefined): string {
 function messageFor(status: number, code: string, message: string): string {
   if (status === 0) return message;
   if (status === 401) return "That email and password don't match. Try again.";
+  if (status === 404) return "We don't recognize that organization code. Check it and try again.";
   if (status === 429) return "Too many attempts. Wait a minute, then try again.";
   if (status === 403) return message || "This account can't sign in yet.";
   return code === "error" ? SIGNIN_FAILED : message || SIGNIN_FAILED;
@@ -44,8 +45,10 @@ export function BffLoginPage() {
   const form = useZodForm(signInSchema, { defaultValues: { email: "", password: "" } });
   const { errors, isSubmitting } = form.formState;
   const [notice, setNotice] = useState(failed ? SIGNIN_FAILED : (state.notice ?? ""));
-  const [tenants, setTenants] = useState<BffTenantChoice[] | null>(null);
-  const [tenantKey, setTenantKey] = useState("");
+  // Each organization keeps its own accounts (D30): name it first (D33).
+  const [organization, setOrganization] = useState(recallOrganization);
+  const [organizationName, setOrganizationName] = useState("");
+  const [organizationError, setOrganizationError] = useState("");
   const [unverified, setUnverified] = useState("");
   const started = useRef(false);
 
@@ -62,21 +65,42 @@ export function BffLoginPage() {
 
   if (!challenge && status === "signed_in") return <Navigate to={returnTo} replace />;
 
-  const send = async (values: SignInValues, chosen?: string) => {
+  /** Looks the code up, so the page shows where the person is signing in (blueprint 13). */
+  const resolve = async (raw: string): Promise<string | null> => {
+    const code = normalizeCode(raw);
+    setOrganizationName("");
+    if (!looksLikeCode(code)) {
+      setOrganizationError("Enter your organization code, for example CA-7KQ2M9XA.");
+      return null;
+    }
+    try {
+      const found = await bff.organization(code);
+      if (found === null) {
+        setOrganizationError("We don't recognize that organization code. Check it and try again.");
+        return null;
+      }
+      setOrganizationError("");
+      setOrganizationName(found.name);
+      return found.code;
+    } catch {
+      setOrganizationError("We couldn't reach the server. Check your connection and try again.");
+      return null;
+    }
+  };
+
+  const send = async (values: SignInValues) => {
     setNotice("");
+    const code = await resolve(organization);
+    if (code === null) return;
     const result = await bff.submitLogin({
       loginChallenge: challenge,
+      organization: code,
       email: values.email,
       password: values.password,
-      tenantKey: chosen,
     });
     if (result.kind === "redirect") {
+      rememberOrganization(code);
       window.location.assign(result.redirectTo);
-      return;
-    }
-    if (result.kind === "choose_tenant") {
-      setTenants(result.tenants);
-      setTenantKey(result.tenants[0]?.key ?? "");
       return;
     }
     if (result.status === 403 && result.code === "email_not_verified") {
@@ -86,7 +110,7 @@ export function BffLoginPage() {
     setNotice(messageFor(result.status, result.code, result.message));
   };
 
-  const submit = form.handleSubmit((values) => send(values, tenants ? tenantKey : undefined));
+  const submit = form.handleSubmit((values) => send(values));
 
   if (unverified) {
     return (
@@ -133,7 +157,7 @@ export function BffLoginPage() {
           Sign in to <em>Connect Answer.</em>
         </h1>
         <p className="auth-sub">
-          {tenants ? "Your email opens more than one workspace. Choose one." : "Use the business email you registered with."}
+          {organizationName ? `Signing in to ${organizationName}.` : "Your organization code is in your welcome email."}
         </p>
       </header>
 
@@ -141,27 +165,31 @@ export function BffLoginPage() {
         <p className="auth-notice" role="status">
           {notice}
         </p>
-        {tenants ? (
-          <div className="auth-field">
-            <label htmlFor="login-tenant">Workspace</label>
-            <div className="auth-input auth-select">
-              <select id="login-tenant" value={tenantKey} onChange={(event) => setTenantKey(event.target.value)}>
-                {tenants.map((tenant) => (
-                  <option key={tenant.key} value={tenant.key}>
-                    {tenant.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        ) : null}
+        <AuthField
+          id="login-organization"
+          label="Organization code"
+          autoComplete="organization"
+          autoCapitalize="characters"
+          spellCheck={false}
+          placeholder="CA-7KQ2M9XA"
+          value={organization}
+          error={organizationError || undefined}
+          hint={organizationName ? `Signing in to ${organizationName}` : undefined}
+          onChange={(event) => {
+            setOrganization(event.target.value);
+            setOrganizationError("");
+            setOrganizationName("");
+          }}
+          onBlur={() => {
+            if (organization.trim()) void resolve(organization);
+          }}
+        />
         <AuthField
           id="login-email"
           type="email"
           label="Business email"
           autoComplete="username"
           inputMode="email"
-          readOnly={tenants !== null}
           error={errors.email?.message}
           {...form.register("email", { onChange: () => form.clearErrors("email") })}
         />
@@ -169,17 +197,16 @@ export function BffLoginPage() {
           id="login-password"
           label="Password"
           autoComplete="current-password"
-          readOnly={tenants !== null}
           error={errors.password?.message}
           {...form.register("password", { onChange: () => form.clearErrors("password") })}
         />
         <div className="auth-row">
-          <Link className="auth-link" to="/forgot-password">
+          <Link className="auth-link" to="/forgot-password" state={{ organization }}>
             Forgot password?
           </Link>
         </div>
         <button type="submit" className="button button-night button-lg auth-submit" disabled={isSubmitting}>
-          {isSubmitting ? "Signing in..." : tenants ? "Continue" : "Sign in"}
+          {isSubmitting ? "Signing in..." : "Sign in"}
           {isSubmitting ? null : <ArrowIcon />}
         </button>
       </form>

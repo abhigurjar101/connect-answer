@@ -4,9 +4,8 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID
 
-from connect.modules.tenants.application.commands import AddMembershipCommand, CreateTenantCommand
-from connect.modules.tenants.application.ports import MembershipRepository, TenantRepository
-from connect.modules.tenants.domain.membership import Membership
+from connect.modules.tenants.application.commands import CreateTenantCommand
+from connect.modules.tenants.application.ports import TenantRepository
 from connect.modules.tenants.domain.tenant import (
     Tenant,
     TenantId,
@@ -17,7 +16,7 @@ from connect.modules.tenants.domain.tenant import (
 from connect.platform.common.errors import ConflictError, NotFoundError
 from connect.platform.common.pagination import Page, page_from
 from connect.platform.common.time import utcnow
-from connect.platform.messaging.contracts import MEMBERSHIP_ADDED, TENANT_CREATED
+from connect.platform.messaging.contracts import TENANT_CREATED
 from connect.platform.messaging.ports import OutboxWriter
 
 
@@ -87,43 +86,3 @@ class ListTenants:
     ) -> Page[Tenant]:
         window = await self._tenants.list_window(tenant_ids=tenant_ids, limit=limit, cursor=cursor)
         return page_from(window, limit=limit, cursor_of=lambda tenant: str(tenant.id.value))
-
-
-class AddMembership:
-    def __init__(
-        self,
-        tenants: TenantRepository,
-        memberships: MembershipRepository,
-        outbox: OutboxWriter,
-        clock: Callable[[], datetime] | None = None,
-    ) -> None:
-        self._tenants = tenants
-        self._memberships = memberships
-        self._outbox = outbox
-        self._clock = clock or utcnow
-
-    async def execute(self, command: AddMembershipCommand) -> Membership:
-        tenant_id = TenantId(command.tenant_id)
-        if await self._tenants.get(tenant_id) is None:
-            raise NotFoundError("tenant not found")
-        if await self._memberships.get_by_user(tenant_id, command.user_id) is not None:
-            raise ConflictError("membership already exists")
-        now = self._clock()
-        membership = Membership.create(
-            tenant_id=tenant_id,
-            user_id=command.user_id,
-            role=command.role,
-            created_at=now,
-        )
-        await self._memberships.add(membership)
-        self._outbox.append(
-            tenant_id=tenant_id.value,
-            event_type=MEMBERSHIP_ADDED.type,
-            payload={
-                "tenant_id": str(tenant_id.value),
-                "user_id": str(membership.user_id),
-                "role": membership.role,
-            },
-            occurred_at=now,
-        )
-        return membership

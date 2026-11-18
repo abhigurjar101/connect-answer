@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.hosts.migrate.main import cluster_for, fleet_for
 from connect.hosts.worker.handlers import build_handlers
+from connect.modules.identity.infrastructure.pending import seed_owner
 from connect.modules.tenants.infrastructure.fleet import (
     Fleet,
     claim_provisioning,
@@ -176,6 +177,41 @@ def provision_waiting(fleet: Fleet, settings: Settings) -> list[UUID]:
     return done
 
 
+async def seed_waiting_owners(databases: Databases) -> int:
+    """Create the owner's account in each organization whose database is ready and whose
+    sign-up was verified (D34). Safe to repeat: a seeded sign-up is deleted."""
+    session = databases.control_plane()
+    try:
+        await apply_session_context(
+            session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+        )
+        waiting = list(
+            await session.scalars(
+                text(
+                    "SELECT p.tenant_id FROM pending_registration p"
+                    " JOIN tenants t ON t.id = p.tenant_id"
+                    " WHERE p.verified_at IS NOT NULL AND t.status = 'active'"
+                )
+            )
+        )
+        await session.rollback()
+        seeded = 0
+        for tenant_id in waiting:
+            try:
+                async with databases.tenant(
+                    tenant_id, role="worker", require_serving=False
+                ) as tenant:
+                    if await seed_owner(session, tenant, tenant_id):
+                        seeded += 1
+                        log.info("tenant.owner_seeded", tenant_id=str(tenant_id))
+            except Exception:
+                await session.rollback()
+                log.exception("tenant.owner_seed_failed", tenant_id=str(tenant_id))
+        return seeded
+    finally:
+        await session.close()
+
+
 async def run_forever(settings: Settings, *, sleep_seconds: float = 2.0) -> None:
     databases = get_databases(settings)
     fleet = fleet_for(settings)
@@ -194,6 +230,10 @@ async def run_forever(settings: Settings, *, sleep_seconds: float = 2.0) -> None
                 databases.registry.invalidate(tenant_id=tenant_id)
         except Exception:
             log.exception("tenant.provision_pass_failed")
+        try:
+            await seed_waiting_owners(databases)
+        except Exception:
+            log.exception("tenant.owner_seed_pass_failed")
         attempts = settings.outbox_max_attempts
         await relay_control_plane(databases, handlers, attempts)
         await relay_platform(databases, handlers, attempts)

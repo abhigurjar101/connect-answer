@@ -7,14 +7,12 @@ from fastapi import APIRouter, Depends, Query
 
 from connect.modules.tenants.api.dependencies import TenantHandlers, get_handlers
 from connect.modules.tenants.api.schemas import (
-    AddMembershipRequest,
     CreateTenantRequest,
-    MembershipResponse,
     OrganizationTypeResponse,
     TenantListResponse,
     TenantResponse,
 )
-from connect.modules.tenants.application.commands import AddMembershipCommand, CreateTenantCommand
+from connect.modules.tenants.application.commands import CreateTenantCommand
 from connect.modules.tenants.domain.tenant import ORGANIZATION_TYPE_LABELS, is_medical
 from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
@@ -82,17 +80,3 @@ async def get_tenant(
 ) -> TenantResponse:
     require_tenant_access(principal, tenant_id)
     return TenantResponse.from_tenant(await handlers.get_tenant.execute(tenant_id))
-
-
-@router.post("/{tenant_id}/memberships", status_code=201)
-async def add_membership(
-    tenant_id: UUID,
-    body: AddMembershipRequest,
-    principal: Annotated[Principal, Depends(get_principal)],
-    handlers: Annotated[TenantHandlers, Depends(get_handlers)],
-) -> MembershipResponse:
-    require_staff(principal)
-    membership = await handlers.add_membership.execute(
-        AddMembershipCommand(tenant_id=tenant_id, user_id=body.user_id, role=body.role)
-    )
-    return MembershipResponse.from_membership(membership)

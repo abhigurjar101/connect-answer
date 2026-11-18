@@ -8,13 +8,11 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.application.services import (
-    AddMembership,
     CreateTenant,
     GetTenant,
     ListTenants,
 )
 from connect.modules.tenants.infrastructure.repository import (
-    SqlMembershipRepository,
     SqlTenantRepository,
 )
 from connect.platform.auth.dependencies import get_principal, get_request_settings
@@ -31,18 +29,15 @@ class TenantHandlers:
     create_tenant: CreateTenant
     get_tenant: GetTenant
     list_tenants: ListTenants
-    add_membership: AddMembership
 
 
 def build_handlers(session: AsyncSession) -> TenantHandlers:
     tenants = SqlTenantRepository(session)
-    memberships = SqlMembershipRepository(session)
     outbox = SqlOutbox(session)
     return TenantHandlers(
         create_tenant=CreateTenant(tenants, outbox),
         get_tenant=GetTenant(tenants),
         list_tenants=ListTenants(tenants),
-        add_membership=AddMembership(tenants, memberships, outbox),
     )
 
 

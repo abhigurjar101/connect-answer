@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
 
 from connect.platform.common.errors import ValidationError
 
@@ -58,3 +61,35 @@ def require_terms(accepted: bool, version: str) -> str:
     if version != TERMS_VERSION:
         raise ValidationError("the terms have changed. Reload the page and try again")
     return version
+
+
+@dataclass(frozen=True, slots=True)
+class PendingRegistration:
+    """A sign-up whose organization has no database yet (decision D34).
+
+    It lives in the control plane until the owner verifies the address; the worker then
+    creates the organization's database and the owner's account in it, and deletes this.
+    """
+
+    id: UUID
+    tenant_id: UUID
+    email: str
+    full_name: str
+    phone: str
+    password_hash: str
+    terms_version: str
+    terms_accepted_at: datetime
+    created_at: datetime
+    verified_at: datetime | None = None
+    verify_expires_at: datetime | None = None
+
+    @property
+    def is_verified(self) -> bool:
+        return self.verified_at is not None
+
+    def token_usable(self, *, now: datetime) -> bool:
+        return (
+            self.verified_at is None
+            and self.verify_expires_at is not None
+            and now < self.verify_expires_at
+        )

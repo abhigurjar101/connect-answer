@@ -46,10 +46,6 @@ class ModuleAccess(Protocol):
     async def enabled(self, tenant_id: UUID) -> frozenset[str]: ...
 
 
-class MembershipDirectory(Protocol):
-    async def tenants_for(self, user_id: UUID) -> list[TenantAccess]: ...
-
-
 @dataclass(frozen=True, slots=True)
 class RegisteredOrganization:
     tenant_id: UUID
@@ -67,14 +63,15 @@ class OrganizationRegistrar(Protocol):
         *,
         name: str,
         organization_type: str,
-        owner_user_id: UUID,
         now: datetime,
     ) -> RegisteredOrganization:
-        """Create a tenant that is pending verification, owned by this person."""
+        """Create a tenant that is pending verification. Its owner waits as a pending
+        registration until verified (D34)."""
         ...
 
-    async def start_onboarding(self, owner_user_id: UUID) -> int:
-        """Move the person's pending tenants on to onboarding. Returns how many moved."""
+    async def start_onboarding(self, tenant_id: UUID) -> bool:
+        """The owner verified: move the tenant on to onboarding and queue its database.
+        False when it was not pending verification."""
         ...
 
 

@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from typing import Protocol
 from uuid import UUID
 
-from connect.modules.tenants.domain.membership import Membership
 from connect.modules.tenants.domain.tenant import Tenant, TenantId
 
 
@@ -22,9 +21,3 @@ class TenantRepository(Protocol):
         limit: int,
         cursor: UUID | None,
     ) -> Sequence[Tenant]: ...
-
-
-class MembershipRepository(Protocol):
-    async def add(self, membership: Membership) -> None: ...
-
-    async def get_by_user(self, tenant_id: TenantId, user_id: UUID) -> Membership | None: ...
