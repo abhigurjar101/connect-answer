@@ -1,0 +1,194 @@
+# One environment's release. Runs as a deployment job, so approvals and checks configured on
+# the Azure DevOps environment `connect-<environment>` gate it (prod: required approvers).
+parameters:
+  - name: environment
+    type: string
+  - name: serviceConnection
+    type: string
+  - name: registry
+    type: string
+  - name: sourceRegistry
+    type: string
+  - name: resourceGroup
+    type: string
+  - name: cluster
+    type: string
+  - name: domain
+    type: string
+  - name: blockOnHighCves
+    type: boolean
+    default: false
+  # 0 = no check. Production refuses a release when the last restore drill is older (20 §11).
+  - name: requireRestoreDrillWithinDays
+    type: number
+    default: 0
+  - name: images
+    type: object
+    default:
+      - api
+      - bff
+      - continuous-worker
+      - scheduler
+      - workflow-worker
+      - intelligence
+      - marketing-web
+      - admin-web
+      - main-web
+
+jobs:
+  - deployment: release_${{ parameters.environment }}
+    displayName: Release to ${{ parameters.environment }}
+    environment: connect-${{ parameters.environment }}
+    timeoutInMinutes: 90
+    pool:
+      vmImage: ubuntu-24.04
+    variables:
+      NAMESPACE: connect-${{ parameters.environment }}
+      OVERLAY: deploy/overlays/${{ parameters.environment }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: self
+              persistCredentials: true
+              fetchDepth: 0
+            - download: current
+              artifact: release
+            - template: install-tools.yml
+              parameters:
+                tools: [cosign, trivy, kustomize, kubelogin]
+
+            - ${{ if gt(parameters.requireRestoreDrillWithinDays, 0) }}:
+                - script: |
+                    set -euo pipefail
+                    # LAST_RESTORE_DRILL_DATE (YYYY-MM-DD) lives in the variable group
+                    # connect-release and is updated by whoever records the drill (RB-18).
+                    last="$(LAST_RESTORE_DRILL_DATE)"
+                    age=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 86400 ))
+                    echo "Last successful restore drill: $last ($age days ago)"
+                    if [ "$age" -gt ${{ parameters.requireRestoreDrillWithinDays }} ]; then
+                      echo "##vso[task.logissue type=error]Restore drill older than ${{ parameters.requireRestoreDrillWithinDays }} days (20 §11, 22 §7)."
+                      exit 1
+                    fi
+                  displayName: Restore drill is recent
+
+            - task: AzureCLI@2
+              displayName: Promote signed images to ${{ parameters.registry }}
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  az acr login --name "$(echo ${{ parameters.sourceRegistry }} | cut -d. -f1)"
+                  az acr login --name "$(echo ${{ parameters.registry }} | cut -d. -f1)"
+                  release="$(Pipeline.Workspace)/release/release.env"
+                  for image in ${{ join(' ', parameters.images) }}; do
+                    digest=$(grep "^connect-$image=" "$release" | cut -d= -f2)
+                    src="${{ parameters.sourceRegistry }}/connect-$image@$digest"
+                    dst="${{ parameters.registry }}/connect-$image"
+                    cosign copy --force "$src" "$dst"
+                    # Refuse to promote anything whose signature or attestations do not verify.
+                    cosign verify --certificate-identity-regexp '^sc://' --certificate-oidc-issuer-regexp '^https://vstoken\.dev\.azure\.com/' "$dst@$digest" >/dev/null
+                    cosign verify-attestation --type slsaprovenance1 --certificate-identity-regexp '^sc://' --certificate-oidc-issuer-regexp '^https://vstoken\.dev\.azure\.com/' "$dst@$digest" >/dev/null
+                    cosign verify-attestation --type cyclonedx --certificate-identity-regexp '^sc://' --certificate-oidc-issuer-regexp '^https://vstoken\.dev\.azure\.com/' "$dst@$digest" >/dev/null
+                    if [ "${{ parameters.blockOnHighCves }}" = "True" ]; then
+                      trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$dst@$digest"
+                    fi
+                  done
+
+            - task: AzureCLI@2
+              displayName: Control-plane and platform migrations (before rollout)
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  az aks get-credentials --resource-group ${{ parameters.resourceGroup }} --name ${{ parameters.cluster }} --overwrite-existing
+                  kubelogin convert-kubeconfig -l azurecli
+                  digest=$(grep '^connect-api=' "$(Pipeline.Workspace)/release/release.env" | cut -d= -f2)
+                  run="$(Build.BuildId)-$(System.JobAttempt)"
+                  cd deploy/jobs/migrate-platform
+                  sed -i "s#../../config/dev#../../config/${{ parameters.environment }}#" kustomization.yaml
+                  kustomize edit set namespace "$(NAMESPACE)"
+                  kustomize edit set namesuffix -- "-$run"
+                  kustomize edit set image "connect-api=${{ parameters.registry }}/connect-api@$digest"
+                  kustomize build . > "$(Agent.TempDirectory)/migrate.yaml"
+                  kubectl apply -f "$(Agent.TempDirectory)/migrate.yaml"
+                  job="connect-migrate-platform-$run"
+                  status=""
+                  for _ in $(seq 1 180); do
+                    status=$(kubectl -n "$(NAMESPACE)" get job "$job" -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+                    case "$status" in *Complete*|*Failed*) break ;; esac
+                    sleep 10
+                  done
+                  kubectl -n "$(NAMESPACE)" logs "job/$job" --tail=-1 || true
+                  # The run's ConfigMaps are not needed once the Job has finished.
+                  kubectl -n "$(NAMESPACE)" delete configmap -l connect.answer/migration-run=true --ignore-not-found
+                  case "$status" in
+                    *Complete*) echo "Migrations finished." ;;
+                    *) echo "##vso[task.logissue type=error]Migration Job $job did not complete ($status). Nothing was rolled out."; exit 1 ;;
+                  esac
+
+            - script: |
+                set -euo pipefail
+                release="$(Pipeline.Workspace)/release/release.env"
+                git_sha=$(grep '^GIT_SHA=' "$release" | cut -d= -f2)
+                # Edit the tip of main, not the build commit: an earlier stage may have pushed.
+                # The environment's exclusive-lock check keeps two releases from racing here.
+                git checkout -- deploy/jobs
+                git fetch origin main
+                git checkout -B "release-$(Build.BuildId)" origin/main
+                cd "$(OVERLAY)"
+                for image in ${{ join(' ', parameters.images) }}; do
+                  digest=$(grep "^connect-$image=" "$release" | cut -d= -f2)
+                  kustomize edit set image "connect-$image=${{ parameters.registry }}/connect-$image@$digest"
+                done
+                cd "$(Build.SourcesDirectory)"
+                # config_version = hash of the rendered bundle without the release file (22 §6.1).
+                release_env="deploy/config/${{ parameters.environment }}/release.env"
+                printf '# Rewritten by the deploy pipeline on every release. Do not edit by hand.\nCONNECT_CONFIG_VERSION=unreleased\nCONNECT_RELEASE_GIT_SHA=unreleased\n' > "$release_env"
+                config_version=$(kustomize build "$(OVERLAY)" | sha256sum | cut -c1-16)
+                printf '# Rewritten by the deploy pipeline on every release. Do not edit by hand.\nCONNECT_CONFIG_VERSION=%s\nCONNECT_RELEASE_GIT_SHA=%s\n' "$config_version" "$git_sha" > "$release_env"
+                kustomize build "$(OVERLAY)" > /dev/null
+                git config user.email "pipeline@connectanswer.com"
+                git config user.name "Connect release pipeline"
+                git add "$(OVERLAY)/kustomization.yaml" "$release_env"
+                git commit -m "Release ${git_sha:0:12} to ${{ parameters.environment }} (config $config_version) [skip ci]"
+                for attempt in 1 2 3; do
+                  git push origin HEAD:main && break
+                  [ "$attempt" -lt 3 ] || exit 1
+                  git pull --rebase origin main
+                done
+                echo "##vso[task.setvariable variable=GITOPS_COMMIT]$(git rev-parse HEAD)"
+                echo "##vso[task.setvariable variable=RELEASE_SHA]$git_sha"
+              displayName: Bump GitOps overlay digests and config version
+
+            - task: AzureCLI@2
+              displayName: Health gate
+              inputs:
+                azureSubscription: ${{ parameters.serviceConnection }}
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  app="connect-${{ parameters.environment }}"
+                  for _ in $(seq 1 90); do
+                    revision=$(kubectl -n argocd get application "$app" -o jsonpath='{.status.sync.revision}')
+                    sync=$(kubectl -n argocd get application "$app" -o jsonpath='{.status.sync.status}')
+                    health=$(kubectl -n argocd get application "$app" -o jsonpath='{.status.health.status}')
+                    echo "argo: revision=$revision sync=$sync health=$health"
+                    if [ "$revision" = "$(GITOPS_COMMIT)" ] && [ "$sync" = "Synced" ] && [ "$health" = "Healthy" ]; then break; fi
+                    sleep 10
+                  done
+                  for deployment in $(kubectl -n "$(NAMESPACE)" get deployments -o name); do
+                    kubectl -n "$(NAMESPACE)" rollout status "$deployment" --timeout=15m
+                  done
+                  [ "$health" = "Healthy" ] || { echo "##vso[task.logissue type=error]Argo CD did not report Healthy."; exit 1; }
+                  curl -fsS --max-time 10 "https://api.${{ parameters.domain }}/health/ready"
+                  for web in app admin www; do
+                    served=$(curl -fsS --max-time 10 "https://$web.${{ parameters.domain }}/version.json")
+                    echo "$web: $served"
+                    echo "$served" | grep -q "$(RELEASE_SHA)" || { echo "##vso[task.logissue type=error]$web serves $served, expected $(RELEASE_SHA)"; exit 1; }
+                  done

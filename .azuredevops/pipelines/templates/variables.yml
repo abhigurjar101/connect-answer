@@ -1,0 +1,17 @@
+# Pinned tool versions and per-environment names, shared by every stage.
+# Bump a tool here in its own PR. Names match infrastructure/providers/azure (OpenTofu).
+variables:
+  UV_VERSION: "0.13.7"
+  NODE_VERSION: "24.x"
+  COSIGN_VERSION: "2.6.1"
+  SYFT_VERSION: "1.33.0"
+  TRIVY_VERSION: "0.67.2"
+  GITLEAKS_VERSION: "8.28.0"
+  KUSTOMIZE_VERSION: "5.7.1"
+  KUBELOGIN_VERSION: "0.2.10"
+  # Build identity (pushes to the dev registry, signs) and deploy identities (promote, run
+  # the migration Job, read the cluster) are separate service connections (22 §7).
+  BUILD_SERVICE_CONNECTION: sc-connect-build
+  SIGNING_SERVICE_CONNECTION: sc-connect-signing
+  BUILD_REGISTRY: acrconnectdev.azurecr.io
+  IMAGES: api bff continuous-worker scheduler workflow-worker intelligence marketing-web admin-web main-web

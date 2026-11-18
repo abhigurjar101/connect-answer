@@ -1,0 +1,20 @@
+# connect-main-web: ClusterIP service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: connect-main-web
+  labels:
+    app.kubernetes.io/name: connect-main-web
+    app.kubernetes.io/component: main-web
+    app.kubernetes.io/part-of: connect-answer
+    connect.answer/tier: web
+    connect.answer/exposed: 'true'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: connect-main-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

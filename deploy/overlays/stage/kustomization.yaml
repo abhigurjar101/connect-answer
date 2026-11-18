@@ -1,0 +1,228 @@
+# stage overlay. Argo CD application connect-stage renders this directory.
+# Image digests are bumped by the deploy pipeline (kustomize edit set image ...@sha256:...);
+# a mutable tag never reaches the cluster. REPLACE-* values come from OpenTofu outputs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: connect-stage
+resources:
+  - namespace.yaml
+  - ../../base
+components:
+  - ../../config/stage
+labels:
+  - pairs:
+      connect.answer/environment: stage
+    includeSelectors: false
+replicas:
+  - name: connect-continuous-worker
+    count: 1
+  - name: connect-workflow-worker
+    count: 1
+  - name: connect-scheduler
+    count: 1
+  - name: connect-intelligence
+    count: 0
+  - name: connect-marketing-web
+    count: 2
+  - name: connect-admin-web
+    count: 2
+  - name: connect-main-web
+    count: 2
+images:
+  - name: connect-api
+    newName: acrconnectstage.azurecr.io/connect-api
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-bff
+    newName: acrconnectstage.azurecr.io/connect-bff
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-continuous-worker
+    newName: acrconnectstage.azurecr.io/connect-continuous-worker
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-scheduler
+    newName: acrconnectstage.azurecr.io/connect-scheduler
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-workflow-worker
+    newName: acrconnectstage.azurecr.io/connect-workflow-worker
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-intelligence
+    newName: acrconnectstage.azurecr.io/connect-intelligence
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-marketing-web
+    newName: acrconnectstage.azurecr.io/connect-marketing-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-admin-web
+    newName: acrconnectstage.azurecr.io/connect-admin-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-main-web
+    newName: acrconnectstage.azurecr.io/connect-main-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - target:
+      kind: ServiceAccount
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-stage-api-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-stage-api-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-stage-bff-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-stage-bff-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-worker
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-stage-worker-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-worker
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-stage-worker-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-intelligence
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-stage-intelligence-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-intelligence
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-stage-intelligence-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-migrate
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-stage-migrate-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-migrate
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-stage-migrate-client-id
+  - target:
+      kind: SecretProviderClass
+    patch: |
+      - op: replace
+        path: /spec/parameters/keyvaultName
+        value: kv-connect-stage
+      - op: replace
+        path: /spec/parameters/tenantId
+        value: REPLACE-entra-tenant-id
+  - target:
+      kind: Ingress
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: api.stage.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: api.stage.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-stage.vault.azure.net/certificates/connect-stage-tls
+  - target:
+      kind: Ingress
+      name: connect-main-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.stage.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: app.stage.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-stage.vault.azure.net/certificates/connect-stage-tls
+  - target:
+      kind: Ingress
+      name: connect-admin-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: admin.stage.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: admin.stage.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-stage.vault.azure.net/certificates/connect-stage-tls
+  - target:
+      kind: Ingress
+      name: connect-marketing-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: www.stage.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: www.stage.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-stage.vault.azure.net/certificates/connect-stage-tls
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 4
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-continuous-worker
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-workflow-worker
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1

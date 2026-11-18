@@ -1,0 +1,10 @@
+# connect-marketing-web: PodDisruptionBudget.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-marketing-web
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-marketing-web
+  minAvailable: 50%

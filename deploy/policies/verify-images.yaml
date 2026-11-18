@@ -1,0 +1,62 @@
+# Supply chain at admission (22 §7): every connect image must come from the registry by
+# digest, carry a cosign keyless signature from the Azure Pipelines OIDC identity, and
+# carry SLSA provenance and a CycloneDX SBOM attestation from the same identity.
+# Unsigned, foreign-signed or tag-only images are refused, in every environment.
+# REPLACE-ado-org-id: the Azure DevOps organization id (the OIDC issuer path).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: connect-verify-images
+  annotations:
+    policies.kyverno.io/title: Verify connect image signatures and attestations
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: signed-by-pipeline-with-provenance-and-sbom
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - connect-dev
+                - connect-stage
+                - connect-prod
+      verifyImages:
+        - imageReferences:
+            - '*.azurecr.io/connect-*'
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://vstoken.dev.azure.com/REPLACE-ado-org-id
+                    subjectRegExp: ^sc://dpat1411/.+$
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          attestations:
+            - type: https://slsa.dev/provenance/v1
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://vstoken.dev.azure.com/REPLACE-ado-org-id
+                        subjectRegExp: ^sc://dpat1411/.+$
+                        rekor:
+                          url: https://rekor.sigstore.dev
+              conditions:
+                - all:
+                    - key: '{{ buildDefinition.externalParameters.repository || '''' }}'
+                      operator: Equals
+                      value: https://dev.azure.com/dpat1411/Connect%20Answer%20AI/_git/Connect%20Answer%20AI
+            - type: https://cyclonedx.org/bom
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://vstoken.dev.azure.com/REPLACE-ado-org-id
+                        subjectRegExp: ^sc://dpat1411/.+$
+                        rekor:
+                          url: https://rekor.sigstore.dev

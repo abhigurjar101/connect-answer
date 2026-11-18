@@ -1,0 +1,10 @@
+# connect-continuous-worker: PodDisruptionBudget (22 §3.2).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-continuous-worker
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-continuous-worker
+  minAvailable: 1

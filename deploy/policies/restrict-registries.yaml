@@ -1,0 +1,30 @@
+# Images come from the private registry only; nothing is pulled from a public registry at
+# deploy time (22 §7). Base images are mirrored into ACR.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: connect-restrict-registries
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: acr-only
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - connect-dev
+                - connect-stage
+                - connect-prod
+      validate:
+        message: Images must come from an Azure Container Registry (*.azurecr.io).
+        pattern:
+          spec:
+            =(initContainers):
+              - image: '*.azurecr.io/*'
+            containers:
+              - image: '*.azurecr.io/*'

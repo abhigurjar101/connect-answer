@@ -1,0 +1,39 @@
+# No mutable tags: an image must name a digest, and never :latest (22 §1).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: connect-disallow-latest-tag
+  annotations:
+    policies.kyverno.io/severity: medium
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: no-latest-tag
+      match: &id001
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - connect-dev
+                - connect-stage
+                - connect-prod
+      validate:
+        message: The :latest tag is not allowed.
+        pattern:
+          spec:
+            =(initContainers):
+              - image: '!*:latest'
+            containers:
+              - image: '!*:latest'
+    - name: require-digest
+      match: *id001
+      validate:
+        message: Images must be referenced by digest (image@sha256:...).
+        pattern:
+          spec:
+            =(initContainers):
+              - image: '*@sha256:*'
+            containers:
+              - image: '*@sha256:*'

@@ -1,0 +1,10 @@
+# connect-main-web: PodDisruptionBudget.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-main-web
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-main-web
+  minAvailable: 50%

@@ -1,0 +1,10 @@
+# stage configuration, merged into the base ConfigMaps. A Component so the overlay
+# can include it without loading files outside its own directory.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: connect-common-config
+    behavior: merge
+    envs:
+      - common.env
+      - release.env

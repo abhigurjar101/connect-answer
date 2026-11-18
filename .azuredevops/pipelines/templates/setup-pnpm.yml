@@ -1,6 +1,13 @@
+# Node and the pnpm version from package.json "packageManager", through corepack.
 steps:
-  - task: NodeTool@0
+  - task: UseNode@1
     inputs:
-      versionSpec: "22.x"
-  - script: corepack enable && corepack prepare pnpm@10.20.0 --activate
-    displayName: Activate pnpm
+      version: $(NODE_VERSION)
+    displayName: Use Node $(NODE_VERSION)
+  - script: |
+      set -euo pipefail
+      corepack enable
+      pnpm --version
+    displayName: Activate pnpm (corepack)
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"

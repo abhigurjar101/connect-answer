@@ -1,0 +1,52 @@
+# Installs pinned release binaries into $(Agent.ToolsDirectory)/connect-bin and checks each
+# download against the checksum file published with the release.
+parameters:
+  - name: tools
+    type: object
+    default: []
+
+steps:
+  - script: |
+      set -euo pipefail
+      bin="$(Agent.ToolsDirectory)/connect-bin"
+      mkdir -p "$bin" /tmp/connect-tools
+      cd /tmp/connect-tools
+      echo "##vso[task.prependpath]$bin"
+      fetch() { curl -fsSLo "$2" "$1"; }
+      check() { grep " $2\$" "$1" | sha256sum -c -; }
+      for tool in ${{ join(' ', parameters.tools) }}; do
+        case "$tool" in
+          cosign)
+            fetch "https://github.com/sigstore/cosign/releases/download/v$(COSIGN_VERSION)/cosign-linux-amd64" cosign-linux-amd64
+            fetch "https://github.com/sigstore/cosign/releases/download/v$(COSIGN_VERSION)/cosign_checksums.txt" cosign.sha
+            check cosign.sha cosign-linux-amd64
+            install -m 0755 cosign-linux-amd64 "$bin/cosign" ;;
+          syft)
+            fetch "https://github.com/anchore/syft/releases/download/v$(SYFT_VERSION)/syft_$(SYFT_VERSION)_linux_amd64.tar.gz" "syft_$(SYFT_VERSION)_linux_amd64.tar.gz"
+            fetch "https://github.com/anchore/syft/releases/download/v$(SYFT_VERSION)/syft_$(SYFT_VERSION)_checksums.txt" syft.sha
+            check syft.sha "syft_$(SYFT_VERSION)_linux_amd64.tar.gz"
+            tar -xzf "syft_$(SYFT_VERSION)_linux_amd64.tar.gz" syft && install -m 0755 syft "$bin/syft" ;;
+          trivy)
+            fetch "https://github.com/aquasecurity/trivy/releases/download/v$(TRIVY_VERSION)/trivy_$(TRIVY_VERSION)_Linux-64bit.tar.gz" "trivy_$(TRIVY_VERSION)_Linux-64bit.tar.gz"
+            fetch "https://github.com/aquasecurity/trivy/releases/download/v$(TRIVY_VERSION)/trivy_$(TRIVY_VERSION)_checksums.txt" trivy.sha
+            check trivy.sha "trivy_$(TRIVY_VERSION)_Linux-64bit.tar.gz"
+            tar -xzf "trivy_$(TRIVY_VERSION)_Linux-64bit.tar.gz" trivy && install -m 0755 trivy "$bin/trivy" ;;
+          gitleaks)
+            fetch "https://github.com/gitleaks/gitleaks/releases/download/v$(GITLEAKS_VERSION)/gitleaks_$(GITLEAKS_VERSION)_linux_x64.tar.gz" "gitleaks_$(GITLEAKS_VERSION)_linux_x64.tar.gz"
+            fetch "https://github.com/gitleaks/gitleaks/releases/download/v$(GITLEAKS_VERSION)/gitleaks_$(GITLEAKS_VERSION)_checksums.txt" gitleaks.sha
+            check gitleaks.sha "gitleaks_$(GITLEAKS_VERSION)_linux_x64.tar.gz"
+            tar -xzf "gitleaks_$(GITLEAKS_VERSION)_linux_x64.tar.gz" gitleaks && install -m 0755 gitleaks "$bin/gitleaks" ;;
+          kustomize)
+            fetch "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv$(KUSTOMIZE_VERSION)/kustomize_v$(KUSTOMIZE_VERSION)_linux_amd64.tar.gz" "kustomize_v$(KUSTOMIZE_VERSION)_linux_amd64.tar.gz"
+            fetch "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv$(KUSTOMIZE_VERSION)/checksums.txt" kustomize.sha
+            check kustomize.sha "kustomize_v$(KUSTOMIZE_VERSION)_linux_amd64.tar.gz"
+            tar -xzf "kustomize_v$(KUSTOMIZE_VERSION)_linux_amd64.tar.gz" kustomize && install -m 0755 kustomize "$bin/kustomize" ;;
+          kubelogin)
+            fetch "https://github.com/Azure/kubelogin/releases/download/v$(KUBELOGIN_VERSION)/kubelogin-linux-amd64.zip" kubelogin.zip
+            fetch "https://github.com/Azure/kubelogin/releases/download/v$(KUBELOGIN_VERSION)/kubelogin-linux-amd64.zip.sha256" kubelogin.sha
+            echo "$(cut -d' ' -f1 kubelogin.sha)  kubelogin.zip" | sha256sum -c -
+            unzip -qo kubelogin.zip && install -m 0755 bin/linux_amd64/kubelogin "$bin/kubelogin" ;;
+          *) echo "unknown tool $tool"; exit 1 ;;
+        esac
+      done
+    displayName: Install ${{ join(', ', parameters.tools) }}

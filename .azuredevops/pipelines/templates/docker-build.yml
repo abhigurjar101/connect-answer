@@ -1,8 +1,0 @@
-steps:
-  - task: Docker@2
-    displayName: Build API image
-    inputs:
-      command: build
-      Dockerfile: infrastructure/docker/Dockerfile.api
-      buildContext: .
-      tags: connect-api:$(Build.BuildId)
