@@ -101,7 +101,7 @@ class SessionResponse(BaseModel):
     tenants: list[TenantAccessResponse]
 
     @classmethod
-    def of(cls, user: User, tenants: list[TenantAccess]) -> "SessionResponse":
+    def of(cls, user: User, tenants: list[TenantAccess]) -> SessionResponse:
         return cls(
             user=UserResponse(id=user.id, email=user.email, full_name=user.full_name),
             tenants=[

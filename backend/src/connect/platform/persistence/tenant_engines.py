@@ -194,7 +194,7 @@ class TenantEngineCache:
             entry.engine.dispose()
 
     @contextmanager
-    def session(self, database: TenantDatabase) -> Generator[Session, None, None]:
+    def session(self, database: TenantDatabase) -> Generator[Session]:
         """A session on the tenant's database. Connection failures count against the
         tenant's breaker; an open breaker fails at once with 503."""
         key = database.tenant_key

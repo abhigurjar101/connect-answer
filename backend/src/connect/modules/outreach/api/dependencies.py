@@ -259,7 +259,7 @@ def get_paid_sales(client: Annotated[ClientSales, Depends(get_client_sales)]) ->
 
 
 @contextmanager
-def tenant_session(settings: Settings, tenant_id: UUID) -> Generator[Session, None, None]:
+def tenant_session(settings: Settings, tenant_id: UUID) -> Generator[Session]:
     """A database session for one organization, for the two public routes (Google's
     return and the unsubscribe link). There is no signed-in person there. The organization
     comes from a token we signed, which the route has already checked."""

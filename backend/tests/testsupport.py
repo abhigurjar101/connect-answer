@@ -231,7 +231,7 @@ class TenantDatabases:
         return with_database(self.urls.server, name, user=TENANT_ROLE, password=TENANT_PASSWORD)
 
     @contextmanager
-    def session(self, tenant_id: UUID, *, admin: bool = False) -> Generator[Session, None, None]:
+    def session(self, tenant_id: UUID, *, admin: bool = False) -> Generator[Session]:
         """A session on the tenant's database (the app role, or the superuser)."""
         engine = create_engine(self.url(tenant_id, admin=admin), poolclass=pool.NullPool)
         session = Session(engine, expire_on_commit=False)

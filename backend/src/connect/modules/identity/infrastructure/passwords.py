@@ -17,7 +17,7 @@ class Argon2PasswordHasher:
     def verify(self, password_hash: str, password: str) -> bool:
         try:
             return self._engine.verify(password_hash, password)
-        except (VerificationError, InvalidHashError):
+        except VerificationError, InvalidHashError:
             return False
 
     def needs_rehash(self, password_hash: str) -> bool:

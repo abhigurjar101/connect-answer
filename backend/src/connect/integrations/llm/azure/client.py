@@ -63,7 +63,7 @@ class AzureConversation:
         self._system = system
         self._messages = messages
 
-    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd, None, None]:
+    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd]:
         body: dict[str, Any] = {
             "messages": [{"role": "system", "content": self._system}, *self._messages],
             "max_completion_tokens": (

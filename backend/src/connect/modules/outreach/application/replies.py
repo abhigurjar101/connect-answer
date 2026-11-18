@@ -244,7 +244,7 @@ class ReplyDesk:
         try:
             assert self._mail is not None
             sent = self._mail.inbox(stored, after=after, limit=INBOX_LIMIT, folder="sent")
-        except (MailboxAuthError, ServiceUnavailableError):
+        except MailboxAuthError, ServiceUnavailableError:
             return 0
         found = 0
         for message in sent:

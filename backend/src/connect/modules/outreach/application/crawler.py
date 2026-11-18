@@ -294,7 +294,7 @@ class CrawlDesk:
                 best += f'<page url="{url}" title="{title[:120]}">\n{text[:8000]}\n</page>\n'
             try:
                 profile = parse_profile(self._writer.complete(system=_PROFILE_PROMPT, user=best))
-            except (WriterError, ValidationError):
+            except WriterError, ValidationError:
                 profile = Profile()
             for piece in chunks([(url, title, text) for _, url, title, text in ordered])[
                 :MAX_CHUNKS
@@ -305,7 +305,7 @@ class CrawlDesk:
                     learned.extend(
                         parse_facts(self._writer.complete(system=_FACTS_PROMPT, user=piece))
                     )
-                except (WriterError, ValidationError):
+                except WriterError, ValidationError:
                     continue
         elif changed:
             # No model: keep the main pages' paragraphs so the Brain still has something.

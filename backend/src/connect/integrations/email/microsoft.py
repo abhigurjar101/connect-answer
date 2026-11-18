@@ -145,7 +145,7 @@ def _claims(id_token: str) -> dict[str, Any]:
     padded = parts[1] + "=" * (-len(parts[1]) % 4)
     try:
         found = json.loads(base64.urlsafe_b64decode(padded))
-    except (ValueError, json.JSONDecodeError):
+    except ValueError, json.JSONDecodeError:
         return {}
     return cast(dict[str, Any], found) if isinstance(found, dict) else {}
 

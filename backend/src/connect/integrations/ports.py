@@ -329,7 +329,7 @@ class LlmMalformedOutput(LlmError):
 class LlmConversation(Protocol):
     """One conversation. The adapter keeps the vendor's own message history."""
 
-    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd, None, None]:
+    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd]:
         """Yield text as it is generated, then exactly one `LlmTurnEnd`."""
         ...
 

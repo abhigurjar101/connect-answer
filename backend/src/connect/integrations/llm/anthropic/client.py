@@ -62,7 +62,7 @@ class AnthropicConversation:
         self._tools = tools
         self._messages = messages
 
-    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd, None, None]:
+    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd]:
         try:
             with self._client.beta.messages.stream(
                 model=self._model,

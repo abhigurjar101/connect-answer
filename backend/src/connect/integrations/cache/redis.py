@@ -133,7 +133,7 @@ class RedisCache:
         )
         return cls(cast(_Redis, client), namespace=namespace, timeout_seconds=timeout_seconds)
 
-    def for_tenant(self, tenant_key: str) -> "TenantCache":
+    def for_tenant(self, tenant_key: str) -> TenantCache:
         return TenantCache(self, _tenant_key(tenant_key))
 
     async def ping(self) -> bool:

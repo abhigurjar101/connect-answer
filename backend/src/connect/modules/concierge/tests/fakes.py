@@ -39,7 +39,7 @@ class FakeConversation:
         self.turns_started = 0
         self.tool_results: list[LlmToolResult] = []
 
-    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd, None, None]:
+    def stream_turn(self) -> Generator[LlmTextDelta | LlmTurnEnd]:
         self.turns_started += 1
         turn = self._turns.pop(0)
         if isinstance(turn, Exception):

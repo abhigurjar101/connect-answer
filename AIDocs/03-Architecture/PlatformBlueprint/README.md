@@ -31,6 +31,19 @@ the decisions we had to make where it is silent, and the order of work.
 
 Each step ends with all checks and tests passing.
 
+## Status (19 Nov 2026)
+
+| Area | Done | Still to do |
+|---|---|---|
+| Tenancy | Database per tenant, three migration lines, registry, provisioner, fleet runner, engine cache, breaker, tenant work items; data moved from the old database | Credential rotation job; XID-age monitor |
+| Persistence | Python 3.14, PostgreSQL 18 | SQLAlchemy async + asyncpg, module by module (D19) |
+| Hosts | api, bff, continuous_worker, scheduler, workflow_worker (no flows yet), intelligence (health only), `connect-migrate`; probes on every host | The SQL-leased workflow runtime with the first flow; Gunicorn process manager (D26: uvicorn workers today) |
+| Jobs | Platform job store, leader lock, misfire policy, every run recorded | Taskiq execution when a job must leave the scheduler (D24) |
+| Identity | Ory Hydra, platform login step, BFF (PKCE, encrypted sessions, CSRF, refresh, back-channel logout), tokens bound to one tenant, main-web signs in through it | People and RBAC catalog in tenant databases (D23), MFA (TOTP, WebAuthn), audit hash chain, field encryption, staff through Entra federation |
+| API | Error envelope, validation 400 | Success bodies in the envelope (D25), `x-required-permission` on routes |
+| Frontend | Four apps under `ui/`, shared packages, BFF sign-in, Azure DevOps look kept | Remaining screens onto TanStack Query; command palette; `/kit`, `/patterns`; dark theme |
+| Deployment | Dockerfiles, compose, Kustomize, Argo CD, Kyverno, OpenTofu for Azure, Azure DevOps pipelines, Blob, Redis and Key Vault adapters | Run the ADR-004 §7 gates against the real subscription; pin base image digests; first `tofu apply` |
+
 ## Decisions taken where the blueprint is silent or split
 
 | # | Question | Decision | Why |
@@ -61,6 +74,7 @@ Each step ends with all checks and tests passing.
 | D23 | Where people live during the sign-in step | Users, credentials and memberships stay in the control plane while Hydra, the login step and the BFF go live; moving them to tenant databases (blueprint 05a §3) is its own step, after the frontend uses the BFF | Moving identity data and changing sign-in at once would leave nobody able to sign in if either step failed |
 | D24 | Who executes scheduled jobs | `platform/jobs` owns definitions, triggers, fires, misfire policy and the leader lock; the scheduler process runs the handler itself (as APScheduler did). Taskiq workers execute when a job must leave the scheduler process | The blueprint names no Taskiq broker; a Redis broker would make the cache durable |
 | D25 | ApiResponse rollout | Errors move to the envelope first (`{success:false,status,code,message,errors[],correlation_id}`, validation 400); success bodies keep their shape until the new frontend reads the envelope | Changing every success body breaks every client at once |
+| D26 | Process manager for api and bff | uvicorn's own workers (`CONNECT_HTTP_WORKERS`) until Gunicorn + `uvicorn_worker` is added to the images | Gunicorn does not run on the Windows development machines |
 | D22 | When a tenant gets a database | When its owner verifies their email (sign-up) or when staff create it; a `tenant_operation` of kind `provision` is queued in the same transaction and the worker runs it | Unverified sign-ups never cost a database; purging them leaves nothing behind |
 
 ## Tenancy facts (from 16, 17, 05a, 017)

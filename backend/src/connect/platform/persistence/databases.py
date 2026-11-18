@@ -97,7 +97,7 @@ class Databases:
         role: DatabaseRole = "app",
         direct: bool = False,
         require_serving: bool = True,
-    ) -> Generator[Session, None, None]:
+    ) -> Generator[Session]:
         """A session on one tenant's database. The caller commits."""
         record = self.serving(tenant_id) if require_serving else self.registry.by_id(tenant_id)
         database = self.registry.database(record, role=role, direct=direct)

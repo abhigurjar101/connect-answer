@@ -71,7 +71,7 @@ class ConciergeChat:
         self._limits = limits
         self._system_prompt = system_prompt
 
-    def open(self, command: ChatCommand) -> Generator[ChatEvent, None, None]:
+    def open(self, command: ChatCommand) -> Generator[ChatEvent]:
         """Check the caller and the history, then return the event stream.
 
         Limit and validation failures raise here, before any event exists. Later
@@ -86,7 +86,7 @@ class ConciergeChat:
         self,
         history: list[ChatMessage],
         client_key: str,
-    ) -> Generator[ChatEvent, None, None]:
+    ) -> Generator[ChatEvent]:
         try:
             conversation = self._model.start(
                 system=self._system_prompt,

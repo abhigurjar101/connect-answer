@@ -35,7 +35,7 @@ class EventStreamResponse(StreamingResponse):
 
 async def _frames(
     request: Request,
-    events: Generator[ChatEvent, None, None],
+    events: Generator[ChatEvent],
 ) -> AsyncIterator[str]:
     try:
         async for event in iterate_in_threadpool(events):

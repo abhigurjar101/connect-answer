@@ -114,7 +114,7 @@ class MemoryLeads:
         if lead is not None:
             self.rows[lead_id] = replace(lead, status=status)
 
-    groups: "MemoryGroups | None" = None
+    groups: MemoryGroups | None = None
 
     def _matching(
         self,
@@ -527,7 +527,7 @@ class MemorySends:
             and start <= item.created_at < end
         )
 
-    groups: "MemoryGroups | None" = None
+    groups: MemoryGroups | None = None
 
     def _unsent(
         self,
@@ -854,7 +854,7 @@ class MemoryReports:
     """Just enough of the report store for the desks' own tests. The real queries are
     tested against PostgreSQL."""
 
-    def __init__(self, sends: MemorySends, events: MemoryEvents, replies: "MemoryReplies") -> None:
+    def __init__(self, sends: MemorySends, events: MemoryEvents, replies: MemoryReplies) -> None:
         self._sends = sends
         self._events = events
         self._replies = replies
