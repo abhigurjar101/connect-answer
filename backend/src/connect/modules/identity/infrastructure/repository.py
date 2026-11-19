@@ -20,18 +20,24 @@ from connect.modules.identity.infrastructure.models import (
 )
 from connect.platform.common.errors import ConflictError
 from connect.platform.common.ids import new_id
+from connect.platform.persistence.field_keys import field_cipher
+from connect.platform.security.field_crypto import place
 
 
 def _status(value: str) -> UserStatus:
     return "disabled" if value == "disabled" else "active"
 
 
-def to_user(row: UserRow) -> User:
+def _phone_place(user_id: UUID) -> bytes:
+    return place("app_user", "phone", user_id)
+
+
+def to_user(row: UserRow, *, phone: str) -> User:
     return User(
         id=row.id,
         email=row.email,
         full_name=row.full_name,
-        phone=row.phone,
+        phone=phone,
         status=_status(row.status),
         email_verified_at=row.email_verified_at,
         created_at=row.created_at,
@@ -73,13 +79,28 @@ class SqlUserRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def _user(self, row: UserRow) -> User:
+        # Sealed when saved since D38; older rows still hold the plaintext until sealed.
+        phone = row.phone
+        if row.phone_sealed is not None:
+            cipher = await field_cipher(self._session)
+            phone = cipher.open(row.phone_sealed, _phone_place(row.id))
+        return to_user(row, phone=phone)
+
+    async def _sealed_phone(self, user_id: UUID, phone: str) -> bytes | None:
+        if not phone:
+            return None
+        cipher = await field_cipher(self._session)
+        return cipher.seal(phone, _phone_place(user_id))
+
     async def add(self, user: User) -> None:
         self._session.add(
             UserRow(
                 id=user.id,
                 email=user.email,
                 full_name=user.full_name,
-                phone=user.phone,
+                phone="",
+                phone_sealed=await self._sealed_phone(user.id, user.phone),
                 status=user.status,
                 email_verified_at=user.email_verified_at,
                 created_at=user.created_at,
@@ -95,11 +116,21 @@ class SqlUserRepository:
 
     async def get(self, user_id: UUID) -> User | None:
         row = await self._session.get(UserRow, user_id)
-        return None if row is None else to_user(row)
+        return None if row is None else await self._user(row)
 
     async def get_by_email(self, email: str) -> User | None:
         row = await self._session.scalar(select(UserRow).where(UserRow.email == email))
-        return None if row is None else to_user(row)
+        return None if row is None else await self._user(row)
+
+    async def seal_phone(self, user_id: UUID) -> bool:
+        """Seal a number still stored in plaintext. False when there is nothing to seal."""
+        row = await self._session.get(UserRow, user_id)
+        if row is None or not row.phone:
+            return False
+        row.phone_sealed = await self._sealed_phone(row.id, row.phone)
+        row.phone = ""
+        await self._session.flush()
+        return True
 
     async def mark_verified(self, user_id: UUID, *, now: datetime) -> None:
         await self._session.execute(

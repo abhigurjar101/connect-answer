@@ -25,6 +25,8 @@ from connect.modules.tenants.infrastructure.models import (
 from connect.modules.tenants.infrastructure.repository import to_membership, to_tenant
 from connect.platform.common.errors import ConflictError
 from connect.platform.common.time import utcnow
+from connect.platform.persistence.field_keys import field_cipher
+from connect.platform.security.field_crypto import place
 
 
 def _rowcount(result: object) -> int:
@@ -42,11 +44,15 @@ def _address(row: ProfileRow | BranchRow) -> Address:
     )
 
 
-def to_profile(row: ProfileRow) -> TenantProfile:
+def _tax_id_place(tenant_id: UUID) -> bytes:
+    return place("tenant_profiles", "tax_id", tenant_id)
+
+
+def to_profile(row: ProfileRow, *, tax_id: str) -> TenantProfile:
     return TenantProfile(
         tenant_id=row.tenant_id,
         legal_name=row.legal_name,
-        tax_id=row.tax_id,
+        tax_id=tax_id,
         npi=row.npi,
         address=_address(row),
         go_live_date=row.go_live_date,
@@ -108,7 +114,14 @@ class SqlProfileStore:
 
     async def get(self, tenant_id: UUID) -> TenantProfile | None:
         row = await self._session.get(ProfileRow, tenant_id)
-        return None if row is None else to_profile(row)
+        if row is None:
+            return None
+        # Sealed when saved since D38; older rows still hold the plaintext until sealed.
+        tax_id = row.tax_id
+        if row.tax_id_sealed is not None:
+            cipher = await field_cipher(self._session)
+            tax_id = cipher.open(row.tax_id_sealed, _tax_id_place(tenant_id))
+        return to_profile(row, tax_id=tax_id)
 
     async def save(self, profile: TenantProfile, *, updated_by: UUID, now: datetime) -> None:
         row = await self._session.get(ProfileRow, profile.tenant_id)
@@ -116,7 +129,7 @@ class SqlProfileStore:
             row = ProfileRow(tenant_id=profile.tenant_id, updated_at=now)
             self._session.add(row)
         row.legal_name = profile.legal_name
-        row.tax_id = profile.tax_id
+        await self.seal_tax_id(row, profile.tax_id)
         row.npi = profile.npi
         row.address_line1 = profile.address.line1
         row.address_line2 = profile.address.line2
@@ -127,6 +140,16 @@ class SqlProfileStore:
         row.updated_at = now
         row.updated_by = updated_by
         await self._session.flush()
+
+    async def seal_tax_id(self, row: ProfileRow, tax_id: str) -> None:
+        """Store the tax id sealed and empty the plaintext column. An empty tax id stores
+        nothing."""
+        row.tax_id = ""
+        if not tax_id:
+            row.tax_id_sealed = None
+            return
+        cipher = await field_cipher(self._session)
+        row.tax_id_sealed = cipher.seal(tax_id, _tax_id_place(row.tenant_id))
 
 
 class SqlBranchStore:

@@ -6,7 +6,7 @@ no database yet is a `PendingRegistrationRow` in the control plane (D34)."""
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Text, Uuid
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from connect.platform.persistence.base import Base
@@ -18,7 +18,9 @@ class UserRow(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
+    # Emptied once the number is sealed in phone_sealed (D38); read only as a fallback.
     phone: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    phone_sealed: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

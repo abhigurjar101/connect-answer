@@ -3,7 +3,16 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from connect.platform.persistence.base import Base
@@ -51,7 +60,9 @@ class ProfileRow(Base):
         Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
     )
     legal_name: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Emptied once the value is sealed in tax_id_sealed (D38); read only as a fallback.
     tax_id: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    tax_id_sealed: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     npi: Mapped[str] = mapped_column(Text, nullable=False, default="")
     address_line1: Mapped[str] = mapped_column(Text, nullable=False, default="")
     address_line2: Mapped[str] = mapped_column(Text, nullable=False, default="")

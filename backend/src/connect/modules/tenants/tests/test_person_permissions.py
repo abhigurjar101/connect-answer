@@ -52,7 +52,7 @@ class MemoryPermissions:
 
 def _desk(world: SetupWorld) -> tuple[PersonPermissions, MemoryPermissions]:
     store = MemoryPermissions()
-    return PersonPermissions(members=world.members, permissions=store), store
+    return PersonPermissions(members=world.members, permissions=store, audit=world.audit), store
 
 
 def _item(access: PersonAccess, code: str) -> FunctionalityAccess:
@@ -88,6 +88,12 @@ async def test_raising_and_denying_one_person_and_going_back_to_the_role() -> No
     back = await desk.set(owner, world.tenant_id, member, SALES_AGENT_LEADS, None)
     leads = _item(back, SALES_AGENT_LEADS)
     assert leads.on_person is None and leads.effective is Level.WRITE
+    # Every change is in the audit log: who, whom, what, before and after.
+    assert world.audit.actions == ["permissions.set", "permissions.set", "permissions.clear"]
+    last = world.audit.entries[-1]
+    assert (last.actor_kind, last.actor_id) == ("user", world.owner_id)
+    assert (last.target_type, last.target_id) == ("person", str(member))
+    assert last.detail == {"functionality": SALES_AGENT_LEADS, "before": "deny", "after": "role"}
 
 
 async def test_an_allow_where_the_role_denies_is_refused() -> None:

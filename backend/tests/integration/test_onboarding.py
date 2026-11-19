@@ -40,6 +40,7 @@ from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.messaging.outbox import SqlOutbox
 from connect.platform.messaging.relay import relay_once
+from connect.platform.persistence.audit_log import SqlAuditLog
 from connect.platform.persistence.databases import Databases
 from connect.platform.tenancy.context import apply_session_context
 from testsupport import DatabaseUrls, TenantDatabases
@@ -143,6 +144,7 @@ def _people(session: AsyncSession) -> People:
         invitations=SqlInvitationStore(session),
         directory=SqlPeopleDirectory(session),
         outbox=SqlOutbox(session),
+        audit=SqlAuditLog(session),
     )
 
 

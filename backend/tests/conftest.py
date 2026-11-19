@@ -4,6 +4,8 @@ Needs `CONNECT_TEST_DATABASE_URL` (a superuser on a throwaway server, e.g. the o
 `scripts/setup/test-db.ps1 start` runs); database tests are skipped without it.
 """
 
+import base64
+import json
 import os
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -14,6 +16,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.persistence.databases import set_databases, shared_engine
+from connect.platform.persistence.field_keys import set_default_key_wrapper
+from connect.platform.security.field_crypto import LocalKeyWrapper
 from testsupport import (
     APP_PASSWORD,
     APP_ROLE,
@@ -44,6 +48,19 @@ _PLATFORM_TABLES = (
     "messaging_inbox, messaging_outbox, concierge_leads, concierge_voice_calls, "
     "tenant_work_item, job_fire, job_trigger, job_tenant_binding, job_definition, dead_letter"
 )
+
+
+# One throwaway field KEK per run (D38), shared by apps under test (through the test secret
+# store) and by sessions tests open directly, so either can open what the other sealed.
+_FIELD_KEK = os.urandom(32)
+_FIELD_KEK_NAME = "platform/field-kek"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def field_key_wrapper() -> Iterator[None]:
+    set_default_key_wrapper(LocalKeyWrapper(_FIELD_KEK, reference=f"secret:{_FIELD_KEK_NAME}"))
+    yield
+    set_default_key_wrapper(None)
 
 
 @pytest.fixture(scope="session")
@@ -79,6 +96,10 @@ def database_urls(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Database
         )
     engine.dispose()
     secrets = Path(tmp_path_factory.mktemp("secrets")) / "secrets.json"
+    secrets.write_text(
+        json.dumps({_FIELD_KEK_NAME: base64.b64encode(_FIELD_KEK).decode("ascii")}),
+        encoding="utf-8",
+    )
     urls = DatabaseUrls(
         server=server,
         prefix=prefix,

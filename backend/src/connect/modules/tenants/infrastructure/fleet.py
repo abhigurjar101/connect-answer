@@ -331,6 +331,8 @@ class Fleet:
                     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {ro}",
                     # The alembic version table is the migrate role's alone.
                     f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {app}, {worker}",
+                    # The audit log is insert-only (t_0004; triggers refuse changes as well).
+                    f"REVOKE UPDATE, DELETE, TRUNCATE ON audit_entry FROM {app}, {worker}",
                 ]
                 for statement in statements:
                     connection.exec_driver_sql(statement)

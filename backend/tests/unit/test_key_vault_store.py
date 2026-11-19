@@ -64,6 +64,7 @@ def test_hosts_register_key_vault_for_production_settings(monkeypatch: pytest.Mo
         env="prod",
         secret_store="azure_key_vault",
         key_vault_url="https://example.vault.azure.net",
+        field_kek="keyvault:https://example.vault.azure.net/keys/connect-field-kek",
     )
     assert isinstance(build_secret_store(settings), KeyVaultSecretStore)
     assert made == ["https://example.vault.azure.net"]

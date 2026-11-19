@@ -11,6 +11,8 @@ then `fleet` after the rollout. `provision` creates tenant databases that are wa
     connect-migrate provision [--tenant KEY]
     connect-migrate fleet [--plan] [--canary KEY]
     connect-migrate release-quarantine KEY
+    connect-migrate audit-verify [--tenant KEY]
+    connect-migrate seal-fields [--tenant KEY]
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import argparse
 import os
 import re
 import sys
+from typing import Any
 
 from sqlalchemy import create_engine, pool, text
 from sqlalchemy.engine import make_url
@@ -202,6 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     release = commands.add_parser("release-quarantine")
     release.add_argument("key")
     commands.add_parser("identity-move", help="copy people into tenant databases (D30, D34)")
+    audit = commands.add_parser("audit-verify", help="check every tenant's audit hash chain")
+    audit.add_argument("--tenant", default="", help="a tenant key; default: every active tenant")
+    seal = commands.add_parser("seal-fields", help="seal tax ids and phones still in plaintext")
+    seal.add_argument("--tenant", default="", help="a tenant key; default: every active tenant")
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -256,7 +263,95 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if any(item in ("failed", "quarantined") for item in outcomes.values()) else 0
     elif args.command == "release-quarantine":
         fleet_for(settings).release_quarantine(args.key)
+    elif args.command == "audit-verify":
+        return audit_verify(settings, tenant=args.tenant)
+    elif args.command == "seal-fields":
+        return seal_fields(settings, tenant=args.tenant)
     return 0
+
+
+def _active_tenants(settings: Settings, tenant: str) -> list[Any]:
+    session = fleet_for(settings).staff_session()
+    try:
+        apply_session_context_sync(
+            session, principal_kind="staff", tenant_id=None, tenant_ids=frozenset()
+        )
+        query = "SELECT id, key FROM tenants WHERE status = 'active' AND database_name IS NOT NULL"
+        params: dict[str, str] = {}
+        if tenant:
+            query += " AND key = :key"
+            params = {"key": tenant}
+        rows = list(session.execute(text(query + " ORDER BY key"), params).all())
+        session.rollback()
+    finally:
+        session.close()
+    return rows
+
+
+def seal_fields(settings: Settings, *, tenant: str = "") -> int:
+    """Seal the tax ids and phone numbers saved before field encryption (D38). Safe to run
+    again: rows already sealed are skipped. One transaction per tenant."""
+    import asyncio
+
+    from connect.modules.identity.infrastructure.repository import SqlUserRepository
+    from connect.modules.tenants.infrastructure.models import ProfileRow
+    from connect.modules.tenants.infrastructure.setup_repository import SqlProfileStore
+    from connect.platform.persistence.databases import get_databases
+
+    rows = _active_tenants(settings, tenant)
+
+    async def seal_all() -> int:
+        databases = get_databases(settings)
+        failed = 0
+        for row in rows:
+            try:
+                async with databases.tenant(row.id) as session:
+                    profiles = 0
+                    profile = await session.get(ProfileRow, row.id)
+                    if profile is not None and profile.tax_id:
+                        await SqlProfileStore(session).seal_tax_id(profile, profile.tax_id)
+                        profiles = 1
+                    users = SqlUserRepository(session)
+                    waiting = (
+                        await session.execute(text("SELECT id FROM app_user WHERE phone <> ''"))
+                    ).scalars()
+                    phones = sum([await users.seal_phone(user_id) for user_id in waiting])
+                    await session.commit()
+                print(f"{row.key}: sealed {profiles} tax id, {phones} phone numbers")
+            except Exception as exc:
+                failed += 1
+                print(f"{row.key}: failed ({type(exc).__name__})")
+        return 1 if failed else 0
+
+    return asyncio.run(seal_all())
+
+
+def audit_verify(settings: Settings, *, tenant: str = "") -> int:
+    """Recompute every active tenant's audit chain. Prints one line per tenant with the
+    head (place and hash prefix) to compare with an earlier run; 1 if any chain is broken."""
+    import asyncio
+
+    from connect.platform.persistence.audit_log import verify_chain
+    from connect.platform.persistence.databases import get_databases
+
+    rows = _active_tenants(settings, tenant)
+
+    async def check_all() -> int:
+        databases = get_databases(settings)
+        broken = 0
+        for row in rows:
+            async with databases.tenant(row.id) as tenant_session:
+                report = await verify_chain(tenant_session)
+                await tenant_session.rollback()
+            head = report.head_hash.hex()[:16]
+            if report.intact:
+                print(f"{row.key}: intact, {report.entries} entries, head {report.head_seq} {head}")
+            else:
+                broken += 1
+                print(f"{row.key}: BROKEN at {report.broken_at} ({report.reason})")
+        return 1 if broken else 0
+
+    return asyncio.run(check_all())
 
 
 if __name__ == "__main__":

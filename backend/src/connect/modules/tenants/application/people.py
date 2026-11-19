@@ -16,6 +16,7 @@ from connect.modules.tenants.domain.invitation import (
     parse_invitable_role,
 )
 from connect.modules.tenants.domain.membership import MembershipRole
+from connect.platform.audit import AuditLog, AuditRecord
 from connect.platform.common.errors import ConflictError, NotFoundError
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
@@ -41,13 +42,29 @@ class People:
         invitations: InvitationStore,
         directory: PeopleDirectory,
         outbox: OutboxWriter,
+        audit: AuditLog,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._members = members
         self._invitations = invitations
         self._directory = directory
         self._outbox = outbox
+        self._audit = audit
         self._clock = clock or utcnow
+
+    async def _record(
+        self, actor: Actor, action: str, target: str, target_id: UUID, **detail: str
+    ) -> None:
+        await self._audit.record(
+            AuditRecord(
+                actor_kind="staff" if actor.is_staff else "user",
+                actor_id=actor.user_id,
+                action=action,
+                target_type=target,
+                target_id=str(target_id),
+                detail=detail,
+            )
+        )
 
     async def members(self, actor: Actor, tenant_id: UUID) -> list[MemberView]:
         actor.require_administrator()
@@ -99,17 +116,21 @@ class People:
         )
         await self._invitations.add(invitation)
         self._queue(invitation, now)
+        # The invitation id, not the address: the log holds ids and labels only.
+        await self._record(actor, "people.invite", "invitation", invitation.id, role=invited_role)
         return invitation
 
     async def resend(self, actor: Actor, tenant_id: UUID, invitation_id: UUID) -> None:
         """Send a fresh link. The worker replaces the token, so the old link stops working."""
         actor.require_administrator()
         self._queue(await self._open(tenant_id, invitation_id), self._clock())
+        await self._record(actor, "people.invite_resend", "invitation", invitation_id)
 
     async def revoke(self, actor: Actor, tenant_id: UUID, invitation_id: UUID) -> None:
         actor.require_administrator()
         invitation = await self._open(tenant_id, invitation_id)
         await self._invitations.revoke(invitation.id, now=self._clock())
+        await self._record(actor, "people.invite_revoke", "invitation", invitation.id)
 
     async def change_role(self, actor: Actor, tenant_id: UUID, user_id: UUID, role: str) -> None:
         actor.require_administrator()
@@ -123,6 +144,9 @@ class People:
             administrators=await self._administrators(tenant_id),
         )
         await self._members.set_role(tenant_id, user_id, new_role)
+        await self._record(
+            actor, "people.role_change", "person", user_id, before=member.role, after=new_role
+        )
 
     async def remove(self, actor: Actor, tenant_id: UUID, user_id: UUID) -> None:
         actor.require_administrator()
@@ -135,6 +159,7 @@ class People:
             administrators=await self._administrators(tenant_id),
         )
         await self._members.remove(tenant_id, user_id)
+        await self._record(actor, "people.remove", "person", user_id, role=member.role)
 
     async def _administrators(self, tenant_id: UUID) -> int:
         return sum(1 for item in await self._members.list(tenant_id) if is_administrator(item.role))

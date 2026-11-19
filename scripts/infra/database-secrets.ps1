@@ -17,6 +17,7 @@
     connect-tenant-cluster-pooled-url           PgBouncer address, no credentials
     connect-cache-url                           rediss://, port 10000
     connect-secret-key                          Fernet key for stored secrets and tokens
+    platform--field-kek                         dev only: wraps the field-encryption keys (D38)
 
   Role passwords are new random values. The roles themselves are created with them by the
   bootstrap Job (deploy/jobs/bootstrap), so run that Job after this script.
@@ -140,6 +141,16 @@ try {
 
   if (-not (Test-Secret $vault "connect-secret-key")) {
     Set-Secret $vault "connect-secret-key" (New-FernetKey)
+  }
+
+  # The key that wraps each organization's field-encryption data keys (D38). dev only keeps
+  # it as a secret (CONNECT_FIELD_KEK=secret:platform/field-kek); stage and prod use a Key
+  # Vault key instead. Never rotated here: data keys wrapped by it would stop opening.
+  if ($Environment -eq "dev" -and -not (Test-Secret $vault "platform--field-kek")) {
+    $kek = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($kek)
+    Set-Secret $vault "platform--field-kek" ([Convert]::ToBase64String($kek))
+    Remove-Variable kek
   }
   Write-Host "Done. No value was printed or saved." -ForegroundColor Green
 } finally {

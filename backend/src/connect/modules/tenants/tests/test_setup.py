@@ -359,6 +359,10 @@ async def test_roles_can_change_but_the_tenant_always_keeps_an_administrator() -
 
     await world.people.remove(owner, world.tenant_id, admin_id)
     assert await world.members.get(world.tenant_id, admin_id) is None
+    # Only what happened is in the audit log; the refused attempts are not.
+    assert world.audit.actions == ["people.role_change", "people.role_change", "people.remove"]
+    assert world.audit.entries[0].detail == {"before": "member", "after": "admin"}
+    assert world.audit.entries[-1].target_id == str(admin_id)
 
 
 async def test_the_last_administrator_cannot_be_removed_or_demoted() -> None:

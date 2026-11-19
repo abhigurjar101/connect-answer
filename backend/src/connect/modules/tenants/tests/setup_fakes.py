@@ -17,6 +17,7 @@ from connect.modules.tenants.domain.tenant import (
     is_medical,
 )
 from connect.modules.tenants.tests.fakes import MemoryOutbox
+from connect.platform.audit import AuditRecord
 from connect.platform.common.ids import new_id
 from connect.platform.tenancy.directory import PersonSummary
 
@@ -156,6 +157,18 @@ class MemoryPeopleDirectory:
         return next((item for item in self.rows.values() if item.email == email), None)
 
 
+class MemoryAudit:
+    def __init__(self) -> None:
+        self.entries: list[AuditRecord] = []
+
+    async def record(self, entry: AuditRecord) -> None:
+        self.entries.append(entry)
+
+    @property
+    def actions(self) -> list[str]:
+        return [entry.action for entry in self.entries]
+
+
 @dataclass
 class SetupWorld:
     """One tenant with an owner, wired to in-memory stores."""
@@ -170,6 +183,7 @@ class SetupWorld:
     invitations: MemoryInvitations = field(default_factory=MemoryInvitations)
     directory: MemoryPeopleDirectory = field(default_factory=MemoryPeopleDirectory)
     outbox: MemoryOutbox = field(default_factory=MemoryOutbox)
+    audit: MemoryAudit = field(default_factory=MemoryAudit)
     tenant_id: UUID = field(default_factory=new_id)
     owner_id: UUID = field(init=False)
 
@@ -225,5 +239,6 @@ class SetupWorld:
             invitations=self.invitations,
             directory=self.directory,
             outbox=self.outbox,
+            audit=self.audit,
             clock=lambda: NOW,
         )

@@ -30,6 +30,13 @@ from sqlalchemy.pool import NullPool
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.models import OutboxRow
 from connect.platform.messaging.work_items import announce
+from connect.platform.persistence.field_keys import (
+    SESSION_KEY as FIELD_KEYS,
+)
+from connect.platform.persistence.field_keys import (
+    KeyWrapperSource,
+    build_key_wrapper,
+)
 from connect.platform.persistence.tenant_engines import TenantEngineCache, default_engine
 from connect.platform.persistence.urls import async_url
 from connect.platform.secrets.store import LocalSecretStore, SecretStore
@@ -74,6 +81,8 @@ class Databases:
     registry: TenantRegistry
     tenant_engines: TenantEngineCache
     secrets: SecretStore
+    # Unwraps each organization's field-encryption data keys (D38). Built on first use.
+    field_keys: KeyWrapperSource
 
     @classmethod
     def build(cls, settings: Settings, *, secrets: SecretStore | None = None) -> Databases:
@@ -97,6 +106,7 @@ class Databases:
                 else default_engine,
             ),
             secrets=store,
+            field_keys=KeyWrapperSource(lambda: build_key_wrapper(settings, store)),
         )
 
     async def serving(self, tenant_id: UUID) -> TenantRecord:
@@ -121,6 +131,7 @@ class Databases:
             record = await self.registry.by_id(tenant_id)
         database = await self.registry.database(record, role=role, direct=direct)
         async with self.tenant_engines.session(database) as session:
+            session.info[FIELD_KEYS] = self.field_keys
             committed = _watch_outbox(session)
             try:
                 yield session

@@ -31,6 +31,7 @@ from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import PermissionDeniedError, ServiceUnavailableError
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.outbox import SqlOutbox
+from connect.platform.persistence.audit_log import SqlAuditLog
 from connect.platform.persistence.databases import get_databases
 from connect.platform.security.policies import require_tenant_access
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
@@ -69,6 +70,8 @@ def build_setup_handlers(
     members = SqlMemberStore(tenant_session)
     invitations = SqlInvitationStore(tenant_session)
     outbox = SqlOutbox(session)
+    # Changes to who belongs and what they may do go in the organization's audit log.
+    audit = SqlAuditLog(tenant_session)
     return SetupHandlers(
         actor=actor,
         tenant_id=tenant_id,
@@ -86,9 +89,10 @@ def build_setup_handlers(
             invitations=invitations,
             directory=directory,
             outbox=SqlOutbox(tenant_session),
+            audit=audit,
         ),
         permissions=PersonPermissions(
-            members=members, permissions=SqlPermissionStore(tenant_session)
+            members=members, permissions=SqlPermissionStore(tenant_session), audit=audit
         ),
         modules=SqlModuleStore(session),
     )

@@ -49,6 +49,17 @@ def test_production_refuses_the_local_secret_store() -> None:
     assert Settings(env="dev").secret_store == "local"
 
 
+def test_production_keeps_the_field_kek_in_key_vault() -> None:
+    vault = {"secret_store": "azure_key_vault", "key_vault_url": "https://example.vault.azure.net"}
+    with pytest.raises(ValidationError, match="FIELD_KEK=secret"):
+        Settings(env="prod", **vault)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError, match="FIELD_KEK is"):
+        Settings(env="dev", field_kek="plain-key")
+    kek = "keyvault:https://example.vault.azure.net/keys/connect-field-kek"
+    assert Settings(env="prod", field_kek=kek, **vault).field_kek == kek  # type: ignore[arg-type]
+    assert Settings(env="dev").field_kek == "secret:platform/field-kek"
+
+
 def test_dev_headers_build_a_client_principal() -> None:
     user_id = UUID("33333333-3333-4333-8333-333333333333")
     tenant_id = UUID("11111111-1111-4111-8111-111111111111")

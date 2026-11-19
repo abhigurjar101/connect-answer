@@ -18,6 +18,7 @@ from uuid import UUID
 from connect.modules.tenants.application.setup import Actor
 from connect.modules.tenants.application.setup_ports import MemberStore
 from connect.modules.tenants.domain.membership import MembershipRole
+from connect.platform.audit import AuditLog, AuditRecord
 from connect.platform.common.errors import NotFoundError, PermissionDeniedError, ValidationError
 from connect.platform.security.catalog import FEATURES, FUNCTIONALITIES, Level, effective_level
 
@@ -66,9 +67,12 @@ ROLE_DENIES = "Their role denies this, and a deny always wins. Change their role
 
 
 class PersonPermissions:
-    def __init__(self, *, members: MemberStore, permissions: PermissionStore) -> None:
+    def __init__(
+        self, *, members: MemberStore, permissions: PermissionStore, audit: AuditLog
+    ) -> None:
         self._members = members
         self._permissions = permissions
+        self._audit = audit
 
     async def view(self, actor: Actor, tenant_id: UUID, user_id: UUID) -> PersonAccess:
         actor.require_administrator()
@@ -108,10 +112,25 @@ class PersonPermissions:
             from_role = await self._permissions.role_levels(role)
             if from_role.get(code) is Level.DENY:
                 raise ValidationError(ROLE_DENIES)
+        before = (await self._permissions.person_levels(user_id)).get(code)
         if level is None:
             await self._permissions.clear_person_level(user_id, code)
         else:
             await self._permissions.set_person_level(user_id, code, level, granted_by=actor.user_id)
+        await self._audit.record(
+            AuditRecord(
+                actor_kind="staff" if actor.is_staff else "user",
+                actor_id=actor.user_id,
+                action="permissions.set" if level is not None else "permissions.clear",
+                target_type="person",
+                target_id=str(user_id),
+                detail={
+                    "functionality": code,
+                    "before": "role" if before is None else before.name.lower(),
+                    "after": "role" if level is None else level.name.lower(),
+                },
+            )
+        )
         return await self.view(actor, tenant_id, user_id)
 
     async def _role(self, tenant_id: UUID, user_id: UUID) -> MembershipRole:

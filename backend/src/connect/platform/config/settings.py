@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     secret_store: SecretStoreKind = "local"
     local_secret_store_path: str = ".local/secrets.json"
     key_vault_url: str = ""
+    # The key that wraps each organization's field-encryption data keys (D38):
+    #   secret:<name>   a 32-byte key kept in the secret store (local and dev only);
+    #   keyvault:<url>  a Key Vault key, which never leaves the vault (required elsewhere).
+    field_kek: str = "secret:platform/field-kek"
     # Bounded per-process cache of tenant engines (blueprint 17 §1).
     tenant_engine_cache_size: int = Field(default=150, ge=1)
     tenant_engine_idle_seconds: int = Field(default=300, ge=10)
@@ -205,6 +209,12 @@ class Settings(BaseSettings):
             raise ValueError("CONNECT_SECRET_STORE=local is allowed only in local and dev")
         if self.secret_store == "azure_key_vault" and not self.key_vault_url:
             raise ValueError("CONNECT_KEY_VAULT_URL is required with azure_key_vault")
+        kind, _, target = self.field_kek.partition(":")
+        if kind not in ("secret", "keyvault") or not target:
+            raise ValueError("CONNECT_FIELD_KEK is secret:<name> or keyvault:<key url>")
+        if kind == "secret" and self.env not in ("local", "dev"):
+            # Outside local and dev the KEK must stay inside Key Vault (D38).
+            raise ValueError("CONNECT_FIELD_KEK=secret:... is allowed only in local and dev")
         return self
 
     @property

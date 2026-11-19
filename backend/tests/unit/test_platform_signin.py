@@ -132,7 +132,11 @@ def _settings(env: str = "local") -> Settings:
     vault = (
         {}
         if env == "local"
-        else {"secret_store": "azure_key_vault", "key_vault_url": "https://v.vault.azure.net"}
+        else {
+            "secret_store": "azure_key_vault",
+            "key_vault_url": "https://v.vault.azure.net",
+            "field_kek": "keyvault:https://v.vault.azure.net/keys/connect-field-kek",
+        }
     )
     return Settings(_env_file=None, env=env, cors_origins="http://localhost:4173", **vault)  # type: ignore[call-arg, arg-type]
 
