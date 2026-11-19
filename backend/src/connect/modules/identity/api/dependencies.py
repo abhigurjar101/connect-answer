@@ -40,11 +40,18 @@ from connect.modules.identity.infrastructure.repository import (
     SqlUserRepository,
 )
 from connect.platform.auth.dependencies import get_request_settings, require_trusted_origin
-from connect.platform.common.errors import ServiceUnavailableError, tenant_not_found
+from connect.platform.common.errors import (
+    ServiceUnavailableError,
+    TenantStateError,
+    tenant_not_found,
+)
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.outbox import SqlOutbox
 from connect.platform.persistence.databases import get_databases
 from connect.platform.persistence.engine import get_sessionmaker
+from connect.platform.persistence.sign_in_directory import (
+    organizations_for_email as directory_organizations,
+)
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
 from connect.platform.tenancy.directory import (
     ACCESSIBLE_STATUSES,
@@ -220,9 +227,33 @@ async def accessible_organization(settings: Settings, code: str) -> TenantRecord
     """The organization with this code, if people can sign in to it now. One answer for
     unknown, closed and not-yet-ready organizations, so codes cannot be probed."""
     record = await get_databases(settings).registry.by_code(code)
-    if record.status != "active" or record.lifecycle_status not in ACCESSIBLE_STATUSES:
+    if not _accessible(record):
         raise tenant_not_found()
     return record
+
+
+def _accessible(record: TenantRecord) -> bool:
+    return record.status == "active" and record.lifecycle_status in ACCESSIBLE_STATUSES
+
+
+async def accessible_by_id(settings: Settings, tenant_id: UUID) -> TenantRecord | None:
+    try:
+        record = await get_databases(settings).registry.by_id(tenant_id)
+    except TenantStateError:
+        return None
+    return record if _accessible(record) else None
+
+
+async def organizations_for_email(settings: Settings, email: str) -> list[TenantRecord]:
+    """The open organizations where this email has an account, from the sign-in directory
+    (D41). Says nothing about whether a password is right; the organization decides."""
+    databases = get_databases(settings)
+    found: list[TenantRecord] = []
+    for tenant_id in await directory_organizations(databases.control_plane, email):
+        record = await accessible_by_id(settings, tenant_id)
+        if record is not None:
+            found.append(record)
+    return sorted(found, key=lambda item: item.name.lower())
 
 
 @asynccontextmanager

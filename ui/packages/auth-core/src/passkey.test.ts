@@ -89,4 +89,21 @@ describe("passkey helpers", () => {
     });
     await expect(client.passkeyOptions({ loginChallenge: "c1", organization: "CA-NOPE" })).resolves.toBeNull();
   });
+
+  it("reads the choice of organizations after a password that is right in several", async () => {
+    const organizations = [
+      { code: "CA-NORTH001", name: "North Clinic" },
+      { code: "CA-SOUTH001", name: "South Supply" },
+    ];
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ choose_organization: true, organizations }), { status: 200 }));
+    const client = createBffClient({ baseUrl: "", fetch });
+    await expect(client.submitLogin({ loginChallenge: "c1", email: "a@b.co", password: "pw" })).resolves.toEqual({
+      kind: "choose",
+      organizations,
+    });
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ organization: "", email: "a@b.co" });
+  });
 });

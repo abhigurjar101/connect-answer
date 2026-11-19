@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Any
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -45,14 +46,17 @@ from connect.hosts.bff.hydra import HydraClient, expires_soon, pkce_pair
 from connect.hosts.bff.store import BffSession, BffStore
 from connect.modules.identity.api.dependencies import (
     IdentityRuntime,
+    accessible_by_id,
     accessible_organization,
     build_sign_in,
     organization_session,
+    organizations_for_email,
     sign_in_policy,
 )
 from connect.modules.identity.application.commands import SignInCommand
 from connect.modules.identity.application.mfa import Mfa, SignInSecondStep
 from connect.modules.identity.application.passkeys import PasskeySignIn, new_challenge
+from connect.modules.identity.application.services import SignInResult
 from connect.modules.identity.infrastructure.mfa_store import SqlMfaStore
 from connect.modules.identity.infrastructure.passkey_store import SqlPasskeyStore
 from connect.modules.identity.infrastructure.passkey_verifier import passkey_verifier
@@ -70,13 +74,16 @@ from connect.platform.common.errors import (
     RateLimitedError,
     ServiceUnavailableError,
     UnauthorizedError,
+    ValidationError,
 )
 from connect.platform.common.time import utcnow
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
 from connect.platform.persistence.audit_log import SqlAuditLog
 from connect.platform.persistence.databases import Databases, get_databases
+from connect.platform.persistence.sign_in_directory import organization_for_passkey
 from connect.platform.security.secrets import SecretBox, build_secret_box
+from connect.platform.tenancy.registry import TenantRecord
 
 log = structlog.get_logger()
 
@@ -109,8 +116,10 @@ def safe_return_to(value: str, settings: Settings) -> str:
 class LoginBody(BaseModel):
     # Hydra v26 challenges are long encrypted values (about 1.8 KB).
     login_challenge: str = Field(max_length=4096)
-    # The organization code people sign in to (D33), for example "CA-7KQ2M9XA".
-    organization: str = Field(min_length=3, max_length=40)
+    # Optional (D41): without it, the organizations come from the email. With it (an
+    # organization code, D33), only that one is asked: the choice after a password that is
+    # right in more than one, or a person who typed their code.
+    organization: str = Field(default="", max_length=40)
     email: str = Field(max_length=320)
     password: str = Field(max_length=500)
 
@@ -124,7 +133,8 @@ class MfaBody(BaseModel):
 
 class PasskeyOptionsBody(BaseModel):
     login_challenge: str = Field(max_length=4096)
-    organization: str = Field(min_length=3, max_length=40)
+    # Not needed (D41): the passkey itself says which organization it belongs to.
+    organization: str = Field(default="", max_length=40)
 
 
 class PasskeyBody(BaseModel):
@@ -136,6 +146,24 @@ class PasskeyBody(BaseModel):
 
 def _mfa(session: AsyncSession) -> Mfa:
     return Mfa(store=SqlMfaStore(session), audit=SqlAuditLog(session))
+
+
+@dataclass(frozen=True, slots=True)
+class _Attempt:
+    """A password checked in one organization's database."""
+
+    record: TenantRecord
+    result: SignInResult
+    role: str | None
+    needs_code: bool
+
+    @property
+    def signed_in(self) -> bool:
+        return (
+            self.result.outcome == "signed_in"
+            and self.result.user is not None
+            and self.role is not None
+        )
 
 
 class Bff:
@@ -264,14 +292,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         record = await accessible_organization(bff.settings, code)
         return {"code": record.code, "name": record.name}
 
-    @app.post("/bff/hydra/login")
-    async def hydra_login_submit(request: Request, body: LoginBody, bff: BffDep) -> dict[str, Any]:
-        record = await accessible_organization(bff.settings, body.organization)
+    async def password_attempt(request: Request, body: LoginBody, record: TenantRecord) -> _Attempt:
+        """Check the password in one organization's own database (D30). The attempt is
+        recorded (and committed) whatever the outcome; the answer is decided after."""
         client = request.client.host if request.client else ""
-        # Sign in against that organization's own database (D30). The attempt is recorded
-        # (and committed) whatever the outcome; the answer is decided after.
-        async with organization_session(bff.settings, record.id) as session:
-            result = await build_sign_in(session, _identity(bff)).execute(
+        async with organization_session(get_bff(request).settings, record.id) as session:
+            result = await build_sign_in(session, _identity(get_bff(request))).execute(
                 SignInCommand(
                     email=body.email,
                     password=body.password,
@@ -287,11 +313,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     {"user": result.user.id},
                 )
                 needs_code = await _mfa(session).required(result.user.id)
-        if result.outcome == "throttled":
-            raise RateLimitedError("too many attempts; try again later")
-        if result.outcome == "unverified":
-            raise PermissionDeniedError("confirm your email address first")
-        if result.outcome != "signed_in" or result.user is None or role is None:
+        return _Attempt(record=record, result=result, role=role, needs_code=needs_code)
+
+    @app.post("/bff/hydra/login")
+    async def hydra_login_submit(request: Request, body: LoginBody, bff: BffDep) -> dict[str, Any]:
+        if body.organization.strip():
+            records = [await accessible_organization(bff.settings, body.organization)]
+        else:
+            # No code (D41): every open organization where this email has an account. The
+            # password is checked in each; nothing is said about any of them until it is right.
+            records = await organizations_for_email(bff.settings, body.email)
+        if not records:
+            # The same work as a real check, so an unknown email answers no faster.
+            await asyncio.to_thread(Argon2PasswordHasher().burn, body.password)
+            raise UnauthorizedError("the email or password is not right")
+        attempts = [await password_attempt(request, body, record) for record in records]
+        signed = [item for item in attempts if item.signed_in]
+        if len(signed) > 1:
+            # The password is right in more than one organization: the person picks, and the
+            # page sends the same password again with that organization's code.
+            return {
+                "choose_organization": True,
+                "organizations": [
+                    {"code": item.record.code, "name": item.record.name} for item in signed
+                ],
+            }
+        if not signed:
+            outcomes = {item.result.outcome for item in attempts}
+            if "throttled" in outcomes:
+                raise RateLimitedError("too many attempts; try again later")
+            if "unverified" in outcomes:
+                raise PermissionDeniedError("confirm your email address first")
+            raise UnauthorizedError("the email or password is not right")
+        chosen = signed[0]
+        record, result, needs_code = chosen.record, chosen.result, chosen.needs_code
+        if result.user is None:  # signed_in says otherwise; kept for the type checker
             raise UnauthorizedError("the email or password is not right")
         if needs_code:
             # The password was right; the code step decides (D39). No session yet.
@@ -343,13 +399,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/bff/hydra/login/passkey/options")
     async def hydra_login_passkey_options(body: PasskeyOptionsBody, bff: BffDep) -> dict[str, Any]:
-        """What the browser needs to sign in with a passkey for this organization (D40)."""
-        record = await accessible_organization(bff.settings, body.organization)
+        """What the browser needs to sign in with a passkey (D40). The organization is not
+        needed (D41): the passkey the person picks says which it is."""
+        record = (
+            await accessible_organization(bff.settings, body.organization)
+            if body.organization.strip()
+            else None
+        )
         verifier = passkey_verifier(bff.settings)
         challenge = new_challenge()
         ticket = passkey_ticket.issue(
             bff.box,
-            passkey_ticket.Ticket(tenant_id=record.id, tenant_key=record.key, challenge=challenge),
+            passkey_ticket.Ticket(
+                tenant_id=record.id if record else None,
+                tenant_key=record.key if record else "",
+                challenge=challenge,
+            ),
             login_challenge=body.login_challenge,
             now=utcnow(),
         )
@@ -367,8 +432,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if ticket is None:
             raise UnauthorizedError("this sign-in has expired. Start again")
         client = request.client.host if request.client else ""
+        not_set_up = UnauthorizedError("that passkey is not set up for Connect Answer")
+        tenant_id, tenant_key = ticket.tenant_id, ticket.tenant_key
+        if tenant_id is None:
+            # Which organization this passkey belongs to (D41).
+            try:
+                credential_id = passkey_verifier(bff.settings).credential_id(body.credential)
+            except ValidationError as exc:
+                raise not_set_up from exc
+            found = await organization_for_passkey(bff.databases.control_plane, credential_id)
+            record = await accessible_by_id(bff.settings, found) if found else None
+            if record is None:
+                raise not_set_up
+            tenant_id, tenant_key = record.id, record.key
         role = None
-        async with organization_session(bff.settings, ticket.tenant_id) as session:
+        async with organization_session(bff.settings, tenant_id) as session:
             result = await PasskeySignIn(
                 store=SqlPasskeyStore(session),
                 verifier=passkey_verifier(bff.settings),
@@ -384,12 +462,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if result.outcome == "throttled":
             raise RateLimitedError("too many attempts; try again later")
         if result.outcome != "passed" or result.user is None or role is None:
-            raise UnauthorizedError("that passkey is not set up for this organization")
+            raise not_set_up
         redirect = await asyncio.to_thread(
             bff.hydra.accept_login,
             body.login_challenge,
             subject=str(result.user.id),
-            tenant_key=ticket.tenant_key,
+            tenant_key=tenant_key,
             # Proof of a device key plus the device's own check of the person (RFC 8176).
             amr=["hwk", "user"],
         )

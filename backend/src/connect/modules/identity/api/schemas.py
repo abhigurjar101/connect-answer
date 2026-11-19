@@ -51,10 +51,11 @@ class TokenRequest(BaseModel):
 
 
 class OrganizationEmailRequest(BaseModel):
-    """Forgot password: which organization's account, and its email address (D30, D33)."""
+    """Forgot password: the email address, and optionally which organization (D30, D33)."""
 
-    # The organization code (D33), for example "CA-7KQ2M9XA". Email links carry it.
-    organization: str = Field(min_length=3, max_length=40)
+    # The organization code (D33), for example "CA-7KQ2M9XA". Empty (D41): every
+    # organization where this email has an account gets its own reset email.
+    organization: str = Field(default="", max_length=40)
     email: str = Field(max_length=254)
 
 

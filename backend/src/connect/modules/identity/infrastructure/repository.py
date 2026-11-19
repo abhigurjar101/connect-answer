@@ -21,6 +21,7 @@ from connect.modules.identity.infrastructure.models import (
 from connect.platform.common.errors import ConflictError
 from connect.platform.common.ids import new_id
 from connect.platform.persistence.field_keys import field_cipher
+from connect.platform.persistence.sign_in_directory import note_email
 from connect.platform.security.field_crypto import place
 
 
@@ -113,6 +114,8 @@ class SqlUserRepository:
             await self._session.flush()
         except IntegrityError as exc:
             raise ConflictError("an account with this email already exists") from exc
+        # So sign-in can find this organization from the email alone (D41).
+        note_email(self._session, user.email)
 
     async def get(self, user_id: UUID) -> User | None:
         row = await self._session.get(UserRow, user_id)

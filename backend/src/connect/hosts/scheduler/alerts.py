@@ -40,9 +40,17 @@ TRIAL_WARNING = timedelta(days=3)
 # The tenant registry's own tables (blueprint 16 §3). They name a tenant but hold none of its
 # data, only staff and the worker use them, and they have no row-level security by design.
 # `pending_registration` (D34) is a sign-up before its organization exists: the registration
-# flow writes it, the worker turns it into the owner's account and deletes it.
+# flow writes it, the worker turns it into the owner's account and deletes it. The sign-in
+# directory (D41) says which organizations an email or passkey hash belongs to, nothing more.
 REGISTRY_TABLES = frozenset(
-    {"tenant_host", "tenant_operation", "tenant_lifecycle_event", "pending_registration"}
+    {
+        "tenant_host",
+        "tenant_operation",
+        "tenant_lifecycle_event",
+        "pending_registration",
+        "sign_in_directory",
+        "passkey_directory",
+    }
 )
 
 

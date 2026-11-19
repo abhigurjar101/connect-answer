@@ -11,11 +11,13 @@ from sqlalchemy import text
 from connect.modules.identity.api.dependencies import (
     AccountHandlers,
     IdentityRuntime,
+    build_organization_handlers,
     client_key,
     get_account_handlers,
     get_runtime,
     organization_handlers,
     organization_session,
+    organizations_for_email,
     trusted_origin,
 )
 from connect.modules.identity.api.schemas import (
@@ -154,7 +156,17 @@ async def forgot_password(
     runtime: Annotated[IdentityRuntime, Depends(get_runtime)],
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> AcceptedResponse:
-    """The same answer for an unknown organization, an unknown address and a real one."""
+    """The same answer for an unknown organization, an unknown address and a real one.
+    Without an organization code (D41), every open organization where this email has an
+    account sends its own reset email, each link naming its organization."""
+    if not body.organization.strip():
+        for record in await organizations_for_email(settings, body.email):
+            async with organization_session(settings, record.id) as session:
+                handlers = build_organization_handlers(session, runtime, record)
+                await handlers.forgot_password.execute(
+                    email=body.email, client_key=client_key(request)
+                )
+        return AcceptedResponse()
     try:
         async with organization_handlers(runtime, settings, body.organization) as handlers:
             await handlers.forgot_password.execute(email=body.email, client_key=client_key(request))

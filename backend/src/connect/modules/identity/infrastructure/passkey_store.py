@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.identity.domain.passkey import Passkey
 from connect.platform.common.ids import new_id
+from connect.platform.persistence.sign_in_directory import note_passkey
 
 _COLUMNS = (
     "id, user_id, credential_id, public_key, sign_count, transports, backed_up, name,"
@@ -32,11 +33,6 @@ def _passkey(row: Any) -> Passkey:
         created_at=row.created_at,
         last_used_at=row.last_used_at,
     )
-
-
-def _rowcount(result: object) -> int:
-    count = getattr(result, "rowcount", 0)
-    return count if isinstance(count, int) else 0
 
 
 class SqlPasskeyStore:
@@ -81,6 +77,8 @@ class SqlPasskeyStore:
                 )
         except IntegrityError:
             return False
+        # So signing in with this passkey finds the organization (D41).
+        note_passkey(self._session, passkey.credential_id, added=True)
         return True
 
     async def used(self, passkey_id: UUID, *, sign_count: int, now: datetime) -> None:
@@ -93,11 +91,17 @@ class SqlPasskeyStore:
         )
 
     async def remove(self, user_id: UUID, passkey_id: UUID) -> bool:
-        result = await self._session.execute(
-            text("DELETE FROM user_passkey WHERE id = :id AND user_id = :user"),
+        removed = await self._session.scalar(
+            text(
+                "DELETE FROM user_passkey WHERE id = :id AND user_id = :user"
+                " RETURNING credential_id"
+            ),
             {"id": passkey_id, "user": user_id},
         )
-        return _rowcount(result) == 1
+        if removed is None:
+            return False
+        note_passkey(self._session, bytes(removed), added=False)
+        return True
 
     async def keep_challenge(
         self, user_id: UUID, challenge: bytes, *, expires_at: datetime

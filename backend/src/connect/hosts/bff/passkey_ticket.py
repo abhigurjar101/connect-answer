@@ -1,8 +1,9 @@
 """The ticket between asking the browser for a passkey and checking its answer (D40).
 
-It carries the organization and the challenge the device must sign, is bound to the Hydra
-login challenge it was issued for, lasts five minutes, and is signed with the server's key,
-so a page cannot choose its own challenge or reuse one from another sign-in.
+It carries the challenge the device must sign (and the organization, when the person named
+one), is bound to the Hydra login challenge it was issued for, lasts five minutes, and is
+signed with the server's key, so a page cannot choose its own challenge or reuse one from
+another sign-in.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ _PURPOSE = "bff-passkey-ticket"
 
 @dataclass(frozen=True, slots=True)
 class Ticket:
-    tenant_id: UUID
+    # None: the passkey itself says which organization it belongs to (D41).
+    tenant_id: UUID | None
     tenant_key: str
     challenge: bytes
 
@@ -42,7 +44,7 @@ def issue(box: SecretBox, ticket: Ticket, *, login_challenge: str, now: datetime
     expires = int((now + LIFETIME).timestamp())
     payload = "|".join(
         (
-            str(ticket.tenant_id),
+            str(ticket.tenant_id or ""),
             ticket.tenant_key,
             _b64(ticket.challenge),
             _bound(login_challenge),
@@ -68,6 +70,10 @@ def read(box: SecretBox, value: str, *, login_challenge: str, now: datetime) -> 
     if bound != _bound(login_challenge) or int(expires) < int(now.timestamp()):
         return None
     try:
-        return Ticket(tenant_id=UUID(tenant_id), tenant_key=tenant_key, challenge=_unb64(challenge))
+        return Ticket(
+            tenant_id=UUID(tenant_id) if tenant_id else None,
+            tenant_key=tenant_key,
+            challenge=_unb64(challenge),
+        )
     except ValueError:
         return None

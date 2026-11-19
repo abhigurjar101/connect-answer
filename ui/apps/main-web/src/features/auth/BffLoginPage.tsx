@@ -1,4 +1,4 @@
-import { getPasskey, passkeyCancelled, passkeysSupported } from "@connect/auth-core";
+import { getPasskey, passkeyCancelled, passkeysSupported, type BffOrganization } from "@connect/auth-core";
 import { signInSchema, useZodForm, type SignInValues } from "@connect/forms";
 import { safeReturnPath } from "@connect/route-manifest";
 import { ArrowIcon } from "@connect/ui-web";
@@ -12,7 +12,7 @@ import { AuthLayout } from "./AuthLayout";
 import { CheckEmail } from "./CheckEmail";
 import type { LoginLocationState } from "./LoginPage";
 import { dropNotice, keepNotice, keptNotice } from "./loginNotice";
-import { looksLikeCode, normalizeCode, recallOrganization, rememberOrganization } from "./organization";
+import { looksLikeCode, normalizeCode, rememberOrganization } from "./organization";
 
 const SIGNIN_FAILED = "Sign-in did not complete. Try again.";
 
@@ -49,8 +49,13 @@ export function BffLoginPage() {
   const [notice, setNotice] = useState(() =>
     failed ? SIGNIN_FAILED : (state.notice ?? (challenge ? keptNotice() : "")),
   );
-  // Each organization keeps its own accounts (D30): name it first (D33).
-  const [organization, setOrganization] = useState(recallOrganization);
+  // The organization comes from the email (D41). A code is optional, for someone who wants
+  // to name one; the choice after a password that is right in several is made below.
+  const [showCode, setShowCode] = useState(false);
+  const [organization, setOrganization] = useState("");
+  const [choices, setChoices] = useState<{ organizations: BffOrganization[]; values: SignInValues } | null>(null);
+  const [chosen, setChosen] = useState("");
+  const [choosing, setChoosing] = useState(false);
   const [organizationName, setOrganizationName] = useState("");
   const [organizationError, setOrganizationError] = useState("");
   const [unverified, setUnverified] = useState("");
@@ -101,10 +106,14 @@ export function BffLoginPage() {
     }
   };
 
-  const send = async (values: SignInValues) => {
+  const send = async (values: SignInValues, picked = "") => {
     setNotice("");
-    const code = await resolve(organization);
-    if (code === null) return;
+    let code = picked;
+    if (!code && showCode && organization.trim()) {
+      const found = await resolve(organization);
+      if (found === null) return;
+      code = found;
+    }
     const result = await bff.submitLogin({
       loginChallenge: challenge,
       organization: code,
@@ -112,11 +121,17 @@ export function BffLoginPage() {
       password: values.password,
     });
     if (result.kind === "redirect") {
-      rememberOrganization(code);
+      if (code) rememberOrganization(code);
       window.location.assign(result.redirectTo);
       return;
     }
+    if (result.kind === "choose") {
+      setChoices({ organizations: result.organizations, values });
+      setChosen(result.organizations[0]?.code ?? "");
+      return;
+    }
     if (result.kind === "mfa") {
+      setChoices(null);
       setMfa({ ticket: result.ticket, organization: code });
       setMfaCode("");
       return;
@@ -130,22 +145,19 @@ export function BffLoginPage() {
 
   const submit = form.handleSubmit((values) => send(values));
 
-  /** The organization code and a passkey, no password (D40). */
+  /** A passkey alone (D40): it says which organization it belongs to (D41). */
   const signInWithPasskey = async () => {
     setNotice("");
-    const code = await resolve(organization);
-    if (code === null) return;
     setPasskeyBusy(true);
     try {
-      const asked = await bff.passkeyOptions({ loginChallenge: challenge, organization: code });
+      const asked = await bff.passkeyOptions({ loginChallenge: challenge });
       if (asked === null) {
-        setOrganizationError("We don't recognize that organization code. Check it and try again.");
+        setNotice(SIGNIN_FAILED);
         return;
       }
       const credential = await getPasskey(asked.options);
       const result = await bff.submitPasskey({ loginChallenge: challenge, ticket: asked.ticket, credential });
       if (result.kind === "redirect") {
-        rememberOrganization(code);
         window.location.assign(result.redirectTo);
         return;
       }
@@ -153,7 +165,7 @@ export function BffLoginPage() {
         setNotice(
           /expired/i.test(result.message)
             ? "That took too long. Try again."
-            : "That passkey isn't set up for this organization. Sign in with your password, then add a passkey under Your account.",
+            : "That passkey isn't set up for Connect Answer. Sign in with your password, then add a passkey under Your account.",
         );
         return;
       }
@@ -182,7 +194,7 @@ export function BffLoginPage() {
     try {
       const result = await bff.submitMfa({ loginChallenge: challenge, ticket: mfa.ticket, code });
       if (result.kind === "redirect") {
-        rememberOrganization(mfa.organization);
+        if (mfa.organization) rememberOrganization(mfa.organization);
         window.location.assign(result.redirectTo);
         return;
       }
@@ -205,6 +217,66 @@ export function BffLoginPage() {
       setMfaBusy(false);
     }
   };
+
+  if (choices && !mfa) {
+    const pick = async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!chosen) return;
+      setChoosing(true);
+      try {
+        await send(choices.values, chosen);
+      } finally {
+        setChoosing(false);
+      }
+    };
+    return (
+      <AuthLayout title="Choose your organization">
+        <header className="auth-head">
+          <p className="eyebrow">Welcome back</p>
+          <h1>
+            Choose your <em>organization.</em>
+          </h1>
+          <p className="auth-sub">
+            Your account <strong>{choices.values.email}</strong> belongs to more than one organization. Which
+            one do you want to work in now?
+          </p>
+        </header>
+        <form className="auth-form" onSubmit={(event) => void pick(event)} noValidate>
+          <p className="auth-notice" role="status">
+            {notice}
+          </p>
+          <div className="auth-field">
+            <label htmlFor="login-choose">Organization</label>
+            <div className="auth-input auth-select">
+              <select id="login-choose" value={chosen} onChange={(event) => setChosen(event.target.value)}>
+                {choices.organizations.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <button type="submit" className="button button-night button-lg auth-submit" disabled={choosing}>
+            {choosing ? "Signing in..." : "Continue"}
+            {choosing ? null : <ArrowIcon />}
+          </button>
+        </form>
+        <p className="auth-switch">
+          <button
+            type="button"
+            className="auth-link"
+            onClick={() => {
+              setChoices(null);
+              setNotice("");
+            }}
+          >
+            Back to email and password
+          </button>
+        </p>
+      </AuthLayout>
+    );
+  }
 
   if (mfa) {
     return (
@@ -313,7 +385,7 @@ export function BffLoginPage() {
           Sign in to <em>Connect Answer.</em>
         </h1>
         <p className="auth-sub">
-          {organizationName ? `Signing in to ${organizationName}.` : "Your organization code is in your welcome email."}
+          {organizationName ? `Signing in to ${organizationName}.` : "Use the email and password for your account."}
         </p>
       </header>
 
@@ -321,25 +393,6 @@ export function BffLoginPage() {
         <p className="auth-notice" role="status">
           {notice}
         </p>
-        <AuthField
-          id="login-organization"
-          label="Organization code"
-          autoComplete="organization"
-          autoCapitalize="characters"
-          spellCheck={false}
-          placeholder="CA-XXXXXXXX"
-          value={organization}
-          error={organizationError || undefined}
-          hint={organizationName ? `Signing in to ${organizationName}` : undefined}
-          onChange={(event) => {
-            setOrganization(event.target.value);
-            setOrganizationError("");
-            setOrganizationName("");
-          }}
-          onBlur={() => {
-            if (organization.trim()) void resolve(organization);
-          }}
-        />
         <AuthField
           id="login-email"
           type="email"
@@ -356,8 +409,36 @@ export function BffLoginPage() {
           error={errors.password?.message}
           {...form.register("password", { onChange: () => form.clearErrors("password") })}
         />
-        <div className="auth-row">
-          <Link className="auth-link" to="/forgot-password" state={{ organization }}>
+        {showCode ? (
+          <AuthField
+            id="login-organization"
+            label="Organization code (optional)"
+            autoComplete="organization"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="CA-XXXXXXXX"
+            value={organization}
+            error={organizationError || undefined}
+            hint={organizationName ? `Signing in to ${organizationName}` : "Only to pick one organization when you belong to several."}
+            onChange={(event) => {
+              setOrganization(event.target.value);
+              setOrganizationError("");
+              setOrganizationName("");
+            }}
+            onBlur={() => {
+              if (organization.trim()) void resolve(organization);
+            }}
+          />
+        ) : null}
+        <div className="auth-row auth-row-split">
+          {showCode ? (
+            <span />
+          ) : (
+            <button type="button" className="auth-link" onClick={() => setShowCode(true)}>
+              I have an organization code
+            </button>
+          )}
+          <Link className="auth-link" to="/forgot-password">
             Forgot password?
           </Link>
         </div>

@@ -42,7 +42,7 @@ _CONTROL_TABLES = (
     "tenant_operation, tenant_lifecycle_event, tenant_host, tenant_modules, tenants, "
     "auth_events, user_tokens, user_credentials, user_sessions, users, staff_audit_log, "
     "organization_invitations, staff_alerts, billing_invoices, tenant_payment_methods, "
-    "tenant_subscriptions, pending_registration"
+    "tenant_subscriptions, pending_registration, sign_in_directory, passkey_directory"
 )
 _PLATFORM_TABLES = (
     "messaging_inbox, messaging_outbox, concierge_leads, concierge_voice_calls, "

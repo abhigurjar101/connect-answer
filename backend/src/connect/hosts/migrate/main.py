@@ -13,6 +13,7 @@ then `fleet` after the rollout. `provision` creates tenant databases that are wa
     connect-migrate release-quarantine KEY
     connect-migrate audit-verify [--tenant KEY]
     connect-migrate seal-fields [--tenant KEY]
+    connect-migrate sign-in-directory [--tenant KEY]
 """
 
 from __future__ import annotations
@@ -209,6 +210,10 @@ def main(argv: list[str] | None = None) -> int:
     audit.add_argument("--tenant", default="", help="a tenant key; default: every active tenant")
     seal = commands.add_parser("seal-fields", help="seal tax ids and phones still in plaintext")
     seal.add_argument("--tenant", default="", help="a tenant key; default: every active tenant")
+    directory = commands.add_parser(
+        "sign-in-directory", help="rebuild which organizations each email and passkey belong to"
+    )
+    directory.add_argument("--tenant", default="", help="a tenant key; default: every active one")
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -267,7 +272,50 @@ def main(argv: list[str] | None = None) -> int:
         return audit_verify(settings, tenant=args.tenant)
     elif args.command == "seal-fields":
         return seal_fields(settings, tenant=args.tenant)
+    elif args.command == "sign-in-directory":
+        return rebuild_sign_in_directory(settings, tenant=args.tenant)
     return 0
+
+
+def rebuild_sign_in_directory(settings: Settings, *, tenant: str = "") -> int:
+    """Rewrite the sign-in directory (D41) from each organization's own accounts and passkeys.
+    Safe to run any time; run it once after cp_0005 for the accounts that already exist."""
+    import asyncio
+
+    from connect.platform.persistence.databases import get_databases
+    from connect.platform.persistence.sign_in_directory import rebuild
+
+    rows = _active_tenants(settings, tenant)
+
+    async def rebuild_all() -> int:
+        databases = get_databases(settings)
+        failed = 0
+        for row in rows:
+            try:
+                async with databases.tenant(row.id, require_serving=False) as session:
+                    emails = list(
+                        (await session.execute(text("SELECT email FROM app_user"))).scalars()
+                    )
+                    passkeys = [
+                        bytes(item)
+                        for item in (
+                            await session.execute(text("SELECT credential_id FROM user_passkey"))
+                        ).scalars()
+                    ]
+                    await session.rollback()
+                await rebuild(
+                    databases.control_plane, row.id, emails=emails, credential_ids=passkeys
+                )
+                print(f"{row.key}: {len(emails)} accounts, {len(passkeys)} passkeys")
+                # One organization at a time: do not hold a pool open for each of them.
+                await databases.tenant_engines.dispose_all()
+            except Exception as exc:
+                failed += 1
+                print(f"{row.key}: failed ({type(exc).__name__})")
+        await databases.close()
+        return 1 if failed else 0
+
+    return asyncio.run(rebuild_all())
 
 
 def _active_tenants(settings: Settings, tenant: str) -> list[Any]:

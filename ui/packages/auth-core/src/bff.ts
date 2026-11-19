@@ -36,6 +36,8 @@ export type HydraLoginResult =
   | { kind: "redirect"; redirectTo: string }
   /** The password was right; a code from the person's authenticator app comes next (D39). */
   | { kind: "mfa"; ticket: string }
+  /** The password is right in more than one organization: the person picks one (D41). */
+  | { kind: "choose"; organizations: BffOrganization[] }
   | { kind: "error"; status: number; code: string; message: string };
 
 const NETWORK: HydraLoginResult = {
@@ -77,8 +79,17 @@ async function readError(response: Response): Promise<{ code: string; message: s
 
 async function readLoginAnswer(response: Response): Promise<HydraLoginResult> {
   if (response.ok) {
-    const body = (await response.json()) as { redirect_to?: unknown; mfa_required?: unknown; mfa_ticket?: unknown };
+    const body = (await response.json()) as {
+      redirect_to?: unknown;
+      mfa_required?: unknown;
+      mfa_ticket?: unknown;
+      choose_organization?: unknown;
+      organizations?: unknown;
+    };
     if (typeof body.redirect_to === "string") return { kind: "redirect", redirectTo: body.redirect_to };
+    if (body.choose_organization === true && Array.isArray(body.organizations)) {
+      return { kind: "choose", organizations: body.organizations as BffOrganization[] };
+    }
     if (body.mfa_required === true && typeof body.mfa_ticket === "string") {
       return { kind: "mfa", ticket: body.mfa_ticket };
     }
@@ -133,10 +144,13 @@ export function createBffClient(options: BffClientOptions = {}) {
       return (await response.json()) as BffOrganization;
     },
 
-    /** Answers Hydra's login challenge with the organization and the person's credentials. */
+    /**
+     * Answers Hydra's login challenge with the person's email and password. The organization
+     * is optional (D41): without it the BFF finds it from the email.
+     */
     async submitLogin(input: {
       loginChallenge: string;
-      organization: string;
+      organization?: string;
       email: string;
       password: string;
     }): Promise<HydraLoginResult> {
@@ -148,7 +162,7 @@ export function createBffClient(options: BffClientOptions = {}) {
           headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
           body: JSON.stringify({
             login_challenge: input.loginChallenge,
-            organization: input.organization.trim(),
+            organization: (input.organization ?? "").trim(),
             email: input.email,
             password: input.password,
           }),
@@ -185,13 +199,13 @@ export function createBffClient(options: BffClientOptions = {}) {
      */
     async passkeyOptions(input: {
       loginChallenge: string;
-      organization: string;
+      organization?: string;
     }): Promise<{ options: Record<string, unknown>; ticket: string } | null> {
       const response = await doFetch(`${base}/bff/hydra/login/passkey/options`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
-        body: JSON.stringify({ login_challenge: input.loginChallenge, organization: input.organization.trim() }),
+        body: JSON.stringify({ login_challenge: input.loginChallenge, organization: (input.organization ?? "").trim() }),
       });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`bff passkey options returned ${response.status}`);

@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import event
@@ -37,6 +38,8 @@ from connect.platform.persistence.field_keys import (
     KeyWrapperSource,
     build_key_wrapper,
 )
+from connect.platform.persistence.sign_in_directory import NOTES_KEY as DIRECTORY_NOTES
+from connect.platform.persistence.sign_in_directory import apply_notes
 from connect.platform.persistence.tenant_engines import TenantEngineCache, default_engine
 from connect.platform.persistence.urls import async_url
 from connect.platform.secrets.store import LocalSecretStore, SecretStore
@@ -132,6 +135,7 @@ class Databases:
         database = await self.registry.database(record, role=role, direct=direct)
         async with self.tenant_engines.session(database) as session:
             session.info[FIELD_KEYS] = self.field_keys
+            session.info[DIRECTORY_NOTES] = []
             committed = _watch_outbox(session)
             try:
                 yield session
@@ -139,6 +143,9 @@ class Databases:
                 if committed["outbox"]:
                     # Tell the worker this tenant has outbox work (blueprint 08 §6).
                     await announce(self.platform, tenant_id)
+                if committed["directory"]:
+                    # Accounts and passkeys this session added or removed (D41).
+                    await apply_notes(self.control_plane, tenant_id, committed["directory"])
 
     async def close(self) -> None:
         await self.tenant_engines.dispose_all()
@@ -146,9 +153,10 @@ class Databases:
         await self.platform_engine.dispose()
 
 
-def _watch_outbox(session: AsyncSession) -> dict[str, bool]:
-    """Notes when this session commits outbox rows; no I/O happens inside the hooks."""
-    state = {"queued": False, "outbox": False}
+def _watch_outbox(session: AsyncSession) -> dict[str, Any]:
+    """Notes when this session commits outbox rows, and which sign-in directory notes it
+    committed; no I/O happens inside the hooks."""
+    state: dict[str, Any] = {"queued": False, "outbox": False, "directory": []}
 
     def after_flush(flushed: Session, _context: object) -> None:
         if any(isinstance(item, OutboxRow) for item in flushed.new):
@@ -158,9 +166,19 @@ def _watch_outbox(session: AsyncSession) -> dict[str, bool]:
         if state["queued"]:
             state["queued"] = False
             state["outbox"] = True
+        notes = session.info.get(DIRECTORY_NOTES)
+        if isinstance(notes, list) and notes:
+            state["directory"].extend(notes)
+            notes.clear()
+
+    def after_rollback(_rolled_back: Session) -> None:
+        notes = session.info.get(DIRECTORY_NOTES)
+        if isinstance(notes, list):
+            notes.clear()
 
     event.listen(session.sync_session, "after_flush", after_flush)
     event.listen(session.sync_session, "after_commit", after_commit)
+    event.listen(session.sync_session, "after_rollback", after_rollback)
     return state
 
 

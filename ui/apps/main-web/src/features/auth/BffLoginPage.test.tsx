@@ -63,10 +63,8 @@ function renderAt(entry: string | { pathname: string; search?: string; state?: u
 
 const challenge = `?login_challenge=${"c".repeat(2000)}`;
 
-async function fillAndSubmit(code = "CA-7KQ2M9XA") {
-  bff.organization.mockResolvedValue({ code, name: "Acme DME" });
-  fireEvent.change(await screen.findByLabelText("Organization code"), { target: { value: code } });
-  fireEvent.change(screen.getByLabelText("Business email"), { target: { value: "a@b.co" } });
+async function fillAndSubmit() {
+  fireEvent.change(await screen.findByLabelText("Business email"), { target: { value: "a@b.co" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
@@ -100,19 +98,45 @@ describe("BffLoginPage", () => {
     expect(bff.startLogin).toHaveBeenCalledWith("/app");
   });
 
-  it("answers the login challenge and follows redirect_to", async () => {
+  it("signs in with only an email and password, and follows redirect_to", async () => {
     bff.submitLogin.mockResolvedValueOnce({ kind: "redirect", redirectTo: "http://hydra.test/next" });
     renderAt(`/login${challenge}`);
+    expect(screen.queryByLabelText(/Organization code/)).toBeNull();
     await fillAndSubmit();
     await waitFor(() => expect(assign).toHaveBeenCalledWith("http://hydra.test/next"));
     expect(bff.submitLogin).toHaveBeenCalledWith({
       loginChallenge: "c".repeat(2000),
-      organization: "CA-7KQ2M9XA",
+      organization: "",
       email: "a@b.co",
       password: "pw",
     });
-    // Remembered on this device for next time (D33).
-    expect(window.localStorage.getItem("connect.organization")).toBe("CA-7KQ2M9XA");
+  });
+
+  it("lets a person in several organizations pick one, then signs in there", async () => {
+    bff.submitLogin
+      .mockResolvedValueOnce({
+        kind: "choose",
+        organizations: [
+          { code: "CA-NORTH001", name: "North Clinic" },
+          { code: "CA-SOUTH001", name: "South Supply" },
+        ],
+      })
+      .mockResolvedValueOnce({ kind: "redirect", redirectTo: "http://hydra.test/next" });
+    renderAt(`/login${challenge}`);
+    await fillAndSubmit();
+    const picker = (await screen.findByLabelText("Organization")) as HTMLSelectElement;
+    expect([...picker.options].map((item) => item.text)).toEqual(["North Clinic", "South Supply"]);
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.change(picker, { target: { value: "CA-SOUTH001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("http://hydra.test/next"));
+    expect(bff.submitLogin).toHaveBeenLastCalledWith({
+      loginChallenge: "c".repeat(2000),
+      organization: "CA-SOUTH001",
+      email: "a@b.co",
+      password: "pw",
+    });
+    expect(window.localStorage.getItem("connect.organization")).toBe("CA-SOUTH001");
   });
 
   it("asks for a code from the app after the password, then follows redirect_to", async () => {
@@ -154,10 +178,11 @@ describe("BffLoginPage", () => {
     expect(screen.getByLabelText("Business email")).toBeTruthy();
   });
 
-  it("asks for a code it recognizes before it sends the password", async () => {
+  it("takes an optional organization code, and checks it before it sends the password", async () => {
     renderAt(`/login${challenge}`);
     bff.organization.mockResolvedValue(null);
-    fireEvent.change(await screen.findByLabelText("Organization code"), {
+    fireEvent.click(await screen.findByRole("button", { name: "I have an organization code" }));
+    fireEvent.change(screen.getByLabelText("Organization code (optional)"), {
       target: { value: "CA-NOPE0000" },
     });
     fireEvent.change(screen.getByLabelText("Business email"), { target: { value: "a@b.co" } });
@@ -167,12 +192,6 @@ describe("BffLoginPage", () => {
     expect(bff.submitLogin).not.toHaveBeenCalled();
   });
 
-  it("fills in the organization this device used last", async () => {
-    window.localStorage.setItem("connect.organization", "CA-7KQ2M9XA");
-    renderAt(`/login${challenge}`);
-    const field = (await screen.findByLabelText("Organization code")) as HTMLInputElement;
-    expect(field.value).toBe("CA-7KQ2M9XA");
-  });
 
   it.each([
     [401, "bad_credentials", "That email and password don't match. Try again."],
@@ -191,21 +210,19 @@ describe("BffLoginPage", () => {
   });
 
   describe("with a passkey", () => {
-    async function choosePasskey(code = "CA-NC72969C") {
+    async function choosePasskey() {
       device.supported = true;
-      bff.organization.mockResolvedValue({ code, name: "Acme DME" });
       renderAt(`/login${challenge}`);
-      fireEvent.change(await screen.findByLabelText("Organization code"), { target: { value: code } });
-      fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
     }
 
-    it("signs in with the organization code and a passkey, no password", async () => {
+    it("signs in with a passkey alone, no email, password or code", async () => {
       bff.passkeyOptions.mockResolvedValue({ options: { challenge: "abc" }, ticket: "t1" });
       device.getPasskey.mockResolvedValue({ id: "cred" });
       bff.submitPasskey.mockResolvedValue({ kind: "redirect", redirectTo: "http://hydra.test/next" });
       await choosePasskey();
       await waitFor(() => expect(assign).toHaveBeenCalledWith("http://hydra.test/next"));
-      expect(bff.passkeyOptions).toHaveBeenCalledWith({ loginChallenge: "c".repeat(2000), organization: "CA-NC72969C" });
+      expect(bff.passkeyOptions).toHaveBeenCalledWith({ loginChallenge: "c".repeat(2000) });
       expect(device.getPasskey).toHaveBeenCalledWith({ challenge: "abc" });
       expect(bff.submitPasskey).toHaveBeenCalledWith({
         loginChallenge: "c".repeat(2000),
@@ -213,15 +230,14 @@ describe("BffLoginPage", () => {
         credential: { id: "cred" },
       });
       expect(bff.submitLogin).not.toHaveBeenCalled();
-      expect(window.localStorage.getItem("connect.organization")).toBe("CA-NC72969C");
     });
 
-    it("explains a passkey this organization doesn't know", async () => {
+    it("explains a passkey Connect Answer doesn't know", async () => {
       bff.passkeyOptions.mockResolvedValue({ options: {}, ticket: "t1" });
       device.getPasskey.mockResolvedValue({ id: "cred" });
       bff.submitPasskey.mockResolvedValue({ kind: "error", status: 401, code: "unauthorized", message: "no" });
       await choosePasskey();
-      expect(await screen.findByText(/That passkey isn't set up for this organization/)).toBeTruthy();
+      expect(await screen.findByText(/That passkey isn't set up for Connect Answer/)).toBeTruthy();
       expect(assign).not.toHaveBeenCalled();
     });
 
@@ -235,7 +251,7 @@ describe("BffLoginPage", () => {
 
     it("hides the button where the browser can't use passkeys", async () => {
       renderAt(`/login${challenge}`);
-      await screen.findByLabelText("Organization code");
+      await screen.findByLabelText("Business email");
       expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
     });
   });

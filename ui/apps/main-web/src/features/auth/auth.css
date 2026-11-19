@@ -520,3 +520,10 @@ button.auth-link {
   display: inline-block;
   padding-block: 0.75rem;
 }
+
+/* Two links on one row: the optional organization code, and forgot password. */
+.auth-row-split {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
