@@ -1,7 +1,11 @@
 # Azure first provisioning
 
-Once per environment (dev, then stage, then prod). Values never go in git: names and ids go in
-`infrastructure/environments/<env>/terraform.tfvars`, secrets go straight into Key Vault.
+Once per environment (dev, then stage, then prod). Secrets never go in git, and neither do
+subscription, tenant and principal ids: names and sizes go in
+`infrastructure/environments/<env>/terraform.tfvars`, ids in the git-ignored
+`ids.local.tfvars` beside it (`scripts/infra/env_settings.py`), and secrets straight into
+Key Vault (`scripts/infra/database-secrets.ps1`). For dev, follow
+[bringing up dev](azure-dev-bring-up.md), which runs these steps with the scripts.
 
 ## 1. Gates before anything is created (ADR-004 §7)
 

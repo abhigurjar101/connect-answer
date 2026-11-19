@@ -37,7 +37,8 @@ variable "tags" {
 }
 
 locals {
-  # identity => roles. Every identity reads secrets (CSI driver + CONNECT_SECRET_STORE).
+  # identity => roles. Every identity reads secrets (CSI driver + CONNECT_SECRET_STORE); the
+  # worker and migrate identities also write them, because they create tenant databases.
   identities = {
     api = {
       service_account = "connect-api"
@@ -58,7 +59,8 @@ locals {
     worker = {
       service_account = "connect-worker"
       roles = {
-        key_vault_secrets = "Key Vault Secrets User"
+        # Writes each new tenant database's credentials (Fleet.provision on approval).
+        key_vault_secrets = "Key Vault Secrets Officer"
         key_vault_crypto  = "Key Vault Crypto User"
         blob_data         = "Storage Blob Data Contributor"
         blob_delegator    = "Storage Blob Delegator"
@@ -74,7 +76,9 @@ locals {
     migrate = {
       service_account = "connect-migrate"
       roles = {
-        key_vault_secrets = "Key Vault Secrets User"
+        # Writes the tenant cluster's addresses (connect-migrate cluster) and the database
+        # credentials of tenants it provisions.
+        key_vault_secrets = "Key Vault Secrets Officer"
       }
     }
   }

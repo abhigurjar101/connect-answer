@@ -27,3 +27,8 @@ Thumbs.db
 
 # OpenTofu provider cache (the .terraform.lock.hcl files are committed)
 .terraform/
+# Subscription, tenant and principal ids for an environment, written by
+# scripts/infra/env_settings.py. Kept out of git; plan files hold secrets.
+*.local.tfvars
+*.tfplan
+terraform.tfstate*

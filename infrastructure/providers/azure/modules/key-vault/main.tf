@@ -139,6 +139,21 @@ output "id" {
   value = azurerm_key_vault.this.id
 }
 
+# A new data-plane role assignment takes a while to apply. Without this wait the first apply
+# can try to write a secret (the PostgreSQL admin password) before the runner may, and fail
+# with 403.
+resource "time_sleep" "secrets_officer" {
+  count           = length(var.secrets_officer_principal_ids) > 0 ? 1 : 0
+  depends_on      = [azurerm_role_assignment.secrets_officer]
+  create_duration = "120s"
+}
+
+output "writable_id" {
+  description = "The vault id, known only once the secrets officers may write to it. Use it for secrets OpenTofu writes."
+  value       = azurerm_key_vault.this.id
+  depends_on  = [time_sleep.secrets_officer]
+}
+
 output "name" {
   value = azurerm_key_vault.this.name
 }

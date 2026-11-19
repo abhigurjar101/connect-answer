@@ -3,7 +3,7 @@
 # with versioning, soft delete and no public blob access. State holds the PostgreSQL admin
 # password, so only the platform admins and the OpenTofu runner may read it.
 resource_group_name  = "rg-connect-tfstate"
-storage_account_name = "stconnecttfstate" # REPLACE if the name is taken
+storage_account_name = "stconnecttfstatecaai" # stconnecttfstate is taken elsewhere in Azure
 container_name       = "tfstate"
 key                  = "connect-dev.tfstate"
 use_azuread_auth     = true

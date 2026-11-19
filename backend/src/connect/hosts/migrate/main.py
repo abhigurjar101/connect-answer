@@ -4,6 +4,7 @@ Order on every release: `control-plane`, then `platform` (both before the hosts 
 then `fleet` after the rollout. `provision` creates tenant databases that are waiting.
 
     connect-migrate bootstrap-local      # local only: roles and the two shared databases
+    connect-migrate bootstrap            # once per server (Azure: deploy/jobs/bootstrap)
     connect-migrate control-plane
     connect-migrate platform
     connect-migrate cluster              # register the tenant cluster and its addresses
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 
 from sqlalchemy import create_engine, pool, text
@@ -56,44 +58,127 @@ def cluster_for(settings: Settings, fleet: Fleet) -> Cluster:
     )
 
 
+_IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+# What each platform role may do. The app role never bypasses row-level security (D20).
+_OWNER = "NOSUPERUSER CREATEDB NOCREATEROLE"
+_APP = "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
+_PROVISIONER = "NOSUPERUSER CREATEDB CREATEROLE NOBYPASSRLS"
+
+
+def _identifier(value: str | None, what: str) -> str:
+    if not value or not _IDENTIFIER.match(value):
+        raise SystemExit(f"{what} must be a plain lowercase PostgreSQL name, got {value!r}")
+    return value
+
+
+def bootstrap_roles(settings: Settings) -> dict[str, tuple[str, str]]:
+    """role name → (password, attributes), from the configured URLs. One role used by two
+    URLs must have one password."""
+    wanted = (
+        (settings.control_plane_migration_url, _OWNER),
+        (settings.platform_migration_url, _OWNER),
+        (settings.control_plane_database_url, _APP),
+        (settings.platform_database_url, _APP),
+        (settings.tenant_cluster_direct_url, _PROVISIONER),
+    )
+    roles: dict[str, tuple[str, str]] = {}
+    for url, options in wanted:
+        found = make_url(url)
+        name = _identifier(found.username, "a role name")
+        password = found.password or ""
+        if not password:
+            raise SystemExit(f"the URL for role {name} has no password")
+        if name in roles and roles[name] != (password, options):
+            raise SystemExit(f"role {name} is configured twice with different settings")
+        roles[name] = (password, options)
+    return roles
+
+
+def bootstrap(settings: Settings, admin_url: str) -> None:
+    """Create or update the platform roles and the two shared databases, with the
+    passwords in the configured URLs. Safe to run again.
+
+    `admin_url` is the server administrator. On Azure that is `connect_admin`, a member of
+    `azure_pg_admin`, not a superuser: from PostgreSQL 16 a database can only be given to an
+    owner the creator may act as, so the administrator grants itself the owner role first.
+    """
+    roles = bootstrap_roles(settings)
+    owner = _identifier(make_url(settings.control_plane_migration_url).username, "owner")
+    if _identifier(make_url(settings.platform_migration_url).username, "owner") != owner:
+        raise SystemExit("the control-plane and platform databases must have one owner role")
+    databases = [
+        _identifier(make_url(url).database, "a database name")
+        for url in (settings.control_plane_migration_url, settings.platform_migration_url)
+    ]
+    engine = create_engine(admin_url, poolclass=pool.NullPool, isolation_level="AUTOCOMMIT")
+    try:
+        with engine.connect() as connection:
+            superuser = bool(
+                connection.execute(
+                    text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+                ).scalar()
+            )
+            for name, (password, options) in roles.items():
+                existing = connection.execute(
+                    text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = :n"),
+                    {"n": name},
+                ).first()
+                quoted = password.replace("'", "''")
+                if existing is None:
+                    connection.exec_driver_sql(
+                        f"CREATE ROLE {name} WITH LOGIN {options} PASSWORD '{quoted}'"
+                    )
+                    print(f"role {name}: created")
+                    continue
+                if not superuser:
+                    # Only a superuser may even restate SUPERUSER or BYPASSRLS. A role that
+                    # has either must be fixed by hand; it is never left that way silently.
+                    if existing.rolsuper or existing.rolbypassrls:
+                        raise SystemExit(
+                            f"role {name} is a superuser or bypasses row-level security; "
+                            "remove that by hand first"
+                        )
+                    options = " ".join(
+                        word
+                        for word in options.split()
+                        if word not in ("NOSUPERUSER", "NOBYPASSRLS")
+                    )
+                connection.exec_driver_sql(
+                    f"ALTER ROLE {name} WITH LOGIN {options} PASSWORD '{quoted}'"
+                )
+                print(f"role {name}: updated")
+            if not superuser:
+                member = connection.execute(
+                    text("SELECT pg_has_role(current_user, :owner, 'SET')"), {"owner": owner}
+                ).scalar()
+                if not member:
+                    connection.exec_driver_sql(f"GRANT {owner} TO current_user")
+            for name in databases:
+                exists = connection.execute(
+                    text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}
+                ).scalar()
+                if not exists:
+                    connection.exec_driver_sql(
+                        f"CREATE DATABASE {name} OWNER {owner} ENCODING 'UTF8'"
+                    )
+                print(f"database {name}: {'present' if exists else 'created'}")
+    finally:
+        engine.dispose()
+
+
+def _admin_url() -> str:
+    admin = os.environ.get("CONNECT_BOOTSTRAP_SUPERUSER_URL", "")
+    if not admin:
+        raise SystemExit("set CONNECT_BOOTSTRAP_SUPERUSER_URL to the server administrator")
+    return admin
+
+
 def bootstrap_local(settings: Settings) -> None:
-    """Local development only: create the shared databases and the three platform roles,
-    with the passwords in the configured URLs. Needs a superuser URL in
-    `CONNECT_BOOTSTRAP_SUPERUSER_URL`."""
+    """Local development: `bootstrap` against the local server's superuser."""
     if settings.env != "local":
         raise SystemExit("bootstrap-local runs only with CONNECT_ENV=local")
-    superuser = os.environ.get("CONNECT_BOOTSTRAP_SUPERUSER_URL", "")
-    if not superuser:
-        raise SystemExit("set CONNECT_BOOTSTRAP_SUPERUSER_URL")
-    roles = {
-        make_url(settings.control_plane_migration_url): "NOSUPERUSER CREATEDB NOCREATEROLE",
-        make_url(
-            settings.control_plane_database_url
-        ): "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS",
-        make_url(settings.tenant_cluster_direct_url): "NOSUPERUSER CREATEDB CREATEROLE NOBYPASSRLS",
-    }
-    engine = create_engine(superuser, poolclass=pool.NullPool, isolation_level="AUTOCOMMIT")
-    with engine.connect() as connection:
-        for url, options in roles.items():
-            name, password = url.username, url.password
-            exists = (
-                connection.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": name})
-            ).scalar()
-            verb = "ALTER" if exists else "CREATE"
-            connection.exec_driver_sql(
-                f"{verb} ROLE {name} WITH LOGIN {options} PASSWORD '{password}'"
-            )
-        owner = make_url(settings.control_plane_migration_url).username
-        for url in (settings.control_plane_migration_url, settings.platform_migration_url):
-            name = make_url(url).database
-            exists = (
-                connection.execute(
-                    text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}
-                )
-            ).scalar()
-            if not exists:
-                connection.exec_driver_sql(f"CREATE DATABASE {name} OWNER {owner} ENCODING 'UTF8'")
-    engine.dispose()
+    bootstrap(settings, _admin_url())
     print("local roles and databases are ready")
 
 
@@ -101,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="connect-migrate")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("bootstrap-local")
+    commands.add_parser(
+        "bootstrap", help="once per server: roles and the shared databases (needs the admin URL)"
+    )
     commands.add_parser("control-plane")
     commands.add_parser("platform")
     commands.add_parser("cluster")
@@ -120,6 +208,8 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings)
     if args.command == "bootstrap-local":
         bootstrap_local(settings)
+    elif args.command == "bootstrap":
+        bootstrap(settings, _admin_url())
     elif args.command == "control-plane":
         migrations.upgrade("control_plane", settings.control_plane_migration_url)
     elif args.command == "platform":

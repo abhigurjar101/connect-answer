@@ -30,31 +30,31 @@ replicas:
     count: 1
 images:
   - name: connect-api
-    newName: acrconnectdev.azurecr.io/connect-api
+    newName: acrconnectdevcaai.azurecr.io/connect-api
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-bff
-    newName: acrconnectdev.azurecr.io/connect-bff
+    newName: acrconnectdevcaai.azurecr.io/connect-bff
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-continuous-worker
-    newName: acrconnectdev.azurecr.io/connect-continuous-worker
+    newName: acrconnectdevcaai.azurecr.io/connect-continuous-worker
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-scheduler
-    newName: acrconnectdev.azurecr.io/connect-scheduler
+    newName: acrconnectdevcaai.azurecr.io/connect-scheduler
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-workflow-worker
-    newName: acrconnectdev.azurecr.io/connect-workflow-worker
+    newName: acrconnectdevcaai.azurecr.io/connect-workflow-worker
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-intelligence
-    newName: acrconnectdev.azurecr.io/connect-intelligence
+    newName: acrconnectdevcaai.azurecr.io/connect-intelligence
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-marketing-web
-    newName: acrconnectdev.azurecr.io/connect-marketing-web
+    newName: acrconnectdevcaai.azurecr.io/connect-marketing-web
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-admin-web
-    newName: acrconnectdev.azurecr.io/connect-admin-web
+    newName: acrconnectdevcaai.azurecr.io/connect-admin-web
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   - name: connect-main-web
-    newName: acrconnectdev.azurecr.io/connect-main-web
+    newName: acrconnectdevcaai.azurecr.io/connect-main-web
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 patches:
   - target:
@@ -132,7 +132,7 @@ patches:
     patch: |
       - op: replace
         path: /spec/parameters/keyvaultName
-        value: kv-connect-dev
+        value: kv-connect-devcaai
       - op: replace
         path: /spec/parameters/tenantId
         value: REPLACE-entra-tenant-id
@@ -148,7 +148,7 @@ patches:
         value: api.dev.connectanswer.com
       - op: replace
         path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
-        value: https://kv-connect-dev.vault.azure.net/certificates/connect-dev-tls
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
   - target:
       kind: Ingress
       name: connect-main-web
@@ -161,7 +161,7 @@ patches:
         value: app.dev.connectanswer.com
       - op: replace
         path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
-        value: https://kv-connect-dev.vault.azure.net/certificates/connect-dev-tls
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
   - target:
       kind: Ingress
       name: connect-admin-web
@@ -174,7 +174,7 @@ patches:
         value: admin.dev.connectanswer.com
       - op: replace
         path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
-        value: https://kv-connect-dev.vault.azure.net/certificates/connect-dev-tls
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
   - target:
       kind: Ingress
       name: connect-marketing-web
@@ -187,7 +187,7 @@ patches:
         value: www.dev.connectanswer.com
       - op: replace
         path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
-        value: https://kv-connect-dev.vault.azure.net/certificates/connect-dev-tls
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
   - target:
       kind: HorizontalPodAutoscaler
       name: connect-api

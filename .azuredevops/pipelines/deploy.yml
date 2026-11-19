@@ -14,7 +14,7 @@ stages:
           environment: stage
           serviceConnection: sc-connect-stage
           registry: acrconnectstage.azurecr.io
-          sourceRegistry: acrconnectdev.azurecr.io
+          sourceRegistry: acrconnectdevcaai.azurecr.io
           resourceGroup: rg-connect-stage
           cluster: aks-connect-stage
           domain: stage.connectanswer.com

@@ -118,7 +118,8 @@ module "postgresql" {
   backup_retention_days      = var.postgres_backup_retention_days
   entra_admin_object_id      = var.postgres_entra_admin_object_id
   entra_admin_principal_name = var.postgres_entra_admin_principal_name
-  key_vault_id               = module.key_vault.id
+  # The admin password is written to the vault: wait until the runner may write there.
+  key_vault_id               = module.key_vault.writable_id
   private_endpoint_subnet_id = module.network.private_endpoints_subnet_id
   private_dns_zone_id        = module.network.private_dns_zone_ids["postgres"]
   log_analytics_workspace_id = module.log_analytics.id

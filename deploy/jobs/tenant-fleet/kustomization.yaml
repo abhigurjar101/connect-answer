@@ -14,5 +14,5 @@ labels:
     includeSelectors: false
 images:
   - name: connect-api
-    newName: acrconnectdev.azurecr.io/connect-api
+    newName: acrconnectdevcaai.azurecr.io/connect-api
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

@@ -13,5 +13,5 @@ variables:
   # the migration Job, read the cluster) are separate service connections (22 §7).
   BUILD_SERVICE_CONNECTION: sc-connect-build
   SIGNING_SERVICE_CONNECTION: sc-connect-signing
-  BUILD_REGISTRY: acrconnectdev.azurecr.io
+  BUILD_REGISTRY: acrconnectdevcaai.azurecr.io
   IMAGES: api bff continuous-worker scheduler workflow-worker intelligence marketing-web admin-web main-web
