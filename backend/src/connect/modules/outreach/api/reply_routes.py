@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from connect.modules.outreach.api.dependencies import ClientSales, get_paid_sales
+from connect.modules.outreach.api.permissions import CHANGE_REPLIES, SEE_REPLIES
 from connect.modules.outreach.application.replies import CheckResult
 from connect.modules.outreach.domain.replies import REPLY_KINDS, Handoff, Reply
 from connect.platform.common.errors import PermissionDeniedError
@@ -112,7 +113,7 @@ class HandoffBody(BaseModel):
     meeting_at: datetime | None = None
 
 
-@router.get("/replies")
+@router.get("/replies", **SEE_REPLIES)
 async def list_replies(
     client: Client, kind: Annotated[str | None, Query(max_length=30)] = None
 ) -> RepliesResponse:
@@ -122,7 +123,7 @@ async def list_replies(
     )
 
 
-@router.post("/replies/check")
+@router.post("/replies/check", **CHANGE_REPLIES)
 async def check_replies(client: Client) -> CheckResponse:
     """Look at the mailbox now instead of waiting for the next check."""
     if not client.actor.administrator:
@@ -130,13 +131,13 @@ async def check_replies(client: Client) -> CheckResponse:
     return CheckResponse.of(await client.replies.check(client.tenant_id))
 
 
-@router.post("/leads/{lead_id}/reply")
+@router.post("/leads/{lead_id}/reply", **CHANGE_REPLIES)
 async def log_reply(lead_id: UUID, body: LogReplyBody, client: Client) -> ReplyResponse:
     """Record a reply that did not come through the mailbox, such as a phone call."""
     return ReplyResponse.of(await client.replies.log(client.tenant_id, lead_id, body.kind))
 
 
-@router.get("/handoffs")
+@router.get("/handoffs", **SEE_REPLIES)
 async def list_handoffs(
     client: Client, include_returned: Annotated[bool, Query()] = False
 ) -> HandoffsResponse:
@@ -144,7 +145,7 @@ async def list_handoffs(
     return HandoffsResponse(items=[HandoffResponse.of(item) for item in items])
 
 
-@router.put("/handoffs/{handoff_id}")
+@router.put("/handoffs/{handoff_id}", **CHANGE_REPLIES)
 async def update_handoff(handoff_id: UUID, body: HandoffBody, client: Client) -> HandoffResponse:
     return HandoffResponse.of(
         await client.replies.update_handoff(

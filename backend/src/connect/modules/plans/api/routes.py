@@ -21,6 +21,13 @@ from connect.modules.plans.api.dependencies import (
 from connect.modules.plans.application.billing import Account, InvoiceRow
 from connect.modules.plans.application.hiring import Offer
 from connect.modules.plans.domain.billing import Card, Invoice, Plan, Subscription
+from connect.platform.auth.permissions import needs
+from connect.platform.security.catalog import BILLING_ACCOUNT, BILLING_EMPLOYEES, Level
+
+SEE_BILLING = needs(BILLING_ACCOUNT, Level.READ)
+CHANGE_BILLING = needs(BILLING_ACCOUNT, Level.WRITE)
+SEE_EMPLOYEES = needs(BILLING_EMPLOYEES, Level.READ)
+CHANGE_EMPLOYEES = needs(BILLING_EMPLOYEES, Level.WRITE)
 
 staff_router = APIRouter(prefix="/admin/billing", tags=["billing"])
 client_router = APIRouter(prefix="/tenants/{tenant_id}/billing", tags=["billing"])
@@ -316,12 +323,12 @@ async def _overview(client: Client) -> BillingOverviewResponse:
     )
 
 
-@client_router.get("")
+@client_router.get("", **SEE_BILLING)
 async def billing_overview(client: Client) -> BillingOverviewResponse:
     return await _overview(client)
 
 
-@client_router.put("/card")
+@client_router.put("/card", **CHANGE_BILLING)
 async def save_card(body: CardTokenBody, client: Client) -> BillingOverviewResponse:
     """Keep a card for the monthly charge. `token` comes from FluidPay's card form; the
     card number itself is never sent to this API."""
@@ -429,13 +436,13 @@ async def _team(client: Employees) -> TeamResponse:
     )
 
 
-@employees_router.get("")
+@employees_router.get("", **SEE_EMPLOYEES)
 async def list_ai_employees(client: Employees) -> TeamResponse:
     """The AI employees this organization can hire, with prices, and the ones it has."""
     return await _team(client)
 
 
-@employees_router.post("/{employee_key}/hire")
+@employees_router.post("/{employee_key}/hire", **CHANGE_EMPLOYEES)
 async def hire_ai_employee(employee_key: str, client: Employees) -> HireResponse:
     """Start paying for an AI employee with the card on file. Without a free trial the
     first month is charged now, and `hired` is true only if the charge was approved."""
@@ -449,7 +456,7 @@ async def hire_ai_employee(employee_key: str, client: Employees) -> HireResponse
     return HireResponse(hired=result.hired, message=result.message, team=await _team(client))
 
 
-@employees_router.post("/{employee_key}/cancel")
+@employees_router.post("/{employee_key}/cancel", **CHANGE_EMPLOYEES)
 async def cancel_ai_employee(employee_key: str, client: Employees) -> TeamResponse:
     """Stop paying for an AI employee. Access ends now. Nothing is refunded."""
     await client.desk.cancel(client.tenant_id, employee_key, administrator=client.administrator)

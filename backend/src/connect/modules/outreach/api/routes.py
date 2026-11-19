@@ -16,6 +16,14 @@ from connect.modules.outreach.api.dependencies import (
     get_client_sales,
     get_paid_sales,
 )
+from connect.modules.outreach.api.permissions import (
+    CHANGE_EMAILS,
+    CHANGE_LEADS,
+    CHANGE_SETTINGS,
+    SEE_EMAILS,
+    SEE_LEADS,
+    SEE_SETTINGS,
+)
 from connect.modules.outreach.application.desk import ImportResult, Overview
 from connect.modules.outreach.domain.agent import (
     DEFAULT_HOT,
@@ -398,12 +406,12 @@ async def _overview(client: ClientSales) -> OverviewResponse:
     )
 
 
-@router.get("")
+@router.get("", **SEE_SETTINGS)
 async def sales_agent_overview(client: Viewer) -> OverviewResponse:
     return await _overview(client)
 
 
-@router.post("/hire")
+@router.post("/hire", **CHANGE_SETTINGS)
 async def hire_sales_agent(body: HireBody, client: Client) -> OverviewResponse:
     """Set Sam up for this organization once it is paid for. It starts in manual mode
     with test mode on, and sends nothing."""
@@ -411,7 +419,7 @@ async def hire_sales_agent(body: HireBody, client: Client) -> OverviewResponse:
     return await _overview(client)
 
 
-@router.put("/settings")
+@router.put("/settings", **CHANGE_SETTINGS)
 async def save_sales_agent_settings(body: SettingsModel, client: Client) -> OverviewResponse:
     await client.desk.update_settings(client.actor, client.tenant_id, body.to_domain())
     return await _overview(client)
@@ -444,14 +452,14 @@ async def _follow_ups(client: ClientSales) -> FollowUpsResponse:
     )
 
 
-@router.get("/follow-ups")
+@router.get("/follow-ups", **SEE_EMAILS)
 async def get_sales_follow_ups(client: Client) -> FollowUpsResponse:
     """The emails after the first. Each goes out the gap in days after the one before,
     to people who have not asked to stop."""
     return await _follow_ups(client)
 
 
-@router.put("/follow-ups/{touch}")
+@router.put("/follow-ups/{touch}", **CHANGE_EMAILS)
 async def save_sales_follow_up(touch: int, body: FollowUpBody, client: Client) -> FollowUpsResponse:
     await client.desk.save_follow_up(
         client.tenant_id, touch, clean_template(subject=body.subject, body=body.body)
@@ -459,14 +467,14 @@ async def save_sales_follow_up(touch: int, body: FollowUpBody, client: Client) -
     return await _follow_ups(client)
 
 
-@router.delete("/follow-ups/{touch}")
+@router.delete("/follow-ups/{touch}", **CHANGE_EMAILS)
 async def delete_sales_follow_up(touch: int, client: Client) -> FollowUpsResponse:
     """Remove this step and the ones after it."""
     await client.desk.delete_follow_up(client.tenant_id, touch)
     return await _follow_ups(client)
 
 
-@router.get("/leads")
+@router.get("/leads", **SEE_LEADS)
 async def list_sales_leads(
     client: Client,
     q: Annotated[str, Query(max_length=100)] = "",
@@ -495,7 +503,7 @@ async def list_sales_leads(
     )
 
 
-@router.put("/leads/{lead_id}")
+@router.put("/leads/{lead_id}", **CHANGE_LEADS)
 async def update_sales_lead(lead_id: UUID, body: LeadBody, client: Client) -> LeadResponse:
     """Change a lead's details or the email it gets. The address cannot change."""
     return LeadResponse.of(
@@ -505,7 +513,7 @@ async def update_sales_lead(lead_id: UUID, body: LeadBody, client: Client) -> Le
     )
 
 
-@router.post("/leads/files/preview")
+@router.post("/leads/files/preview", **CHANGE_LEADS)
 async def preview_lead_file(body: FileBody, client: Client) -> FilePreviewResponse:
     """What is in a file, and which column holds what, before anything is added."""
     found = await client.desk.preview_file(
@@ -522,7 +530,7 @@ async def preview_lead_file(body: FileBody, client: Client) -> FilePreviewRespon
     )
 
 
-@router.post("/leads/files/import")
+@router.post("/leads/files/import", **CHANGE_LEADS)
 async def import_lead_file(body: FileImportBody, client: Client) -> ImportResponse:
     """Add leads from a spreadsheet, CSV, contacts file, JSON, Word, PDF or text."""
     return ImportResponse.of(
@@ -538,20 +546,20 @@ async def import_lead_file(body: FileImportBody, client: Client) -> ImportRespon
     )
 
 
-@router.post("/leads", status_code=201)
+@router.post("/leads", status_code=201, **CHANGE_LEADS)
 async def add_sales_lead(body: LeadBody, client: Client) -> LeadResponse:
     details = body.details()
     return LeadResponse.of(await client.desk.add_lead(client.tenant_id, details))
 
 
-@router.post("/leads/import")
+@router.post("/leads/import", **CHANGE_LEADS)
 async def import_sales_leads(body: ImportBody, client: Client) -> ImportResponse:
     """Add leads from CSV text. Leads already in the list, and addresses marked do not
     contact, are skipped and counted."""
     return ImportResponse.of(await client.desk.import_leads(client.tenant_id, body.csv))
 
 
-@router.put("/leads/{lead_id}/do-not-contact")
+@router.put("/leads/{lead_id}/do-not-contact", **CHANGE_LEADS)
 async def set_sales_lead_do_not_contact(
     lead_id: UUID, body: DoNotContactBody, client: Client
 ) -> LeadResponse:
@@ -560,12 +568,12 @@ async def set_sales_lead_do_not_contact(
     )
 
 
-@router.get("/email")
+@router.get("/email", **SEE_EMAILS)
 async def get_sales_email(client: Client) -> TemplateResponse:
     return TemplateResponse.of(await client.desk.template(client.tenant_id))
 
 
-@router.put("/email")
+@router.put("/email", **CHANGE_EMAILS)
 async def save_sales_email(body: TemplateBody, client: Client) -> TemplateResponse:
     template = clean_template(subject=body.subject, body=body.body)
     return TemplateResponse.of(
@@ -573,7 +581,7 @@ async def save_sales_email(body: TemplateBody, client: Client) -> TemplateRespon
     )
 
 
-@router.get("/email/preview")
+@router.get("/email/preview", **SEE_EMAILS)
 async def preview_sales_email(
     client: Client, lead_id: UUID | None = None, template_id: UUID | None = None
 ) -> PreviewResponse:

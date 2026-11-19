@@ -243,6 +243,34 @@ class TenantDatabases:
             return with_database(self.urls.server, name)
         return with_database(self.urls.server, name, user=TENANT_ROLE, password=TENANT_PASSWORD)
 
+    def set_role(self, tenant_id: UUID, user_id: UUID, role: str | None) -> None:
+        """Put a person in the organization's own database with this role, or take their
+        role away (None). The route permission check reads it from there (D35)."""
+        engine = create_engine(self.url(tenant_id, admin=True), poolclass=pool.NullPool)
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "INSERT INTO app_user (id, email, full_name, email_verified_at,"
+                        " created_at, updated_at) VALUES (:id, :email, 'Test person', now(),"
+                        " now(), now()) ON CONFLICT (id) DO NOTHING"
+                    ),
+                    {"id": user_id, "email": f"{user_id.hex[:12]}@example.test"},
+                )
+                connection.execute(
+                    text("DELETE FROM user_role WHERE user_id = :user"), {"user": user_id}
+                )
+                if role is not None:
+                    connection.execute(
+                        text(
+                            "INSERT INTO user_role (id, tenant_id, user_id, role, created_at)"
+                            " VALUES (gen_random_uuid(), :tenant, :user, :role, now())"
+                        ),
+                        {"tenant": tenant_id, "user": user_id, "role": role},
+                    )
+        finally:
+            engine.dispose()
+
     @asynccontextmanager
     async def session(
         self, tenant_id: UUID, *, admin: bool = False

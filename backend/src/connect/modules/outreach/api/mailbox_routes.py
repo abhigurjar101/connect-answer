@@ -24,6 +24,13 @@ from connect.modules.outreach.api.dependencies import (
     get_paid_sales,
     tenant_session,
 )
+from connect.modules.outreach.api.permissions import (
+    CHANGE_EMAILS,
+    CHANGE_MAILBOX,
+    CHANGE_SENDING,
+    SEE_MAILBOX,
+    SEE_SENDING,
+)
 from connect.modules.outreach.application.mailbox import (
     ADMIN_PURPOSE,
     MICROSOFT_PURPOSE,
@@ -222,12 +229,12 @@ class TestSendResponse(BaseModel):
     to_address: str
 
 
-@router.get("/mailbox")
+@router.get("/mailbox", **SEE_MAILBOX)
 async def get_mailbox(client: Client) -> MailboxResponse:
     return MailboxResponse.of(await client.mailbox.status(client.tenant_id))
 
 
-@router.put("/mailbox/app")
+@router.put("/mailbox/app", **CHANGE_MAILBOX)
 async def save_mailbox_app(body: MailboxAppBody, client: Client) -> MailboxResponse:
     """Keep the customer's Google client id and secret, encrypted. The secret is never
     sent back."""
@@ -241,7 +248,7 @@ async def save_mailbox_app(body: MailboxAppBody, client: Client) -> MailboxRespo
     )
 
 
-@router.post("/mailbox/connect")
+@router.post("/mailbox/connect", **CHANGE_MAILBOX)
 async def connect_mailbox(client: Client) -> ConnectResponse:
     """The link to Google's approval page. It works once, for 15 minutes. Google sends
     the person back to the API, which sends them on to the app."""
@@ -254,7 +261,7 @@ async def connect_mailbox(client: Client) -> ConnectResponse:
     )
 
 
-@router.post("/mailbox/microsoft/connect")
+@router.post("/mailbox/microsoft/connect", **CHANGE_MAILBOX)
 async def connect_microsoft_mailbox(body: MicrosoftConnectBody, client: Client) -> ConnectResponse:
     """The link to Microsoft's sign-in page. It works once, for 15 minutes. Microsoft
     sends the person back to the API, which sends them on to the app."""
@@ -271,7 +278,7 @@ async def connect_microsoft_mailbox(body: MicrosoftConnectBody, client: Client) 
     )
 
 
-@router.get("/mailbox/microsoft/admin-consent")
+@router.get("/mailbox/microsoft/admin-consent", **CHANGE_MAILBOX)
 def microsoft_admin_consent(client: Client) -> AdminConsentResponse:
     """The approval link for IT, and a ready-made email asking them to use it."""
     return AdminConsentResponse.of(
@@ -283,7 +290,7 @@ def microsoft_admin_consent(client: Client) -> AdminConsentResponse:
     )
 
 
-@router.post("/mailbox/microsoft/check")
+@router.post("/mailbox/microsoft/check", **CHANGE_MAILBOX)
 async def check_shared_mailbox(client: Client) -> MailboxResponse:
     """Once IT has given "Send As" on the shared mailbox: try sending as it again."""
     return MailboxResponse.of(
@@ -293,7 +300,7 @@ async def check_shared_mailbox(client: Client) -> MailboxResponse:
     )
 
 
-@router.delete("/mailbox")
+@router.delete("/mailbox", **CHANGE_MAILBOX)
 async def disconnect_mailbox(client: Client) -> MailboxResponse:
     """Forget the client id, secret and sign-in."""
     return MailboxResponse.of(
@@ -301,7 +308,7 @@ async def disconnect_mailbox(client: Client) -> MailboxResponse:
     )
 
 
-@router.get("/send")
+@router.get("/send", **SEE_SENDING)
 async def get_send_overview(client: Client) -> SendOverviewResponse:
     return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
@@ -321,7 +328,7 @@ class RunBody(BaseModel):
     template_id: UUID | None = None
 
 
-@router.post("/send/test")
+@router.post("/send/test", **CHANGE_EMAILS)
 async def send_test_email(client: Client, body: TestSendBody | None = None) -> TestSendResponse:
     """Send an email to the test address, to see how it looks. Contacts nobody."""
     chosen = body.template_id if body else None
@@ -330,7 +337,7 @@ async def send_test_email(client: Client, body: TestSendBody | None = None) -> T
     )
 
 
-@router.post("/send")
+@router.post("/send", **CHANGE_SENDING)
 async def send_to_leads(client: Client, body: RunBody | None = None) -> RunResponse:
     """Send what is due, up to today's limit. With a group or leads chosen, only first
     emails to those leads. In test mode it sends up to three samples to the test
@@ -346,14 +353,14 @@ async def send_to_leads(client: Client, body: RunBody | None = None) -> RunRespo
     return RunResponse.of(result, await client.sender.overview(client.tenant_id))
 
 
-@router.post("/send/start")
+@router.post("/send/start", **CHANGE_SENDING)
 async def start_sending(client: Client) -> SendOverviewResponse:
     """Let Sam send by itself, inside the sending hours and under the daily limit."""
     await client.sender.start(client.tenant_id, administrator=client.actor.administrator)
     return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
 
-@router.post("/send/pause")
+@router.post("/send/pause", **CHANGE_SENDING)
 async def pause_sending(client: Client) -> SendOverviewResponse:
     """Stop sending by itself. Settings, leads and history are kept."""
     await client.sender.pause(client.tenant_id, administrator=client.actor.administrator)

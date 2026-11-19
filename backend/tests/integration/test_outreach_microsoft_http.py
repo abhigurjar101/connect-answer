@@ -48,7 +48,19 @@ class Rig:
         self.client = client
         self.tenant_dbs = tenant_dbs
         self.microsoft = microsoft
-        self.role: str | None = "owner"
+        self.role = "owner"
+
+    @property
+    def role(self) -> str | None:
+        return self._role
+
+    @role.setter
+    def role(self, value: str | None) -> None:
+        """The person's role, in the control plane fake and in both organizations' own
+        databases, where the route permission check reads it."""
+        self._role = value
+        for tenant in (A, B):
+            self.tenant_dbs.set_role(tenant, USER, value)
 
     def call(self, method: str, path: str, body: Any = None, *, tenant: UUID = A) -> Any:
         headers = {

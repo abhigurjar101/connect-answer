@@ -41,6 +41,18 @@ class Feature:
 ORGANIZATION_SETUP = "organization.setup"
 ORGANIZATION_PEOPLE = "organization.people"
 
+SALES_AGENT_SETTINGS = "sales_agent.settings"
+SALES_AGENT_LEADS = "sales_agent.leads"
+SALES_AGENT_EMAILS = "sales_agent.emails"
+SALES_AGENT_BRAIN = "sales_agent.brain"
+SALES_AGENT_MAILBOX = "sales_agent.mailbox"
+SALES_AGENT_SENDING = "sales_agent.sending"
+SALES_AGENT_REPLIES = "sales_agent.replies"
+SALES_AGENT_REPORTS = "sales_agent.reports"
+
+BILLING_ACCOUNT = "billing.account"
+BILLING_EMPLOYEES = "billing.employees"
+
 FEATURES: tuple[Feature, ...] = (
     Feature(
         code="organization",
@@ -53,6 +65,32 @@ FEATURES: tuple[Feature, ...] = (
             Functionality(ORGANIZATION_PEOPLE, "People, their roles and invitations"),
         ),
     ),
+    Feature(
+        code="sales_agent",
+        module="outreach",
+        name="Sam, the sales agent",
+        functionalities=(
+            Functionality(SALES_AGENT_SETTINGS, "Sam's status, hiring Sam and Sam's settings"),
+            Functionality(SALES_AGENT_LEADS, "Leads, lead files and lead groups"),
+            Functionality(
+                SALES_AGENT_EMAILS, "Emails, follow-ups, writing style, drafts and test emails"
+            ),
+            Functionality(SALES_AGENT_BRAIN, "What Sam knows: facts, websites and questions"),
+            Functionality(SALES_AGENT_MAILBOX, "The mailbox Sam sends from"),
+            Functionality(SALES_AGENT_SENDING, "Sending to leads, and starting and pausing Sam"),
+            Functionality(SALES_AGENT_REPLIES, "Replies and hand-offs"),
+            Functionality(SALES_AGENT_REPORTS, "Reports and summaries"),
+        ),
+    ),
+    Feature(
+        code="billing",
+        module="plans",
+        name="Billing",
+        functionalities=(
+            Functionality(BILLING_ACCOUNT, "The billing page and the card on file"),
+            Functionality(BILLING_EMPLOYEES, "Hiring and cancelling AI employees"),
+        ),
+    ),
 )
 
 FUNCTIONALITIES: frozenset[str] = frozenset(
@@ -60,11 +98,44 @@ FUNCTIONALITIES: frozenset[str] = frozenset(
 )
 
 # What each system role starts with. Every role names every functionality, so a missing
-# entry can never be mistaken for a grant.
+# entry can never be mistaken for a grant. A member works with Sam's leads, emails, Brain
+# and replies, and sees the rest; hiring, settings, the mailbox, sending to leads and
+# sending the summary are for administrators, as they were before the catalog. So are
+# billing and hiring; a member sees which AI employees there are.
+_ADMINISTRATOR: dict[str, Level] = dict.fromkeys(
+    (
+        BILLING_ACCOUNT,
+        BILLING_EMPLOYEES,
+        ORGANIZATION_SETUP,
+        ORGANIZATION_PEOPLE,
+        SALES_AGENT_SETTINGS,
+        SALES_AGENT_LEADS,
+        SALES_AGENT_EMAILS,
+        SALES_AGENT_BRAIN,
+        SALES_AGENT_MAILBOX,
+        SALES_AGENT_SENDING,
+        SALES_AGENT_REPLIES,
+        SALES_AGENT_REPORTS,
+    ),
+    Level.WRITE,
+)
 ROLE_DEFAULTS: dict[str, dict[str, Level]] = {
-    "owner": {ORGANIZATION_SETUP: Level.WRITE, ORGANIZATION_PEOPLE: Level.WRITE},
-    "admin": {ORGANIZATION_SETUP: Level.WRITE, ORGANIZATION_PEOPLE: Level.WRITE},
-    "member": {ORGANIZATION_SETUP: Level.READ, ORGANIZATION_PEOPLE: Level.DENY},
+    "owner": dict(_ADMINISTRATOR),
+    "admin": dict(_ADMINISTRATOR),
+    "member": {
+        ORGANIZATION_SETUP: Level.READ,
+        ORGANIZATION_PEOPLE: Level.DENY,
+        SALES_AGENT_SETTINGS: Level.READ,
+        SALES_AGENT_LEADS: Level.WRITE,
+        SALES_AGENT_EMAILS: Level.WRITE,
+        SALES_AGENT_BRAIN: Level.WRITE,
+        SALES_AGENT_MAILBOX: Level.READ,
+        SALES_AGENT_SENDING: Level.READ,
+        SALES_AGENT_REPLIES: Level.WRITE,
+        SALES_AGENT_REPORTS: Level.READ,
+        BILLING_ACCOUNT: Level.DENY,
+        BILLING_EMPLOYEES: Level.READ,
+    },
 }
 
 

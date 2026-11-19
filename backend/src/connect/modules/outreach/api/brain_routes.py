@@ -16,6 +16,12 @@ from connect.modules.outreach.api.dependencies import (
     get_paid_sales,
     run_crawl,
 )
+from connect.modules.outreach.api.permissions import (
+    CHANGE_BRAIN,
+    CHANGE_EMAILS,
+    SEE_BRAIN,
+    SEE_EMAILS,
+)
 from connect.modules.outreach.application.brain import BrainView
 from connect.modules.outreach.domain.brain import FACT_KINDS, LIMITS, MAX_FACT, Fact, Source
 from connect.modules.outreach.domain.crawl import Crawl, Profile, TeamMember
@@ -141,12 +147,12 @@ class DraftResponse(BaseModel):
     left: int
 
 
-@router.get("/brain")
+@router.get("/brain", **SEE_BRAIN)
 async def get_brain(client: Client) -> BrainResponse:
     return BrainResponse.of(await client.brain.view(client.tenant_id))
 
 
-@router.post("/brain/facts", status_code=201)
+@router.post("/brain/facts", status_code=201, **CHANGE_BRAIN)
 async def add_fact(body: FactBody, client: Client) -> FactResponse:
     return FactResponse.of(
         await client.brain.add_fact(
@@ -155,7 +161,7 @@ async def add_fact(body: FactBody, client: Client) -> FactResponse:
     )
 
 
-@router.put("/brain/facts/{fact_id}")
+@router.put("/brain/facts/{fact_id}", **CHANGE_BRAIN)
 async def edit_fact(fact_id: UUID, body: FactBody, client: Client) -> FactResponse:
     return FactResponse.of(
         await client.brain.edit_fact(
@@ -164,12 +170,12 @@ async def edit_fact(fact_id: UUID, body: FactBody, client: Client) -> FactRespon
     )
 
 
-@router.delete("/brain/facts/{fact_id}", status_code=204)
+@router.delete("/brain/facts/{fact_id}", status_code=204, **CHANGE_BRAIN)
 async def delete_fact(fact_id: UUID, client: Client) -> None:
     await client.brain.delete_fact(client.tenant_id, fact_id)
 
 
-@router.post("/brain/learn")
+@router.post("/brain/learn", **CHANGE_BRAIN)
 async def learn(body: LearnBody, client: Client) -> LearnResponse:
     """Teach Sam from typed text, a document's text, or a public web page."""
     result = await client.brain.learn(
@@ -188,36 +194,36 @@ async def learn(body: LearnBody, client: Client) -> LearnResponse:
     )
 
 
-@router.delete("/brain/sources/{source_id}", status_code=204)
+@router.delete("/brain/sources/{source_id}", status_code=204, **CHANGE_BRAIN)
 async def forget_source(source_id: UUID, client: Client) -> None:
     """Forget a website or document and every fact learned from it."""
     await client.brain.forget_source(client.tenant_id, source_id)
 
 
-@router.post("/brain/ask")
+@router.post("/brain/ask", **SEE_BRAIN)
 async def ask_sam(body: AskBody, client: Client) -> AskResponse:
     """Ask Sam a question about the business. Sam answers only from what it was taught."""
     answer = await client.brain.ask(client.tenant_id, body.question)
     return AskResponse(answer=answer.text, known=answer.known)
 
 
-@router.get("/style")
+@router.get("/style", **SEE_EMAILS)
 async def get_style(client: Client) -> StyleResponse:
     return StyleResponse(rules=await client.brain.style(client.tenant_id))
 
 
-@router.put("/style")
+@router.put("/style", **CHANGE_EMAILS)
 async def save_style(body: StyleBody, client: Client) -> StyleResponse:
     return StyleResponse(rules=await client.brain.save_style(client.tenant_id, body.rules))
 
 
-@router.post("/style/learn")
+@router.post("/style/learn", **CHANGE_EMAILS)
 async def learn_style(body: SamplesBody, client: Client) -> StyleResponse:
     """Work out how the business writes from sample emails."""
     return StyleResponse(rules=await client.brain.learn_style(client.tenant_id, body.samples))
 
 
-@router.post("/email/draft")
+@router.post("/email/draft", **CHANGE_EMAILS)
 async def draft_email(body: DraftBody, client: Client) -> DraftResponse:
     """A first email written from the Brain and the writing style. It is not saved: the
     person reads it, edits it, and saves it as their own."""
@@ -311,7 +317,7 @@ class ProfileResponse(BaseModel):
         )
 
 
-@router.post("/brain/crawl", status_code=202)
+@router.post("/brain/crawl", status_code=202, **CHANGE_BRAIN)
 async def read_website(
     body: CrawlBody,
     client: Client,
@@ -329,7 +335,7 @@ async def read_website(
     return CrawlResponse.of(crawl)
 
 
-@router.get("/brain/profile")
+@router.get("/brain/profile", **SEE_BRAIN)
 async def business_profile(client: Client) -> ProfileResponse:
     return ProfileResponse.of(
         await client.crawler.profile(client.tenant_id),

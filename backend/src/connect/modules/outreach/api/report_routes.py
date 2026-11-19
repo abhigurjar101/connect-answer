@@ -17,6 +17,7 @@ from connect.modules.outreach.api.dependencies import (
     get_paid_sales,
     tenant_session,
 )
+from connect.modules.outreach.api.permissions import CHANGE_REPORTS, SEE_REPORTS
 from connect.modules.outreach.application.hot import HotLeads
 from connect.modules.outreach.application.tracking import (
     TrackingDesk,
@@ -94,7 +95,7 @@ class SummaryResponse(BaseModel):
     sent: bool
 
 
-@router.get("/report/today")
+@router.get("/report/today", **SEE_REPORTS)
 async def report_today(client: Client, include_scanners: bool = False) -> TotalsResponse:
     today = await client.report.today(client.tenant_id, include_scanners=include_scanners)
     totals = today.totals
@@ -109,7 +110,7 @@ async def report_today(client: Client, include_scanners: bool = False) -> Totals
     )
 
 
-@router.get("/report/contacts")
+@router.get("/report/contacts", **SEE_REPORTS)
 async def report_contacts(
     client: Client,
     q: Annotated[str, Query(max_length=100)] = "",
@@ -133,7 +134,7 @@ async def report_contacts(
     return ContactsResponse(items=[ContactResponse.of(row) for row in page.items], total=page.total)
 
 
-@router.get("/report.csv")
+@router.get("/report.csv", **SEE_REPORTS)
 async def report_csv(
     client: Client,
     q: Annotated[str, Query(max_length=100)] = "",
@@ -162,7 +163,7 @@ async def report_csv(
     )
 
 
-@router.post("/report/summary")
+@router.post("/report/summary", **CHANGE_REPORTS)
 async def send_summary_now(client: Client) -> SummaryResponse:
     """Send the summary email to the connected mailbox now."""
     if not client.actor.administrator:
@@ -337,7 +338,7 @@ class WeeklyListResponse(BaseModel):
     items: list[WeeklyListItem]
 
 
-@router.get("/reports")
+@router.get("/reports", **SEE_REPORTS)
 async def list_weekly_reports(client: Client) -> WeeklyListResponse:
     """Every weekly report Sam has written, newest first."""
     return WeeklyListResponse(
@@ -356,12 +357,12 @@ async def list_weekly_reports(client: Client) -> WeeklyListResponse:
     )
 
 
-@router.get("/reports/this-week")
+@router.get("/reports/this-week", **SEE_REPORTS)
 async def this_week_report(client: Client) -> WeeklyResponse:
     """The week so far. It is written down and emailed on Monday."""
     return WeeklyResponse.of(await client.weekly.this_week(client.tenant_id), kept=False)
 
 
-@router.get("/reports/{report_id}")
+@router.get("/reports/{report_id}", **SEE_REPORTS)
 async def get_weekly_report(report_id: UUID, client: Client) -> WeeklyResponse:
     return WeeklyResponse.of(await client.weekly.get(client.tenant_id, report_id))

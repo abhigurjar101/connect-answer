@@ -80,8 +80,20 @@ class Rig:
         self.tenant_dbs = tenant_dbs
         self.writer = writer
         self.pages = pages
-        self.role: str | None = "owner"
+        self.role = "owner"
         self.paid = True
+
+    @property
+    def role(self) -> str | None:
+        return self._role
+
+    @role.setter
+    def role(self, value: str | None) -> None:
+        """The person's role, in the control plane fake and in every organization's own
+        database, where the route permission check reads it."""
+        self._role = value
+        for tenant in (A, B, NOT_HIRED):
+            self.tenant_dbs.set_role(tenant, USER, value)
 
     def call(
         self,
