@@ -35,6 +35,7 @@ from connect.modules.concierge.infrastructure.lead_store import SqlLeadStore
 from connect.modules.concierge.infrastructure.voice_call_log import SqlVoiceCallLog
 from connect.modules.identity.api.dependencies import IdentityRuntime, sign_in_policy
 from connect.modules.identity.api.mfa_routes import router as mfa_router
+from connect.modules.identity.api.passkey_routes import router as passkey_router
 from connect.modules.identity.api.routes import router as identity_router
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
 from connect.modules.identity.infrastructure.people import SqlPeopleDirectory
@@ -184,6 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(identity_router, prefix="/api/v1")
     app.include_router(mfa_router, prefix="/api/v1")
+    app.include_router(passkey_router, prefix="/api/v1")
     app.include_router(tenant_router, prefix="/api/v1")
     app.include_router(tenant_setup_router, prefix="/api/v1")
     app.include_router(staff_router, prefix="/api/v1")

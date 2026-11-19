@@ -48,6 +48,8 @@ export {
   type HydraLoginResult,
 } from "./bff";
 
+export { createPasskey, passkeyCancelled, passkeysSupported, getPasskey } from "./passkey";
+
 /**
  * Holds the snapshot and tells subscribers when it changes. `unknown` until a page that
  * needs the session asks, so a visitor on a public page makes no session request.

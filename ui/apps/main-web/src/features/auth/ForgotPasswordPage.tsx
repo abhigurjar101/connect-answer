@@ -25,7 +25,7 @@ export function ForgotPasswordPage() {
     event.preventDefault();
     const badCode = looksLikeCode(organization)
       ? undefined
-      : "Enter your organization code, for example CA-7KQ2M9XA.";
+      : "Enter your organization code. You'll find it in your welcome email.";
     setOrganizationError(badCode);
     const found = emailError(email);
     setError(found);
@@ -85,7 +85,7 @@ export function ForgotPasswordPage() {
           autoComplete="organization"
           autoCapitalize="characters"
           spellCheck={false}
-          placeholder="CA-7KQ2M9XA"
+          placeholder="CA-XXXXXXXX"
           hint="It's in your welcome email."
           value={organization}
           error={organizationError}

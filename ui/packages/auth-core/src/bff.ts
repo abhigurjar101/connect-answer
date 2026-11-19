@@ -7,6 +7,7 @@
  *   GET  {bff}/bff/organization?code  200 { code, name } | 404: the organization a code names
  *   POST {bff}/bff/hydra/login     the login page answers Hydra's login challenge
  *   POST {bff}/bff/hydra/login/mfa the code step, for people with an authenticator app
+ *   POST {bff}/bff/hydra/login/passkey[/options]  sign in with a passkey alone (D40)
  *   POST {bff}/bff/logout          { logout_url }
  *   *    {bff}/bff/api/<path>      the API, with `X-Connect-Bff: 1` on every write
  *
@@ -170,6 +171,50 @@ export function createBffClient(options: BffClientOptions = {}) {
             login_challenge: input.loginChallenge,
             mfa_ticket: input.ticket,
             code: input.code.trim(),
+          }),
+        });
+      } catch {
+        return NETWORK;
+      }
+      return readLoginAnswer(response);
+    },
+
+    /**
+     * What the browser needs to sign in with a passkey for this organization (D40), and the
+     * ticket that goes back with the answer. Null when the code names no open organization.
+     */
+    async passkeyOptions(input: {
+      loginChallenge: string;
+      organization: string;
+    }): Promise<{ options: Record<string, unknown>; ticket: string } | null> {
+      const response = await doFetch(`${base}/bff/hydra/login/passkey/options`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
+        body: JSON.stringify({ login_challenge: input.loginChallenge, organization: input.organization.trim() }),
+      });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`bff passkey options returned ${response.status}`);
+      const body = (await response.json()) as { options: Record<string, unknown>; passkey_ticket: string };
+      return { options: body.options, ticket: body.passkey_ticket };
+    },
+
+    /** Signs in with the passkey the device chose. */
+    async submitPasskey(input: {
+      loginChallenge: string;
+      ticket: string;
+      credential: Record<string, unknown>;
+    }): Promise<HydraLoginResult> {
+      let response: Response;
+      try {
+        response = await doFetch(`${base}/bff/hydra/login/passkey`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
+          body: JSON.stringify({
+            login_challenge: input.loginChallenge,
+            passkey_ticket: input.ticket,
+            credential: input.credential,
           }),
         });
       } catch {

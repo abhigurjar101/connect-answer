@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
 import { ArrowIcon } from "@connect/ui-web";
 import { PasswordChecklist, PasswordField } from "./AuthField";
 import { AuthLayout } from "./AuthLayout";
 import { ApiError, messageOf, resetPassword, takeLinkFromHash } from "./api";
-import type { LoginLocationState } from "./LoginPage";
+import { bff } from "../../lib/api";
+import { keepNotice } from "./loginNotice";
 import { rememberOrganization } from "./organization";
 import { newPasswordError } from "./validation";
 
@@ -19,7 +20,6 @@ function linkForThisPage(): { token: string; organization: string } {
 }
 
 export function ResetPasswordPage() {
-  const navigate = useNavigate();
   const [{ token, organization }] = useState(linkForThisPage);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -38,10 +38,10 @@ export function ResetPasswordPage() {
       await resetPassword(organization, token, password);
       rememberOrganization(organization);
       pageLink = { token: "", organization: "" };
-      const state: LoginLocationState = {
-        notice: "Your password is changed. Sign in with the new one.",
-      };
-      void navigate("/login", { replace: true, state });
+      // Straight to a new sign-in: a session this browser still had is being ended, and
+      // must not carry the person back into the workspace.
+      keepNotice("Your password is changed. Sign in with the new one.");
+      bff.startLogin("/app");
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "invalid_token") {
         setExpired(true);

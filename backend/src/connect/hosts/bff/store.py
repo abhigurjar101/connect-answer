@@ -216,3 +216,15 @@ class BffStore:
             await session.commit()
         count = getattr(result, "rowcount", 0)
         return count if isinstance(count, int) else 0
+
+
+async def end_sessions_for(platform: async_sessionmaker[AsyncSession], user_id: UUID) -> int:
+    """Sign a person out of every browser: their BFF sessions, and with them the only copy
+    of their tokens. Used when the password changes."""
+    async with platform() as session:
+        result = await session.execute(
+            text("DELETE FROM bff_session WHERE user_id = :user"), {"user": user_id}
+        )
+        await session.commit()
+    count = getattr(result, "rowcount", 0)
+    return count if isinstance(count, int) else 0

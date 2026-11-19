@@ -9,6 +9,8 @@ grants nothing itself: who may do what is decided by the API on every call.
     GET  /bff/hydra/login                  Hydra asks who this is → the login page
     POST /bff/hydra/login                  the login page sends email, password, tenant
     POST /bff/hydra/login/mfa              the code step, for people with an authenticator
+    POST /bff/hydra/login/passkey/options  ask the browser for a passkey
+    POST /bff/hydra/login/passkey          sign in with the passkey alone
     GET  /bff/hydra/consent                first-party: consent granted, tenant put in tokens
     GET  /bff/hydra/logout                 Hydra's logout step
     GET  /bff/callback                     code → tokens → session cookie
@@ -38,7 +40,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.hosts.api.errors import install_error_handlers
-from connect.hosts.bff import mfa_ticket
+from connect.hosts.bff import mfa_ticket, passkey_ticket
 from connect.hosts.bff.hydra import HydraClient, expires_soon, pkce_pair
 from connect.hosts.bff.store import BffSession, BffStore
 from connect.modules.identity.api.dependencies import (
@@ -50,9 +52,15 @@ from connect.modules.identity.api.dependencies import (
 )
 from connect.modules.identity.application.commands import SignInCommand
 from connect.modules.identity.application.mfa import Mfa, SignInSecondStep
+from connect.modules.identity.application.passkeys import PasskeySignIn, new_challenge
 from connect.modules.identity.infrastructure.mfa_store import SqlMfaStore
+from connect.modules.identity.infrastructure.passkey_store import SqlPasskeyStore
+from connect.modules.identity.infrastructure.passkey_verifier import passkey_verifier
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
-from connect.modules.identity.infrastructure.repository import SqlAuthEventLog
+from connect.modules.identity.infrastructure.repository import (
+    SqlAuthEventLog,
+    SqlUserRepository,
+)
 from connect.modules.tenants.infrastructure.invitation_desk import SqlInvitationDesk
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
 from connect.modules.tenants.infrastructure.staff_repository import SqlOrganizationInvitationDesk
@@ -112,6 +120,18 @@ class MfaBody(BaseModel):
     mfa_ticket: str = Field(max_length=1000)
     # Six digits from the app, or a recovery code such as "abcde-fghjk".
     code: str = Field(min_length=6, max_length=20)
+
+
+class PasskeyOptionsBody(BaseModel):
+    login_challenge: str = Field(max_length=4096)
+    organization: str = Field(min_length=3, max_length=40)
+
+
+class PasskeyBody(BaseModel):
+    login_challenge: str = Field(max_length=4096)
+    passkey_ticket: str = Field(max_length=1000)
+    # The browser's PublicKeyCredential (an assertion) as JSON.
+    credential: dict[str, Any]
 
 
 def _mfa(session: AsyncSession) -> Mfa:
@@ -321,6 +341,60 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return {"redirect_to": redirect}
 
+    @app.post("/bff/hydra/login/passkey/options")
+    async def hydra_login_passkey_options(body: PasskeyOptionsBody, bff: BffDep) -> dict[str, Any]:
+        """What the browser needs to sign in with a passkey for this organization (D40)."""
+        record = await accessible_organization(bff.settings, body.organization)
+        verifier = passkey_verifier(bff.settings)
+        challenge = new_challenge()
+        ticket = passkey_ticket.issue(
+            bff.box,
+            passkey_ticket.Ticket(tenant_id=record.id, tenant_key=record.key, challenge=challenge),
+            login_challenge=body.login_challenge,
+            now=utcnow(),
+        )
+        return {"options": verifier.request_options(challenge=challenge), "passkey_ticket": ticket}
+
+    @app.post("/bff/hydra/login/passkey")
+    async def hydra_login_passkey(
+        request: Request, body: PasskeyBody, bff: BffDep
+    ) -> dict[str, Any]:
+        """Sign in with a passkey. The device checked the person (fingerprint, face or PIN),
+        so neither a password nor a code from an app is asked for."""
+        ticket = passkey_ticket.read(
+            bff.box, body.passkey_ticket, login_challenge=body.login_challenge, now=utcnow()
+        )
+        if ticket is None:
+            raise UnauthorizedError("this sign-in has expired. Start again")
+        client = request.client.host if request.client else ""
+        role = None
+        async with organization_session(bff.settings, ticket.tenant_id) as session:
+            result = await PasskeySignIn(
+                store=SqlPasskeyStore(session),
+                verifier=passkey_verifier(bff.settings),
+                users=SqlUserRepository(session),
+                events=SqlAuthEventLog(session),
+                policy=sign_in_policy(bff.settings),
+            ).execute(body.credential, challenge=ticket.challenge, client_key=client)
+            if result.user is not None:
+                role = await session.scalar(
+                    text("SELECT role FROM user_role WHERE user_id = :user"),
+                    {"user": result.user.id},
+                )
+        if result.outcome == "throttled":
+            raise RateLimitedError("too many attempts; try again later")
+        if result.outcome != "passed" or result.user is None or role is None:
+            raise UnauthorizedError("that passkey is not set up for this organization")
+        redirect = await asyncio.to_thread(
+            bff.hydra.accept_login,
+            body.login_challenge,
+            subject=str(result.user.id),
+            tenant_key=ticket.tenant_key,
+            # Proof of a device key plus the device's own check of the person (RFC 8176).
+            amr=["hwk", "user"],
+        )
+        return {"redirect_to": redirect}
+
     @app.get("/bff/hydra/consent")
     async def hydra_consent(bff: BffDep, consent_challenge: str) -> RedirectResponse:
         found = await asyncio.to_thread(bff.hydra.consent_request, consent_challenge)
@@ -445,13 +519,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await bff.store.delete_for(hydra_sid=sid, user_id=None if sid else user_id)
         return Response(status_code=200)
 
-    # The API, as the signed-in person
+    # The API, as the signed-in person, or as nobody for the signed-out account pages
+    # (forgot and reset password, register, verify email, invitations). The BFF grants
+    # nothing: without a session the call goes on without a token and the API answers 401
+    # wherever sign-in is needed.
 
     @app.api_route("/bff/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def proxy(path: str, request: Request, bff: BffDep) -> Response:
         require_csrf(request)
-        found = await current(request, bff)
-        headers = {"authorization": f"Bearer {found.tokens.access_token}"}
+        try:
+            found: BffSession | None = await current(request, bff)
+        except UnauthorizedError:
+            found = None
+        headers: dict[str, str] = {}
+        if found is not None:
+            headers["authorization"] = f"Bearer {found.tokens.access_token}"
+        # The API checks where a change came from, and counts attempts per caller address.
+        origin = request.headers.get("origin", "")
+        if origin in bff.settings.cors_origin_list:
+            headers["origin"] = origin
+        if request.client:
+            headers["x-forwarded-for"] = request.client.host
         for name in (
             "content-type",
             "idempotency-key",

@@ -1,5 +1,5 @@
 import { createCookieSessionAdapter, SessionStore } from "@connect/auth-core";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,8 +10,15 @@ const bff = vi.hoisted(() => ({
   submitLogin: vi.fn(),
   submitMfa: vi.fn(),
   organization: vi.fn(),
+  passkeyOptions: vi.fn(),
+  submitPasskey: vi.fn(),
   rewriteApiPath: (path: string) => path,
 }));
+const device = vi.hoisted(() => ({ getPasskey: vi.fn(), supported: false }));
+vi.mock("@connect/auth-core", async (original) => {
+  const actual = await original<typeof import("@connect/auth-core")>();
+  return { ...actual, getPasskey: device.getPasskey, passkeysSupported: () => device.supported };
+});
 vi.mock("../../lib/api", async (original) => {
   const actual = await original<typeof import("../../lib/api")>();
   return { ...actual, bff };
@@ -28,6 +35,7 @@ Object.defineProperty(window, "location", {
 afterEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  device.supported = false;
 });
 
 function renderAt(entry: string | { pathname: string; search?: string; state?: unknown }, signedIn = false) {
@@ -67,6 +75,15 @@ describe("BffLoginPage", () => {
   it("starts the BFF flow with return_to when nobody is signed in", async () => {
     renderAt({ pathname: "/login", state: { from: "/app/users?tab=1" } });
     await waitFor(() => expect(bff.startLogin).toHaveBeenCalledWith("/app/users?tab=1"));
+  });
+
+  it("keeps a notice such as a changed password across the trip to Hydra", async () => {
+    renderAt({ pathname: "/login", state: { notice: "Your password is changed. Sign in with the new one." } });
+    await waitFor(() => expect(bff.startLogin).toHaveBeenCalled());
+    cleanup();
+    renderAt(`/login${challenge}`);
+    expect(await screen.findByText("Your password is changed. Sign in with the new one.")).toBeTruthy();
+    expect(window.sessionStorage.getItem("connect.login.notice")).toBeNull();
   });
 
   it("goes straight to the workspace when the BFF session is live", async () => {
@@ -171,5 +188,55 @@ describe("BffLoginPage", () => {
     renderAt(`/login${challenge}`);
     await fillAndSubmit();
     expect(await screen.findByText(shown)).toBeTruthy();
+  });
+
+  describe("with a passkey", () => {
+    async function choosePasskey(code = "CA-NC72969C") {
+      device.supported = true;
+      bff.organization.mockResolvedValue({ code, name: "Acme DME" });
+      renderAt(`/login${challenge}`);
+      fireEvent.change(await screen.findByLabelText("Organization code"), { target: { value: code } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    }
+
+    it("signs in with the organization code and a passkey, no password", async () => {
+      bff.passkeyOptions.mockResolvedValue({ options: { challenge: "abc" }, ticket: "t1" });
+      device.getPasskey.mockResolvedValue({ id: "cred" });
+      bff.submitPasskey.mockResolvedValue({ kind: "redirect", redirectTo: "http://hydra.test/next" });
+      await choosePasskey();
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("http://hydra.test/next"));
+      expect(bff.passkeyOptions).toHaveBeenCalledWith({ loginChallenge: "c".repeat(2000), organization: "CA-NC72969C" });
+      expect(device.getPasskey).toHaveBeenCalledWith({ challenge: "abc" });
+      expect(bff.submitPasskey).toHaveBeenCalledWith({
+        loginChallenge: "c".repeat(2000),
+        ticket: "t1",
+        credential: { id: "cred" },
+      });
+      expect(bff.submitLogin).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem("connect.organization")).toBe("CA-NC72969C");
+    });
+
+    it("explains a passkey this organization doesn't know", async () => {
+      bff.passkeyOptions.mockResolvedValue({ options: {}, ticket: "t1" });
+      device.getPasskey.mockResolvedValue({ id: "cred" });
+      bff.submitPasskey.mockResolvedValue({ kind: "error", status: 401, code: "unauthorized", message: "no" });
+      await choosePasskey();
+      expect(await screen.findByText(/That passkey isn't set up for this organization/)).toBeTruthy();
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it("says so when the device prompt is cancelled", async () => {
+      bff.passkeyOptions.mockResolvedValue({ options: {}, ticket: "t1" });
+      device.getPasskey.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
+      await choosePasskey();
+      expect(await screen.findByText(/Passkey sign-in was cancelled/)).toBeTruthy();
+      expect(bff.submitPasskey).not.toHaveBeenCalled();
+    });
+
+    it("hides the button where the browser can't use passkeys", async () => {
+      renderAt(`/login${challenge}`);
+      await screen.findByLabelText("Organization code");
+      expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
+    });
   });
 });

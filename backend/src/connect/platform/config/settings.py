@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     # Where relative return paths after sign-in go. Empty: the BFF's own origin, which is
     # right in production (the app and /bff share an origin). Locally: main-web's address.
     bff_app_url: str = ""
+    # The passkey relying party (D40): the domain passkeys belong to. Empty: the login page's
+    # host. Passkeys work only on the web origins in `cors_origins` under that domain.
+    passkey_rp_id: str = ""
     # Process settings the container images set (deploy/). Locally the API listens on 8000
     # and the BFF on the port in `bff_public_url`.
     http_port: int | None = None
@@ -238,6 +241,21 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def passkey_rp(self) -> str:
+        return (self.passkey_rp_id or urlparse(self.login_page_url).hostname or "").lower()
+
+    @property
+    def passkey_origins(self) -> list[str]:
+        """Our web origins on the relying party's domain, where passkeys are made and used."""
+        rp = self.passkey_rp
+        found: list[str] = []
+        for origin in self.cors_origin_list:
+            host = (urlparse(origin).hostname or "").lower()
+            if rp and (host == rp or host.endswith(f".{rp}")):
+                found.append(origin.rstrip("/"))
+        return found
 
     @property
     def free_hire_email_set(self) -> frozenset[str]:

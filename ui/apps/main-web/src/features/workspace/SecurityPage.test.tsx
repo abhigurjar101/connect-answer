@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   confirmAuthenticator: vi.fn(),
   replaceRecoveryCodes: vi.fn(),
   turnOffAuthenticator: vi.fn(),
+  fetchPasskeys: vi.fn(() => Promise.resolve({ passkeys: [] })),
 }));
 vi.mock("./api", async (original) => {
   const actual = await original<typeof import("./api")>();

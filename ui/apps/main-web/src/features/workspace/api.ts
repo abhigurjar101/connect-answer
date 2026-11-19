@@ -208,6 +208,27 @@ export const replaceRecoveryCodes = (code: string) =>
 export const turnOffAuthenticator = (code: string) =>
   apiCall<MfaStatus>("/auth/mfa/authenticator/off", { method: "POST", body: { code } });
 
+/** The signed-in person's passkeys (D40). */
+export interface PasskeyItem {
+  id: string;
+  name: string;
+  /** Kept in a password manager or phone account, so it survives a lost device. */
+  synced: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export const fetchPasskeys = () => apiCall<{ passkeys: PasskeyItem[] }>("/auth/passkeys");
+
+export const passkeyCreationOptions = () =>
+  apiCall<{ options: Record<string, unknown> }>("/auth/passkeys/options", { method: "POST" });
+
+export const addPasskey = (input: { name: string; credential: Record<string, unknown>; code: string }) =>
+  apiCall<PasskeyItem>("/auth/passkeys", { method: "POST", body: input });
+
+export const removePasskey = (id: string) =>
+  apiCall<void>(`/auth/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" });
+
 export interface CardForm {
   enabled: boolean;
   public_key: string;

@@ -13,6 +13,7 @@ import {
   type MfaStatus,
 } from "./api";
 import { Field } from "./fields";
+import { PasskeysSection } from "./PasskeysSection";
 import { QrCode } from "./QrCode";
 
 type Step =
@@ -115,7 +116,7 @@ export function SecurityPage() {
       <h1>Sign-in security</h1>
       <p className="lede">
         Two-step sign-in asks for a code from an app on your phone after your password, so a
-        stolen password alone cannot get into your account.
+        stolen password alone cannot get into your account. A passkey does both in one step.
       </p>
 
       {error ? (
@@ -178,6 +179,8 @@ export function SecurityPage() {
           </div>
         </div>
       ) : null}
+
+      {status && step.kind === "status" ? <PasskeysSection authenticatorOn={status.authenticator} /> : null}
 
       {step.kind === "setup" ? (
         <form className="ws-form ws-security" onSubmit={confirm} noValidate>

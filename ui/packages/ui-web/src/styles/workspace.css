@@ -595,6 +595,34 @@
   background: var(--az-canvas);
 }
 
+/* Passkeys: one row each, with its name, where it is kept and when it was used. */
+.ws-passkeys {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-line);
+}
+
+.ws-passkeys li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.ws-passkeys strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ws-passkeys .ws-actions {
+  margin: 0;
+}
+
 .ws-callout {
   padding: 10px var(--space-4);
   border-radius: 2px;

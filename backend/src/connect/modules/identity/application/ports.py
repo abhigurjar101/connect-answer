@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
+from connect.modules.identity.domain.passkey import NewCredential, Passkey
 from connect.modules.identity.domain.registration import PendingRegistration
 from connect.modules.identity.domain.session import UserSession
 from connect.modules.identity.domain.token import TokenPurpose, UserToken
@@ -128,6 +129,67 @@ class MfaStore(Protocol):
         ...
 
     async def recovery_codes_left(self, user_id: UUID) -> int: ...
+
+
+class PasskeyStore(Protocol):
+    """A person's passkeys, in the organization's own database (t_0007)."""
+
+    async def for_user(self, user_id: UUID) -> list[Passkey]: ...
+
+    async def by_credential(self, credential_id: bytes) -> Passkey | None: ...
+
+    async def add(self, passkey: Passkey) -> bool:
+        """False when that device key is already registered."""
+        ...
+
+    async def used(self, passkey_id: UUID, *, sign_count: int, now: datetime) -> None: ...
+
+    async def remove(self, user_id: UUID, passkey_id: UUID) -> bool: ...
+
+    async def keep_challenge(
+        self, user_id: UUID, challenge: bytes, *, expires_at: datetime
+    ) -> None:
+        """The challenge for one new passkey. Earlier ones for this person are dropped."""
+        ...
+
+    async def take_challenge(self, user_id: UUID, *, now: datetime) -> bytes | None:
+        """The waiting challenge, removed so it works once; None when there is none left."""
+        ...
+
+
+class PasskeyVerifier(Protocol):
+    """WebAuthn checks for one relying party (our sign-in domain and web origins). Raises
+    `ValidationError` for anything that does not check out."""
+
+    def creation_options(
+        self,
+        *,
+        user_handle: bytes,
+        user_name: str,
+        display_name: str,
+        challenge: bytes,
+        exclude: list[bytes],
+    ) -> dict[str, Any]: ...
+
+    def verify_creation(self, credential: dict[str, Any], *, challenge: bytes) -> NewCredential: ...
+
+    def request_options(self, *, challenge: bytes) -> dict[str, Any]: ...
+
+    def credential_id(self, credential: dict[str, Any]) -> bytes:
+        """The device key an assertion names, before it is checked."""
+        ...
+
+    def verify_assertion(
+        self,
+        credential: dict[str, Any],
+        *,
+        challenge: bytes,
+        public_key: bytes,
+        sign_count: int,
+        user_handle: bytes,
+    ) -> int:
+        """Check the signature; returns the device's new counter."""
+        ...
 
 
 class PasswordHasher(Protocol):

@@ -1,3 +1,4 @@
+import { getPasskey, passkeyCancelled, passkeysSupported } from "@connect/auth-core";
 import { signInSchema, useZodForm, type SignInValues } from "@connect/forms";
 import { safeReturnPath } from "@connect/route-manifest";
 import { ArrowIcon } from "@connect/ui-web";
@@ -10,6 +11,7 @@ import { AuthField, PasswordField } from "./AuthField";
 import { AuthLayout } from "./AuthLayout";
 import { CheckEmail } from "./CheckEmail";
 import type { LoginLocationState } from "./LoginPage";
+import { dropNotice, keepNotice, keptNotice } from "./loginNotice";
 import { looksLikeCode, normalizeCode, recallOrganization, rememberOrganization } from "./organization";
 
 const SIGNIN_FAILED = "Sign-in did not complete. Try again.";
@@ -44,7 +46,9 @@ export function BffLoginPage() {
 
   const form = useZodForm(signInSchema, { defaultValues: { email: "", password: "" } });
   const { errors, isSubmitting } = form.formState;
-  const [notice, setNotice] = useState(failed ? SIGNIN_FAILED : (state.notice ?? ""));
+  const [notice, setNotice] = useState(() =>
+    failed ? SIGNIN_FAILED : (state.notice ?? (challenge ? keptNotice() : "")),
+  );
   // Each organization keeps its own accounts (D30): name it first (D33).
   const [organization, setOrganization] = useState(recallOrganization);
   const [organizationName, setOrganizationName] = useState("");
@@ -55,18 +59,22 @@ export function BffLoginPage() {
   const [mfaCode, setMfaCode] = useState("");
   const [recovery, setRecovery] = useState(false);
   const [mfaBusy, setMfaBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [canUsePasskey] = useState(passkeysSupported);
   const started = useRef(false);
 
   useEffect(() => {
     if (!challenge) load();
+    else dropNotice();
   }, [challenge, load]);
 
   // No challenge and nobody signed in: start the flow once, unless the last try failed.
   useEffect(() => {
     if (challenge || failed || started.current || status !== "signed_out") return;
     started.current = true;
+    if (state.notice) keepNotice(state.notice);
     bff.startLogin(returnTo);
-  }, [challenge, failed, status, returnTo]);
+  }, [challenge, failed, status, returnTo, state.notice]);
 
   if (!challenge && status === "signed_in") return <Navigate to={returnTo} replace />;
 
@@ -75,7 +83,7 @@ export function BffLoginPage() {
     const code = normalizeCode(raw);
     setOrganizationName("");
     if (!looksLikeCode(code)) {
-      setOrganizationError("Enter your organization code, for example CA-7KQ2M9XA.");
+      setOrganizationError("Enter your organization code. You'll find it in your welcome email.");
       return null;
     }
     try {
@@ -121,6 +129,45 @@ export function BffLoginPage() {
   };
 
   const submit = form.handleSubmit((values) => send(values));
+
+  /** The organization code and a passkey, no password (D40). */
+  const signInWithPasskey = async () => {
+    setNotice("");
+    const code = await resolve(organization);
+    if (code === null) return;
+    setPasskeyBusy(true);
+    try {
+      const asked = await bff.passkeyOptions({ loginChallenge: challenge, organization: code });
+      if (asked === null) {
+        setOrganizationError("We don't recognize that organization code. Check it and try again.");
+        return;
+      }
+      const credential = await getPasskey(asked.options);
+      const result = await bff.submitPasskey({ loginChallenge: challenge, ticket: asked.ticket, credential });
+      if (result.kind === "redirect") {
+        rememberOrganization(code);
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      if (result.kind === "error" && result.status === 401) {
+        setNotice(
+          /expired/i.test(result.message)
+            ? "That took too long. Try again."
+            : "That passkey isn't set up for this organization. Sign in with your password, then add a passkey under Your account.",
+        );
+        return;
+      }
+      if (result.kind === "error") setNotice(messageFor(result.status, result.code, result.message));
+    } catch (caught) {
+      setNotice(
+        passkeyCancelled(caught)
+          ? "Passkey sign-in was cancelled. Try again, or use your password."
+          : "We couldn't use a passkey on this device. Sign in with your password instead.",
+      );
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
 
   const sendCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -280,7 +327,7 @@ export function BffLoginPage() {
           autoComplete="organization"
           autoCapitalize="characters"
           spellCheck={false}
-          placeholder="CA-7KQ2M9XA"
+          placeholder="CA-XXXXXXXX"
           value={organization}
           error={organizationError || undefined}
           hint={organizationName ? `Signing in to ${organizationName}` : undefined}
@@ -319,6 +366,20 @@ export function BffLoginPage() {
           {isSubmitting ? null : <ArrowIcon />}
         </button>
       </form>
+
+      {canUsePasskey ? (
+        <>
+          <p className="auth-divider">or</p>
+          <button
+            type="button"
+            className="button button-secondary button-lg auth-submit"
+            disabled={passkeyBusy || isSubmitting}
+            onClick={() => void signInWithPasskey()}
+          >
+            {passkeyBusy ? "Waiting for your passkey..." : "Sign in with a passkey"}
+          </button>
+        </>
+      ) : null}
 
       <p className="auth-switch">
         New to Connect Answer? <Link to="/register">Register your organization</Link>
