@@ -695,6 +695,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "read"
         }
       }
     },
@@ -738,6 +742,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "read"
         }
       }
     },
@@ -790,6 +798,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "write"
         }
       }
     },
@@ -834,6 +846,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "write"
         }
       }
     },
@@ -877,6 +893,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "read"
         }
       },
       "put": {
@@ -929,6 +949,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "write"
         }
       }
     },
@@ -976,6 +1000,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "read"
         }
       },
       "post": {
@@ -1027,6 +1055,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "write"
         }
       }
     },
@@ -1090,6 +1122,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "write"
         }
       },
       "delete": {
@@ -1134,6 +1170,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.setup",
+          "level": "write"
         }
       }
     },
@@ -1177,6 +1217,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "read"
         }
       }
     },
@@ -1230,6 +1274,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
         }
       }
     },
@@ -1283,6 +1331,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
         }
       }
     },
@@ -1336,6 +1388,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
         }
       }
     },
@@ -1399,6 +1455,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
         }
       },
       "delete": {
@@ -1450,6 +1510,10 @@
               }
             }
           }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
         }
       }
     },

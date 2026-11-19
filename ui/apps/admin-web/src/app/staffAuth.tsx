@@ -1,5 +1,5 @@
 import { ApiError, createApiClient, type RequestOptions } from "@connect/api-client";
-import { hasPermission } from "@connect/permissions";
+import { hasStaffPermission } from "@connect/permissions";
 import {
   createContext,
   useCallback,
@@ -183,7 +183,7 @@ export function StaffProvider({ children }: { children: ReactNode }) {
       status,
       mode,
       me,
-      can: (permission) => hasPermission(me?.permissions, permission),
+      can: (permission) => hasStaffPermission(me?.permissions, permission),
       call,
       signIn,
       signOut,

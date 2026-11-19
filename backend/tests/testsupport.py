@@ -23,6 +23,7 @@ from sqlalchemy import Engine, create_engine, pool, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from connect.modules.tenants.infrastructure.fleet import sync_catalog
 from connect.platform.config.settings import Settings
 from connect.platform.persistence import migrations
 from connect.platform.persistence.databases import shared_engine
@@ -159,6 +160,8 @@ def prepare_template(server: str, name: str) -> None:
             f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {TENANT_ROLE}",
         ):
             connection.exec_driver_sql(statement)
+        # As the fleet runner does after every migration.
+        sync_catalog(connection)
     engine.dispose()
 
 

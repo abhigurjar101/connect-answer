@@ -43,6 +43,18 @@ export function hasPermission(
   return levelOf(snapshot, code) >= level && level > AccessLevel.deny;
 }
 
+/**
+ * Staff permissions (`tenants.read`, `billing.manage`, …) come from Entra app roles, not
+ * from the tenant catalog, so their codes are plain strings checked against `/admin/me`.
+ */
+export function hasStaffPermission(
+  snapshot: PermissionSnapshot | null | undefined,
+  code: string,
+  level: AccessLevel = AccessLevel.read,
+): boolean {
+  return levelOf(snapshot, code) >= level && level > AccessLevel.deny;
+}
+
 /** True when the API declares this code. Used by tests and the contract gate. */
 export function isDeclared(code: string): boolean {
   return Object.prototype.hasOwnProperty.call(PERMISSION_CATALOG, code);

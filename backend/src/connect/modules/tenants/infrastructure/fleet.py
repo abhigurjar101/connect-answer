@@ -35,6 +35,7 @@ from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.persistence import migrations
 from connect.platform.secrets.store import SecretStore
+from connect.platform.security.catalog import FEATURES, ROLE_DEFAULTS
 from connect.platform.tenancy.context import apply_session_context_sync
 from connect.platform.tenancy.registry import DatabaseRole, credential_name
 
@@ -333,6 +334,7 @@ class Fleet:
                 ]
                 for statement in statements:
                     connection.exec_driver_sql(statement)
+                sync_catalog(connection)
         finally:
             engine.dispose()
         return migrations.current(url)
@@ -377,6 +379,13 @@ class Fleet:
         try:
             with engine.connect() as connection:
                 self._apply_timeouts(connection, key)
+        finally:
+            engine.dispose()
+        # A release can change the permission catalog without a tenant migration.
+        engine = create_engine(self.role_url(key, "migrate"), poolclass=pool.NullPool)
+        try:
+            with engine.begin() as connection:
+                sync_catalog(connection)
         finally:
             engine.dispose()
 
@@ -445,6 +454,58 @@ class Fleet:
                 {"key": key},
             )
             session.commit()
+
+
+def sync_catalog(connection: Connection) -> None:
+    """Copy the permission catalog into one tenant database (blueprint 09 §1).
+
+    Features and functionalities are upserted; ones no longer in code are marked inactive,
+    never deleted, so grants that name them stay valid. Each system role's defaults are
+    inserted only where the organization has no grant yet, so its own changes are kept.
+    """
+    features = [{"code": item.code, "module": item.module, "name": item.name} for item in FEATURES]
+    functionalities = [
+        {"code": item.code, "feature": feature.code, "name": item.name}
+        for feature in FEATURES
+        for item in feature.functionalities
+    ]
+    connection.execute(
+        text(
+            "INSERT INTO auth_feature (code, module, name, is_active, synced_at)"
+            " VALUES (:code, :module, :name, true, now()) ON CONFLICT (code) DO UPDATE SET"
+            " module = excluded.module, name = excluded.name, is_active = true,"
+            " synced_at = now()"
+        ),
+        features,
+    )
+    connection.execute(
+        text(
+            "INSERT INTO auth_functionality (code, feature_code, name, is_active, synced_at)"
+            " VALUES (:code, :feature, :name, true, now()) ON CONFLICT (code) DO UPDATE SET"
+            " feature_code = excluded.feature_code, name = excluded.name, is_active = true,"
+            " synced_at = now()"
+        ),
+        functionalities,
+    )
+    connection.execute(
+        text("UPDATE auth_functionality SET is_active = false WHERE NOT (code = ANY(:codes))"),
+        {"codes": [item["code"] for item in functionalities]},
+    )
+    connection.execute(
+        text("UPDATE auth_feature SET is_active = false WHERE NOT (code = ANY(:codes))"),
+        {"codes": [item["code"] for item in features]},
+    )
+    connection.execute(
+        text(
+            "INSERT INTO role_permission (role_code, functionality_code, level)"
+            " VALUES (:role, :code, :level) ON CONFLICT DO NOTHING"
+        ),
+        [
+            {"role": role, "code": code, "level": int(level)}
+            for role, grants in ROLE_DEFAULTS.items()
+            for code, level in grants.items()
+        ],
+    )
 
 
 def new_tenant_key(slug: str) -> str:
