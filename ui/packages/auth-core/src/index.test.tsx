@@ -160,6 +160,26 @@ describe("Hydra login", () => {
     await expect(client.organization("CA-NOPE0000")).resolves.toBeNull();
   });
 
+  it("asks for the code step when the person has an authenticator, then sends the code", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(200, { mfa_required: true, mfa_ticket: "ticket-1" }))
+      .mockResolvedValueOnce(json(200, { redirect_to: "http://hydra.test/next" }));
+    const client = createBffClient({ baseUrl: "http://localhost:8010", fetch: fetchMock });
+    await expect(client.submitLogin(input)).resolves.toEqual({ kind: "mfa", ticket: "ticket-1" });
+    await expect(
+      client.submitMfa({ loginChallenge: "c1", ticket: "ticket-1", code: " 123456 " }),
+    ).resolves.toEqual({ kind: "redirect", redirectTo: "http://hydra.test/next" });
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8010/bff/hydra/login/mfa");
+    expect((init.headers as Record<string, string>)["x-connect-bff"]).toBe("1");
+    expect(JSON.parse(init.body as string)).toEqual({
+      login_challenge: "c1",
+      mfa_ticket: "ticket-1",
+      code: "123456",
+    });
+  });
+
   it.each([401, 403, 429])("reports %s with the BFF's message", async (status) => {
     const fetchMock = vi
       .fn()

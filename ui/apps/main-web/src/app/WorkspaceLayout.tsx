@@ -1,6 +1,6 @@
 import { AppShell, type Crumb, type ShellArea } from "@connect/ui-web";
 import { useEffect, type ReactNode } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
 import { env } from "../lib/env";
 import { workspaceAreas } from "./manifest";
@@ -55,10 +55,12 @@ function Account() {
 
   return (
     <div className="az-user">
-      <span className="az-user-email">{email}</span>
-      <span className="az-avatar" aria-hidden="true">
-        {email.charAt(0).toUpperCase()}
-      </span>
+      <Link className="az-user-link" to="/app/account/security" title="Your account">
+        <span className="az-user-email">{email}</span>
+        <span className="az-avatar" aria-hidden="true">
+          {email.charAt(0).toUpperCase()}
+        </span>
+      </Link>
       <button type="button" onClick={() => void leave()}>
         Sign out
       </button>

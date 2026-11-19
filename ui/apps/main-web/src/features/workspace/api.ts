@@ -178,6 +178,36 @@ export const setPersonLevel = (
         body: { level },
       });
 
+/** The signed-in person's own two-step sign-in (D39). */
+export interface MfaStatus {
+  authenticator: boolean;
+  recovery_codes_left: number;
+}
+
+export interface AuthenticatorSetup {
+  /** Typed into an app by hand. */
+  key: string;
+  /** The otpauth:// link the QR code carries. */
+  uri: string;
+}
+
+export const fetchMfa = () => apiCall<MfaStatus>("/auth/mfa");
+
+export const startAuthenticator = () =>
+  apiCall<AuthenticatorSetup>("/auth/mfa/authenticator", { method: "POST" });
+
+export const confirmAuthenticator = (code: string) =>
+  apiCall<{ recovery_codes: string[] }>("/auth/mfa/authenticator/confirm", {
+    method: "POST",
+    body: { code },
+  });
+
+export const replaceRecoveryCodes = (code: string) =>
+  apiCall<{ recovery_codes: string[] }>("/auth/mfa/recovery-codes", { method: "POST", body: { code } });
+
+export const turnOffAuthenticator = (code: string) =>
+  apiCall<MfaStatus>("/auth/mfa/authenticator/off", { method: "POST", body: { code } });
+
 export interface CardForm {
   enabled: boolean;
   public_key: string;

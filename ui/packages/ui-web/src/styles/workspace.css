@@ -541,6 +541,60 @@
   }
 }
 
+/* Sign-in security: the authenticator status, setup and recovery codes. */
+.ws-security {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+}
+
+.ws-security h2 {
+  margin-top: 0;
+}
+
+.ws-security-row {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.ws-steps {
+  margin: var(--space-2) 0;
+  padding-left: 1.25rem;
+}
+
+.ws-qr {
+  display: block;
+  margin: var(--space-3) 0;
+  border: 1px solid var(--color-line);
+}
+
+.ws-key,
+.ws-codes code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+}
+
+.ws-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-codes li {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 2px;
+  background: var(--az-canvas);
+}
+
 .ws-callout {
   padding: 10px var(--space-4);
   border-radius: 2px;

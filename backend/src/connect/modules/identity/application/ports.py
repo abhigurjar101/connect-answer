@@ -1,5 +1,6 @@
 """What the account use cases need from storage and hashing."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -84,6 +85,49 @@ class AuthEventLog(Protocol):
     async def latest(self, *, event_type: str, subject_hash: str) -> datetime | None:
         """When this kind of event last happened for this email, if ever."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class TotpFactor:
+    id: UUID
+    user_id: UUID
+    secret: bytes
+    confirmed: bool
+    last_step: int | None
+
+
+class MfaStore(Protocol):
+    """A person's second factors, in the organization's own database (t_0006)."""
+
+    async def totp(self, user_id: UUID, *, confirmed: bool) -> TotpFactor | None:
+        """The confirmed authenticator, or the newest one waiting for its first code."""
+        ...
+
+    async def add_totp(
+        self, factor_id: UUID, user_id: UUID, secret: bytes, *, now: datetime
+    ) -> None:
+        """A new authenticator waiting for its first code. Earlier waiting ones are dropped."""
+        ...
+
+    async def confirm_totp(self, factor_id: UUID, *, step: int, now: datetime) -> None: ...
+
+    async def use_step(self, factor_id: UUID, *, step: int, now: datetime) -> bool:
+        """Record a code's step. False when that step, or a later one, was already used."""
+        ...
+
+    async def remove(self, user_id: UUID) -> None:
+        """Remove every factor and recovery code the person has."""
+        ...
+
+    async def replace_recovery_codes(
+        self, user_id: UUID, code_hashes: list[str], *, now: datetime
+    ) -> None: ...
+
+    async def use_recovery_code(self, user_id: UUID, code_hash: str, *, now: datetime) -> bool:
+        """Mark one unused code used. False when there is no such unused code."""
+        ...
+
+    async def recovery_codes_left(self, user_id: UUID) -> int: ...
 
 
 class PasswordHasher(Protocol):

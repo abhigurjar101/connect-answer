@@ -1,7 +1,7 @@
 import { signInSchema, useZodForm, type SignInValues } from "@connect/forms";
 import { safeReturnPath } from "@connect/route-manifest";
 import { ArrowIcon } from "@connect/ui-web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 
 import { useSession } from "../../app/session";
@@ -50,6 +50,11 @@ export function BffLoginPage() {
   const [organizationName, setOrganizationName] = useState("");
   const [organizationError, setOrganizationError] = useState("");
   const [unverified, setUnverified] = useState("");
+  // After a right password, for people with an authenticator app (D39).
+  const [mfa, setMfa] = useState<{ ticket: string; organization: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [mfaBusy, setMfaBusy] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -103,6 +108,11 @@ export function BffLoginPage() {
       window.location.assign(result.redirectTo);
       return;
     }
+    if (result.kind === "mfa") {
+      setMfa({ ticket: result.ticket, organization: code });
+      setMfaCode("");
+      return;
+    }
     if (result.status === 403 && result.code === "email_not_verified") {
       setUnverified(values.email);
       return;
@@ -111,6 +121,105 @@ export function BffLoginPage() {
   };
 
   const submit = form.handleSubmit((values) => send(values));
+
+  const sendCode = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!mfa) return;
+    const code = mfaCode.trim();
+    if (!code) {
+      setNotice(recovery ? "Enter one of your recovery codes." : "Enter the 6-digit code from your app.");
+      return;
+    }
+    setNotice("");
+    setMfaBusy(true);
+    try {
+      const result = await bff.submitMfa({ loginChallenge: challenge, ticket: mfa.ticket, code });
+      if (result.kind === "redirect") {
+        rememberOrganization(mfa.organization);
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      if (result.kind === "error" && result.status === 401 && /expired/i.test(result.message)) {
+        // The five minutes between the password and the code ran out: start over.
+        setMfa(null);
+        setNotice("That took too long. Sign in again.");
+        return;
+      }
+      if (result.kind === "error" && result.status === 401) {
+        setNotice(
+          recovery
+            ? "That recovery code isn't right, or it was used already."
+            : "That code isn't right. Try the newest code in your app.",
+        );
+        return;
+      }
+      if (result.kind === "error") setNotice(messageFor(result.status, result.code, result.message));
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  if (mfa) {
+    return (
+      <AuthLayout title="Sign in">
+        <header className="auth-head">
+          <p className="eyebrow">Two-step sign-in</p>
+          <h1>
+            Enter your <em>code.</em>
+          </h1>
+          <p className="auth-sub">
+            {recovery
+              ? "Type one of the recovery codes you saved when you turned on two-step sign-in. Each works once."
+              : "Open your authenticator app and type the 6-digit code for Connect Answer."}
+          </p>
+        </header>
+        <form className="auth-form" onSubmit={(event) => void sendCode(event)} noValidate>
+          <p className="auth-notice" role="status">
+            {notice}
+          </p>
+          <AuthField
+            id="login-mfa-code"
+            label={recovery ? "Recovery code" : "Code from your app"}
+            autoComplete="one-time-code"
+            inputMode={recovery ? "text" : "numeric"}
+            spellCheck={false}
+            placeholder={recovery ? "abcde-fghjk" : "123456"}
+            value={mfaCode}
+            onChange={(event) => setMfaCode(event.target.value)}
+          />
+          <div className="auth-row">
+            <button
+              type="button"
+              className="auth-link"
+              onClick={() => {
+                setRecovery((value) => !value);
+                setMfaCode("");
+                setNotice("");
+              }}
+            >
+              {recovery ? "Use the code from my app" : "Use a recovery code instead"}
+            </button>
+          </div>
+          <button type="submit" className="button button-night button-lg auth-submit" disabled={mfaBusy}>
+            {mfaBusy ? "Checking..." : "Continue"}
+            {mfaBusy ? null : <ArrowIcon />}
+          </button>
+        </form>
+        <p className="auth-switch">
+          <button
+            type="button"
+            className="auth-link"
+            onClick={() => {
+              setMfa(null);
+              setNotice("");
+            }}
+          >
+            Back to email and password
+          </button>
+        </p>
+      </AuthLayout>
+    );
+  }
 
   if (unverified) {
     return (

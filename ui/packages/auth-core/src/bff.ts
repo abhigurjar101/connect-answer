@@ -6,6 +6,7 @@
  *   GET  {bff}/bff/login?return_to starts sign-in (a browser navigation)
  *   GET  {bff}/bff/organization?code  200 { code, name } | 404: the organization a code names
  *   POST {bff}/bff/hydra/login     the login page answers Hydra's login challenge
+ *   POST {bff}/bff/hydra/login/mfa the code step, for people with an authenticator app
  *   POST {bff}/bff/logout          { logout_url }
  *   *    {bff}/bff/api/<path>      the API, with `X-Connect-Bff: 1` on every write
  *
@@ -32,7 +33,16 @@ export interface BffOrganization {
 
 export type HydraLoginResult =
   | { kind: "redirect"; redirectTo: string }
+  /** The password was right; a code from the person's authenticator app comes next (D39). */
+  | { kind: "mfa"; ticket: string }
   | { kind: "error"; status: number; code: string; message: string };
+
+const NETWORK: HydraLoginResult = {
+  kind: "error",
+  status: 0,
+  code: "network",
+  message: "We couldn't reach the server. Check your connection and try again.",
+};
 
 export interface BffClientOptions {
   /** BFF origin, e.g. `http://localhost:8010`. "" (the default) is the app's own origin. */
@@ -62,6 +72,19 @@ async function readError(response: Response): Promise<{ code: string; message: s
     message: typeof error?.message === "string" ? error.message : GENERIC,
     body,
   };
+}
+
+async function readLoginAnswer(response: Response): Promise<HydraLoginResult> {
+  if (response.ok) {
+    const body = (await response.json()) as { redirect_to?: unknown; mfa_required?: unknown; mfa_ticket?: unknown };
+    if (typeof body.redirect_to === "string") return { kind: "redirect", redirectTo: body.redirect_to };
+    if (body.mfa_required === true && typeof body.mfa_ticket === "string") {
+      return { kind: "mfa", ticket: body.mfa_ticket };
+    }
+    return { kind: "error", status: response.status, code: "error", message: GENERIC };
+  }
+  const { code, message } = await readError(response);
+  return { kind: "error", status: response.status, code, message };
 }
 
 export function createBffClient(options: BffClientOptions = {}) {
@@ -130,20 +153,29 @@ export function createBffClient(options: BffClientOptions = {}) {
           }),
         });
       } catch {
-        return {
-          kind: "error",
-          status: 0,
-          code: "network",
-          message: "We couldn't reach the server. Check your connection and try again.",
-        };
+        return NETWORK;
       }
-      if (response.ok) {
-        const body = (await response.json()) as { redirect_to?: unknown };
-        if (typeof body.redirect_to === "string") return { kind: "redirect", redirectTo: body.redirect_to };
-        return { kind: "error", status: response.status, code: "error", message: GENERIC };
+      return readLoginAnswer(response);
+    },
+
+    /** The code step: a code from the authenticator app, or a recovery code. */
+    async submitMfa(input: { loginChallenge: string; ticket: string; code: string }): Promise<HydraLoginResult> {
+      let response: Response;
+      try {
+        response = await doFetch(`${base}/bff/hydra/login/mfa`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json", accept: "application/json", ...BFF_CSRF_HEADER },
+          body: JSON.stringify({
+            login_challenge: input.loginChallenge,
+            mfa_ticket: input.ticket,
+            code: input.code.trim(),
+          }),
+        });
+      } catch {
+        return NETWORK;
       }
-      const { code, message } = await readError(response);
-      return { kind: "error", status: response.status, code, message };
+      return readLoginAnswer(response);
     },
 
     /** Ends the BFF session and sends the browser to the identity provider's logout. */

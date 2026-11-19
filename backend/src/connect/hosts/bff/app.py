@@ -8,6 +8,7 @@ grants nothing itself: who may do what is decided by the API on every call.
     GET  /bff/login?return_to=/app        start a sign-in (PKCE) and go to Hydra
     GET  /bff/hydra/login                  Hydra asks who this is → the login page
     POST /bff/hydra/login                  the login page sends email, password, tenant
+    POST /bff/hydra/login/mfa              the code step, for people with an authenticator
     GET  /bff/hydra/consent                first-party: consent granted, tenant put in tokens
     GET  /bff/hydra/logout                 Hydra's logout step
     GET  /bff/callback                     code → tokens → session cookie
@@ -34,8 +35,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.hosts.api.errors import install_error_handlers
+from connect.hosts.bff import mfa_ticket
 from connect.hosts.bff.hydra import HydraClient, expires_soon, pkce_pair
 from connect.hosts.bff.store import BffSession, BffStore
 from connect.modules.identity.api.dependencies import (
@@ -46,7 +49,10 @@ from connect.modules.identity.api.dependencies import (
     sign_in_policy,
 )
 from connect.modules.identity.application.commands import SignInCommand
+from connect.modules.identity.application.mfa import Mfa, SignInSecondStep
+from connect.modules.identity.infrastructure.mfa_store import SqlMfaStore
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
+from connect.modules.identity.infrastructure.repository import SqlAuthEventLog
 from connect.modules.tenants.infrastructure.invitation_desk import SqlInvitationDesk
 from connect.modules.tenants.infrastructure.registrar import SqlOrganizationRegistrar
 from connect.modules.tenants.infrastructure.staff_repository import SqlOrganizationInvitationDesk
@@ -57,10 +63,12 @@ from connect.platform.common.errors import (
     ServiceUnavailableError,
     UnauthorizedError,
 )
+from connect.platform.common.time import utcnow
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging
+from connect.platform.persistence.audit_log import SqlAuditLog
 from connect.platform.persistence.databases import Databases, get_databases
-from connect.platform.security.secrets import build_secret_box
+from connect.platform.security.secrets import SecretBox, build_secret_box
 
 log = structlog.get_logger()
 
@@ -99,16 +107,34 @@ class LoginBody(BaseModel):
     password: str = Field(max_length=500)
 
 
+class MfaBody(BaseModel):
+    login_challenge: str = Field(max_length=4096)
+    mfa_ticket: str = Field(max_length=1000)
+    # Six digits from the app, or a recovery code such as "abcde-fghjk".
+    code: str = Field(min_length=6, max_length=20)
+
+
+def _mfa(session: AsyncSession) -> Mfa:
+    return Mfa(store=SqlMfaStore(session), audit=SqlAuditLog(session))
+
+
 class Bff:
     """What the routes need, built once per process."""
 
     def __init__(
-        self, settings: Settings, databases: Databases, hydra: HydraClient, store: BffStore
+        self,
+        settings: Settings,
+        databases: Databases,
+        hydra: HydraClient,
+        store: BffStore,
+        box: SecretBox,
     ) -> None:
         self.settings = settings
         self.databases = databases
         self.hydra = hydra
         self.store = store
+        # Signs the ticket between the password and code steps of a sign-in (D39).
+        self.box = box
         self.idle = timedelta(minutes=settings.bff_session_idle_minutes)
         self.absolute = timedelta(hours=settings.bff_session_absolute_hours)
 
@@ -166,7 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             client_secret=resolved.bff_client_secret,
             redirect_uri=f"{resolved.bff_public_url.rstrip('/')}/bff/callback",
         )
-        app.state.bff = Bff(resolved, databases, hydra, BffStore(databases.platform, box))
+        app.state.bff = Bff(resolved, databases, hydra, BffStore(databases.platform, box), box)
         app.state.backchannel = HydraTokenVerifier(issuer=resolved.hydra_public_url)
 
     @app.get("/health/live")
@@ -234,23 +260,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             )
             role = None
+            needs_code = False
             if result.outcome == "signed_in" and result.user is not None:
                 role = await session.scalar(
                     text("SELECT role FROM user_role WHERE user_id = :user"),
                     {"user": result.user.id},
                 )
+                needs_code = await _mfa(session).required(result.user.id)
         if result.outcome == "throttled":
             raise RateLimitedError("too many attempts; try again later")
         if result.outcome == "unverified":
             raise PermissionDeniedError("confirm your email address first")
         if result.outcome != "signed_in" or result.user is None or role is None:
             raise UnauthorizedError("the email or password is not right")
+        if needs_code:
+            # The password was right; the code step decides (D39). No session yet.
+            ticket = mfa_ticket.issue(
+                bff.box,
+                mfa_ticket.Ticket(
+                    tenant_id=record.id, tenant_key=record.key, user_id=result.user.id
+                ),
+                login_challenge=body.login_challenge,
+                now=utcnow(),
+            )
+            return {"mfa_required": True, "mfa_ticket": ticket}
         redirect = await asyncio.to_thread(
             bff.hydra.accept_login,
             body.login_challenge,
             subject=str(result.user.id),
             tenant_key=record.key,
             amr=["pwd"],
+        )
+        return {"redirect_to": redirect}
+
+    @app.post("/bff/hydra/login/mfa")
+    async def hydra_login_mfa(request: Request, body: MfaBody, bff: BffDep) -> dict[str, Any]:
+        """The code step: a code from the authenticator app, or a recovery code."""
+        ticket = mfa_ticket.read(
+            bff.box, body.mfa_ticket, login_challenge=body.login_challenge, now=utcnow()
+        )
+        if ticket is None:
+            raise UnauthorizedError("this sign-in has expired. Start again")
+        client = request.client.host if request.client else ""
+        async with organization_session(bff.settings, ticket.tenant_id) as session:
+            outcome = await SignInSecondStep(
+                mfa=_mfa(session),
+                events=SqlAuthEventLog(session),
+                policy=sign_in_policy(bff.settings),
+            ).execute(ticket.user_id, body.code, client_key=client)
+        if outcome == "throttled":
+            raise RateLimitedError("too many attempts; try again later")
+        if outcome != "passed":
+            raise UnauthorizedError("that code is not right")
+        redirect = await asyncio.to_thread(
+            bff.hydra.accept_login,
+            body.login_challenge,
+            subject=str(ticket.user_id),
+            tenant_key=ticket.tenant_key,
+            amr=["pwd", "otp"],
         )
         return {"redirect_to": redirect}
 

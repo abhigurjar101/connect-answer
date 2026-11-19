@@ -1,5 +1,5 @@
 import type { FeatureManifest } from "@connect/route-manifest";
-import { CreditCard, House, SquareCheckBig } from "lucide-react";
+import { CreditCard, House, SquareCheckBig, UserRound } from "lucide-react";
 
 /** Owner and admin only; the API checks the member's role again. */
 export const MANAGE_WORKSPACE = "workspace.manage";
@@ -45,6 +45,17 @@ export const workspaceRoutes: FeatureManifest = {
       path: "/app/users/:userId/permissions",
       lazy: () =>
         import("./MemberPermissionsPage").then((m) => ({ Component: m.MemberPermissionsPage })),
+    },
+    {
+      path: "/app/account/security",
+      lazy: () => import("./SecurityPage").then((m) => ({ Component: m.SecurityPage })),
+      nav: {
+        key: "account",
+        label: "Your account",
+        icon: UserRound,
+        order: 9,
+        pages: [{ to: "/app/account/security", label: "Sign-in security" }],
+      },
     },
     {
       path: "/app/billing",

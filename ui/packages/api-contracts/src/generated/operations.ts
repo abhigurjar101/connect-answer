@@ -17,6 +17,7 @@ import type {
   AskResponse,
   AuditApiV1AdminAuditGetParams,
   AuditPageResponse,
+  AuthenticatorSetupResponse,
   BillingOverviewResponse,
   BrainResponse,
   BranchBody,
@@ -25,6 +26,7 @@ import type {
   ChatRequest,
   CheckResponse,
   ClickLinkApiV1OutreachTCTokenGetParams,
+  CodeBody,
   ConnectModulesOutreachApiBrainRoutesProfileResponse,
   ConnectModulesOutreachApiEmailRoutesTemplateBody,
   ConnectModulesOutreachApiRoutesTemplateBody,
@@ -85,6 +87,7 @@ import type {
   MembersApiV1AdminMembersGetParams,
   MembersBody,
   MembersResponse,
+  MfaStatusResponse,
   MicrosoftCallbackApiV1OutreachMicrosoftCallbackGetParams,
   MicrosoftConnectBody,
   ModuleAccessApiV1AdminModuleAccessGetParams,
@@ -109,6 +112,7 @@ import type {
   ProfileBody,
   ReadyHealthReadyGet200,
   ReasonBody,
+  RecoveryCodesResponse,
   RegisterRequest,
   RegisterResponse,
   RepliesResponse,
@@ -513,6 +517,130 @@ export const acceptInvitationApiV1AuthInvitationsAcceptPost = async (acceptInvit
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(acceptInvitationRequest)
+  }
+);}
+
+
+
+export const getMfaStatusApiV1AuthMfaGetUrl = () => {
+
+
+
+
+  return `/api/v1/auth/mfa`
+}
+
+/**
+ * @summary Mfa Status
+ */
+export const mfaStatusApiV1AuthMfaGet = async ( options?: RequestInit): Promise<MfaStatusResponse> => {
+
+  return contractFetch<MfaStatusResponse>(getMfaStatusApiV1AuthMfaGetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getStartAuthenticatorApiV1AuthMfaAuthenticatorPostUrl = () => {
+
+
+
+
+  return `/api/v1/auth/mfa/authenticator`
+}
+
+/**
+ * A new key for an authenticator app. It counts only after its first code.
+ * @summary Start Authenticator
+ */
+export const startAuthenticatorApiV1AuthMfaAuthenticatorPost = async ( options?: RequestInit): Promise<AuthenticatorSetupResponse> => {
+
+  return contractFetch<AuthenticatorSetupResponse>(getStartAuthenticatorApiV1AuthMfaAuthenticatorPostUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getConfirmAuthenticatorApiV1AuthMfaAuthenticatorConfirmPostUrl = () => {
+
+
+
+
+  return `/api/v1/auth/mfa/authenticator/confirm`
+}
+
+/**
+ * Turn the authenticator on with its first code. Returns the recovery codes.
+ * @summary Confirm Authenticator
+ */
+export const confirmAuthenticatorApiV1AuthMfaAuthenticatorConfirmPost = async (codeBody: CodeBody, options?: RequestInit): Promise<RecoveryCodesResponse> => {
+
+  return contractFetch<RecoveryCodesResponse>(getConfirmAuthenticatorApiV1AuthMfaAuthenticatorConfirmPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(codeBody)
+  }
+);}
+
+
+
+export const getReplaceRecoveryCodesApiV1AuthMfaRecoveryCodesPostUrl = () => {
+
+
+
+
+  return `/api/v1/auth/mfa/recovery-codes`
+}
+
+/**
+ * New recovery codes; the old ones stop working. Needs a code from the app.
+ * @summary Replace Recovery Codes
+ */
+export const replaceRecoveryCodesApiV1AuthMfaRecoveryCodesPost = async (codeBody: CodeBody, options?: RequestInit): Promise<RecoveryCodesResponse> => {
+
+  return contractFetch<RecoveryCodesResponse>(getReplaceRecoveryCodesApiV1AuthMfaRecoveryCodesPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(codeBody)
+  }
+);}
+
+
+
+export const getTurnOffAuthenticatorApiV1AuthMfaAuthenticatorOffPostUrl = () => {
+
+
+
+
+  return `/api/v1/auth/mfa/authenticator/off`
+}
+
+/**
+ * Remove the authenticator and the recovery codes. Needs a current code.
+ * @summary Turn Off Authenticator
+ */
+export const turnOffAuthenticatorApiV1AuthMfaAuthenticatorOffPost = async (codeBody: CodeBody, options?: RequestInit): Promise<MfaStatusResponse> => {
+
+  return contractFetch<MfaStatusResponse>(getTurnOffAuthenticatorApiV1AuthMfaAuthenticatorOffPostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(codeBody)
   }
 );}
 

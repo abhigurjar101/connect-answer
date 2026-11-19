@@ -8,6 +8,7 @@ import { SessionProvider, type Session } from "../../app/session";
 const bff = vi.hoisted(() => ({
   startLogin: vi.fn(),
   submitLogin: vi.fn(),
+  submitMfa: vi.fn(),
   organization: vi.fn(),
   rewriteApiPath: (path: string) => path,
 }));
@@ -95,6 +96,45 @@ describe("BffLoginPage", () => {
     });
     // Remembered on this device for next time (D33).
     expect(window.localStorage.getItem("connect.organization")).toBe("CA-7KQ2M9XA");
+  });
+
+  it("asks for a code from the app after the password, then follows redirect_to", async () => {
+    bff.submitLogin.mockResolvedValueOnce({ kind: "mfa", ticket: "ticket-1" });
+    bff.submitMfa
+      .mockResolvedValueOnce({ kind: "error", status: 401, code: "unauthorized", message: "that code is not right" })
+      .mockResolvedValueOnce({ kind: "redirect", redirectTo: "http://hydra.test/next" });
+    renderAt(`/login${challenge}`);
+    await fillAndSubmit();
+    const field = await screen.findByLabelText("Code from your app");
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("That code isn't right. Try the newest code in your app.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("http://hydra.test/next"));
+    expect(bff.submitMfa).toHaveBeenLastCalledWith({
+      loginChallenge: "c".repeat(2000),
+      ticket: "ticket-1",
+      code: "123456",
+    });
+  });
+
+  it("takes a recovery code instead, and starts over when the ticket expired", async () => {
+    bff.submitLogin.mockResolvedValueOnce({ kind: "mfa", ticket: "ticket-1" });
+    bff.submitMfa.mockResolvedValueOnce({
+      kind: "error",
+      status: 401,
+      code: "unauthorized",
+      message: "this sign-in has expired. Start again",
+    });
+    renderAt(`/login${challenge}`);
+    await fillAndSubmit();
+    fireEvent.click(await screen.findByRole("button", { name: "Use a recovery code instead" }));
+    fireEvent.change(screen.getByLabelText("Recovery code"), { target: { value: "abcde-fghjk" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("That took too long. Sign in again.")).toBeTruthy();
+    expect(screen.getByLabelText("Business email")).toBeTruthy();
   });
 
   it("asks for a code it recognizes before it sends the password", async () => {
