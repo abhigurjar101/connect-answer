@@ -72,7 +72,8 @@ def require_permission(code: str, level: Level) -> Callable[..., Awaitable[None]
             granted = await granted_level(session, principal.user_id, code)
             await session.rollback()
         if granted < level:
-            raise PermissionDeniedError("your role in this organization does not allow this")
+            # A role or a deny set on the person: the message names neither.
+            raise PermissionDeniedError("your permissions in this organization do not allow this")
 
     return check
 

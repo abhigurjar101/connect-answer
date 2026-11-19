@@ -14,8 +14,10 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.tenants.application.people import People
+from connect.modules.tenants.application.permissions import PersonPermissions
 from connect.modules.tenants.application.setup import Actor, OrganizationSetup
 from connect.modules.tenants.infrastructure.module_repository import SqlModuleStore
+from connect.modules.tenants.infrastructure.permission_repository import SqlPermissionStore
 from connect.modules.tenants.infrastructure.setup_repository import (
     SqlBranchStore,
     SqlInvitationStore,
@@ -50,6 +52,7 @@ class SetupHandlers:
     tenant_id: UUID
     setup: OrganizationSetup
     people: People
+    permissions: PersonPermissions
     modules: ModuleAccess
 
 
@@ -83,6 +86,9 @@ def build_setup_handlers(
             invitations=invitations,
             directory=directory,
             outbox=SqlOutbox(tenant_session),
+        ),
+        permissions=PersonPermissions(
+            members=members, permissions=SqlPermissionStore(tenant_session)
         ),
         modules=SqlModuleStore(session),
     )

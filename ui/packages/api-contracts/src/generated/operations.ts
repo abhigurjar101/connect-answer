@@ -100,6 +100,8 @@ import type {
   OrganizationTypeResponse,
   OverviewResponse,
   PeopleResponse,
+  PermissionLevelBody,
+  PersonAccessResponse,
   PlanBody,
   PlanResponse,
   PreviewResponse,
@@ -1016,6 +1018,92 @@ export const removeMemberApiV1TenantsTenantIdMembersUserIdDelete = async (tenant
     userId: string, options?: RequestInit): Promise<PeopleResponse> => {
 
   return contractFetch<PeopleResponse>(getRemoveMemberApiV1TenantsTenantIdMembersUserIdDeleteUrl(tenantId,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getMemberPermissionsApiV1TenantsTenantIdMembersUserIdPermissionsGetUrl = (tenantId: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/members/${userId}/permissions`
+}
+
+/**
+ * What the person may do: from their role, set on them, and the result (deny wins).
+ * @summary Member Permissions
+ */
+export const memberPermissionsApiV1TenantsTenantIdMembersUserIdPermissionsGet = async (tenantId: string,
+    userId: string, options?: RequestInit): Promise<PersonAccessResponse> => {
+
+  return contractFetch<PersonAccessResponse>(getMemberPermissionsApiV1TenantsTenantIdMembersUserIdPermissionsGetUrl(tenantId,userId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSetMemberPermissionApiV1TenantsTenantIdMembersUserIdPermissionsCodePutUrl = (tenantId: string,
+    userId: string,
+    code: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/members/${userId}/permissions/${code}`
+}
+
+/**
+ * Set a level on the person that differs from their role.
+ * @summary Set Member Permission
+ */
+export const setMemberPermissionApiV1TenantsTenantIdMembersUserIdPermissionsCodePut = async (tenantId: string,
+    userId: string,
+    code: string,
+    permissionLevelBody: PermissionLevelBody, options?: RequestInit): Promise<PersonAccessResponse> => {
+
+  return contractFetch<PersonAccessResponse>(getSetMemberPermissionApiV1TenantsTenantIdMembersUserIdPermissionsCodePutUrl(tenantId,userId,code),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(permissionLevelBody)
+  }
+);}
+
+
+
+export const getClearMemberPermissionApiV1TenantsTenantIdMembersUserIdPermissionsCodeDeleteUrl = (tenantId: string,
+    userId: string,
+    code: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/members/${userId}/permissions/${code}`
+}
+
+/**
+ * Follow the role again for this permission.
+ * @summary Clear Member Permission
+ */
+export const clearMemberPermissionApiV1TenantsTenantIdMembersUserIdPermissionsCodeDelete = async (tenantId: string,
+    userId: string,
+    code: string, options?: RequestInit): Promise<PersonAccessResponse> => {
+
+  return contractFetch<PersonAccessResponse>(getClearMemberPermissionApiV1TenantsTenantIdMembersUserIdPermissionsCodeDeleteUrl(tenantId,userId,code),
   {
     ...options,
     method: 'DELETE'

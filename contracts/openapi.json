@@ -1517,6 +1517,206 @@
         }
       }
     },
+    "/api/v1/tenants/{tenant_id}/members/{user_id}/permissions": {
+      "get": {
+        "tags": [
+          "tenant setup"
+        ],
+        "summary": "Member Permissions",
+        "description": "What the person may do: from their role, set on them, and the result (deny wins).",
+        "operationId": "member_permissions_api_v1_tenants__tenant_id__members__user_id__permissions_get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAccessResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/members/{user_id}/permissions/{code}": {
+      "put": {
+        "tags": [
+          "tenant setup"
+        ],
+        "summary": "Set Member Permission",
+        "description": "Set a level on the person that differs from their role.",
+        "operationId": "set_member_permission_api_v1_tenants__tenant_id__members__user_id__permissions__code__put",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionLevelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAccessResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
+        }
+      },
+      "delete": {
+        "tags": [
+          "tenant setup"
+        ],
+        "summary": "Clear Member Permission",
+        "description": "Follow the role again for this permission.",
+        "operationId": "clear_member_permission_api_v1_tenants__tenant_id__members__user_id__permissions__code__delete",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAccessResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "organization.people",
+          "level": "write"
+        }
+      }
+    },
     "/api/v1/admin/me": {
       "get": {
         "tags": [
@@ -8603,6 +8803,32 @@
         ],
         "title": "FactResponse"
       },
+      "FeatureAccessResponse": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "functionalities": {
+            "items": {
+              "$ref": "#/components/schemas/FunctionalityAccessResponse"
+            },
+            "type": "array",
+            "title": "Functionalities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "functionalities"
+        ],
+        "title": "FeatureAccessResponse"
+      },
       "FileBody": {
         "properties": {
           "filename": {
@@ -8803,6 +9029,61 @@
           "max_touches"
         ],
         "title": "FollowUpsResponse"
+      },
+      "FunctionalityAccessResponse": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "from_role": {
+            "type": "string",
+            "enum": [
+              "deny",
+              "read",
+              "write"
+            ],
+            "title": "From Role"
+          },
+          "on_person": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "deny",
+                  "read",
+                  "write"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Person"
+          },
+          "effective": {
+            "type": "string",
+            "enum": [
+              "deny",
+              "read",
+              "write"
+            ],
+            "title": "Effective"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "from_role",
+          "on_person",
+          "effective"
+        ],
+        "title": "FunctionalityAccessResponse"
       },
       "GroupBody": {
         "properties": {
@@ -10518,6 +10799,72 @@
           "invitations"
         ],
         "title": "PeopleResponse"
+      },
+      "PermissionLevelBody": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "deny",
+              "read",
+              "write"
+            ],
+            "title": "Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "title": "PermissionLevelBody",
+        "description": "The level to set on the person. Removing it (DELETE) follows the role again."
+      },
+      "PersonAccessResponse": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "role_label": {
+            "type": "string",
+            "title": "Role Label"
+          },
+          "locked": {
+            "type": "string",
+            "title": "Locked"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureAccessResponse"
+            },
+            "type": "array",
+            "title": "Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "full_name",
+          "role",
+          "role_label",
+          "locked",
+          "features"
+        ],
+        "title": "PersonAccessResponse"
       },
       "PersonResponse": {
         "properties": {

@@ -42,6 +42,11 @@ export const workspaceRoutes: FeatureManifest = {
       lazy: () => import("./UsersPage").then((m) => ({ Component: m.UsersPage })),
     },
     {
+      path: "/app/users/:userId/permissions",
+      lazy: () =>
+        import("./MemberPermissionsPage").then((m) => ({ Component: m.MemberPermissionsPage })),
+    },
+    {
       path: "/app/billing",
       lazy: () => import("./BillingPage").then((m) => ({ Component: m.BillingPage })),
       nav: { key: "billing", label: "Billing", icon: CreditCard, order: 4, permission: MANAGE_WORKSPACE },

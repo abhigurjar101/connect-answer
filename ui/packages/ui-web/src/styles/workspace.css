@@ -423,6 +423,131 @@
   text-transform: uppercase;
 }
 
+/* One person's permissions: a row per area, its header cell reads like a normal cell. */
+.ws-permission-group {
+  margin-top: var(--space-5);
+}
+
+/* Every group's table has the same columns, so they line up down the page. */
+.ws-permissions {
+  table-layout: fixed;
+}
+
+.ws-permissions thead th:nth-child(1) {
+  width: 38%;
+}
+
+.ws-permissions thead th:nth-child(2),
+.ws-permissions thead th:nth-child(4) {
+  width: 17%;
+}
+
+.ws-permissions tbody th {
+  border-top: 1px solid var(--color-line);
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ws-permissions td:nth-child(3) {
+  min-width: 11rem;
+}
+
+.ws-permissions .ws-select {
+  width: 100%;
+}
+
+.ws-hint {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 0.8rem;
+}
+
+.ws-level {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 120px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.ws-level-deny {
+  background: var(--az-danger-soft);
+  color: var(--az-danger);
+}
+
+.ws-level-read {
+  background: var(--az-quiet);
+  color: var(--az-text);
+}
+
+.ws-level-write {
+  background: var(--az-success-soft);
+  color: var(--az-success-text);
+}
+
+/* On a phone each area is a small card: its name, then labelled lines. */
+@media (max-width: 640px) {
+  .ws-permissions,
+  .ws-permissions tbody,
+  .ws-permissions tr,
+  .ws-permissions tbody th,
+  .ws-permissions td {
+    display: block;
+    width: auto;
+  }
+
+  .ws-permissions thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .ws-permissions tbody tr {
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .ws-permissions tbody th,
+  .ws-permissions td {
+    padding: 4px 0;
+    border-top: 0;
+  }
+
+  .ws-permissions tbody th {
+    font-weight: 600;
+  }
+
+  .ws-permissions td[data-label]::before {
+    content: attr(data-label);
+    display: inline-block;
+    min-width: 6.5rem;
+    color: var(--color-muted);
+    font-size: 0.8rem;
+  }
+
+  .ws-permissions td:nth-child(3) {
+    min-width: 0;
+  }
+
+  .ws-permissions td:nth-child(3)::before {
+    display: block;
+    margin-bottom: 2px;
+  }
+}
+
+.ws-callout {
+  padding: 10px var(--space-4);
+  border-radius: 2px;
+  background: var(--az-quiet);
+  font-size: 0.9rem;
+}
+
 /* Where FluidPay draws its card fields. The frame inside sets its own height. */
 .ws-card-form {
   min-height: 9rem;

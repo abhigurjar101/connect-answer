@@ -101,7 +101,8 @@ export function UsersPage() {
       <h1>Users &amp; permissions</h1>
       <p className="lede">
         Invite the people who work in {tenant.name}. A Tenant Administrator can change setup and
-        manage users. A Member can use the workspace.
+        manage users. A Member can use the workspace. Open a person&apos;s permissions to give
+        them more than their role, or to deny something.
       </p>
 
       {error ? (
@@ -128,9 +129,19 @@ export function UsersPage() {
                 <p className="ws-muted">{member.email}</p>
               </div>
               {member.role === "owner" ? (
-                <span className="ws-chip">{member.role_label}</span>
+                <div className="ws-actions">
+                  <span className="ws-chip">{member.role_label}</span>
+                  <Link className="ws-link" to={`/app/users/${member.user_id}/permissions`}>
+                    Permissions
+                    <span className="visually-hidden"> for {member.full_name || member.email}</span>
+                  </Link>
+                </div>
               ) : (
                 <div className="ws-actions">
+                  <Link className="ws-link" to={`/app/users/${member.user_id}/permissions`}>
+                    Permissions
+                    <span className="visually-hidden"> for {member.full_name || member.email}</span>
+                  </Link>
                   <label className="visually-hidden" htmlFor={`role-${member.user_id}`}>
                     Role for {member.full_name || member.email}
                   </label>

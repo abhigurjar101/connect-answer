@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from connect.modules.tenants.application.people import MemberView
+from connect.modules.tenants.application.permissions import FunctionalityAccess, PersonAccess
 from connect.modules.tenants.application.setup import BranchInput, ProfileInput
 from connect.modules.tenants.domain.invitation import ROLE_LABELS, Invitation
 from connect.modules.tenants.domain.onboarding import Checklist
 from connect.modules.tenants.domain.organization import Address, Branch, TenantProfile
 from connect.modules.tenants.domain.tenant import ORGANIZATION_TYPE_LABELS, Tenant
+from connect.platform.security.catalog import Level
 
 
 class AddressBody(BaseModel):
@@ -218,3 +221,73 @@ class InvitationResponse(BaseModel):
 class PeopleResponse(BaseModel):
     members: list[MemberResponse]
     invitations: list[InvitationResponse]
+
+
+LevelName = Literal["deny", "read", "write"]
+
+
+def level_name(level: Level) -> LevelName:
+    return cast(LevelName, level.name.lower())
+
+
+class PermissionLevelBody(BaseModel):
+    """The level to set on the person. Removing it (DELETE) follows the role again."""
+
+    level: LevelName
+
+
+class FunctionalityAccessResponse(BaseModel):
+    code: str
+    name: str
+    from_role: LevelName
+    # None when nothing is set on the person.
+    on_person: LevelName | None
+    effective: LevelName
+
+    @classmethod
+    def of(cls, item: FunctionalityAccess) -> FunctionalityAccessResponse:
+        return cls(
+            code=item.code,
+            name=item.name,
+            from_role=level_name(item.from_role),
+            on_person=None if item.on_person is None else level_name(item.on_person),
+            effective=level_name(item.effective),
+        )
+
+
+class FeatureAccessResponse(BaseModel):
+    code: str
+    name: str
+    functionalities: list[FunctionalityAccessResponse]
+
+
+class PersonAccessResponse(BaseModel):
+    user_id: UUID
+    email: str
+    full_name: str
+    role: str
+    role_label: str
+    # Why this person's permissions cannot be changed, or "" when they can.
+    locked: str
+    features: list[FeatureAccessResponse]
+
+    @classmethod
+    def of(cls, access: PersonAccess, *, email: str, full_name: str) -> PersonAccessResponse:
+        return cls(
+            user_id=access.user_id,
+            email=email,
+            full_name=full_name,
+            role=access.role,
+            role_label=ROLE_LABELS.get(access.role, access.role),
+            locked=access.locked,
+            features=[
+                FeatureAccessResponse(
+                    code=feature.code,
+                    name=feature.name,
+                    functionalities=[
+                        FunctionalityAccessResponse.of(item) for item in feature.functionalities
+                    ],
+                )
+                for feature in access.features
+            ],
+        )

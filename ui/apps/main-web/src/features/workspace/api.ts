@@ -129,6 +129,55 @@ export const changeMemberRole = (tenantId: string, userId: string, role: string)
 export const removeMember = (tenantId: string, userId: string) =>
   apiCall<People>(`${base(tenantId)}/members/${userId}`, { method: "DELETE" });
 
+/** Deny, read or write. A deny anywhere wins. */
+export type PermissionLevel = "deny" | "read" | "write";
+
+export interface FunctionalityAccess {
+  code: string;
+  name: string;
+  from_role: PermissionLevel;
+  /** Null when nothing is set on the person: they follow their role. */
+  on_person: PermissionLevel | null;
+  effective: PermissionLevel;
+}
+
+export interface FeatureAccess {
+  code: string;
+  name: string;
+  functionalities: FunctionalityAccess[];
+}
+
+export interface PersonAccess {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  role_label: string;
+  /** Why this person's permissions cannot be changed, or "" when they can. */
+  locked: string;
+  features: FeatureAccess[];
+}
+
+const permissions = (tenantId: string, userId: string) =>
+  `${base(tenantId)}/members/${userId}/permissions`;
+
+export const fetchPersonAccess = (tenantId: string, userId: string) =>
+  apiCall<PersonAccess>(permissions(tenantId, userId));
+
+/** Set a level on the person, or `null` to follow their role again. */
+export const setPersonLevel = (
+  tenantId: string,
+  userId: string,
+  code: string,
+  level: PermissionLevel | null,
+) =>
+  level === null
+    ? apiCall<PersonAccess>(`${permissions(tenantId, userId)}/${code}`, { method: "DELETE" })
+    : apiCall<PersonAccess>(`${permissions(tenantId, userId)}/${code}`, {
+        method: "PUT",
+        body: { level },
+      });
+
 export interface CardForm {
   enabled: boolean;
   public_key: string;

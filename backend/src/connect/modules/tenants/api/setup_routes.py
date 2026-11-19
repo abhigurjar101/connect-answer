@@ -20,10 +20,13 @@ from connect.modules.tenants.api.setup_schemas import (
     MemberResponse,
     OnboardingResponse,
     PeopleResponse,
+    PermissionLevelBody,
+    PersonAccessResponse,
     ProfileBody,
     ProfileResponse,
     RoleBody,
 )
+from connect.modules.tenants.application.permissions import PersonAccess
 from connect.modules.tenants.domain.invitation import is_administrator
 from connect.modules.tenants.domain.modules import CATALOG
 from connect.platform.auth.permissions import needs
@@ -181,3 +184,44 @@ async def change_member_role(user_id: UUID, body: RoleBody, handlers: Handlers) 
 async def remove_member(user_id: UUID, handlers: Handlers) -> PeopleResponse:
     await handlers.people.remove(handlers.actor, handlers.tenant_id, user_id)
     return await _people(handlers)
+
+
+async def _access(handlers: SetupHandlers, access: PersonAccess) -> PersonAccessResponse:
+    members = await handlers.people.members(handlers.actor, handlers.tenant_id)
+    person = next((item for item in members if item.user_id == access.user_id), None)
+    return PersonAccessResponse.of(
+        access,
+        email=person.email if person else "",
+        full_name=person.full_name if person else "",
+    )
+
+
+@router.get("/members/{user_id}/permissions", **SEE_PEOPLE)
+async def member_permissions(user_id: UUID, handlers: Handlers) -> PersonAccessResponse:
+    """What the person may do: from their role, set on them, and the result (deny wins)."""
+    return await _access(
+        handlers, await handlers.permissions.view(handlers.actor, handlers.tenant_id, user_id)
+    )
+
+
+@router.put("/members/{user_id}/permissions/{code}", **CHANGE_PEOPLE)
+async def set_member_permission(
+    user_id: UUID, code: str, body: PermissionLevelBody, handlers: Handlers
+) -> PersonAccessResponse:
+    """Set a level on the person that differs from their role."""
+    level = Level[body.level.upper()]
+    return await _access(
+        handlers,
+        await handlers.permissions.set(handlers.actor, handlers.tenant_id, user_id, code, level),
+    )
+
+
+@router.delete("/members/{user_id}/permissions/{code}", **CHANGE_PEOPLE)
+async def clear_member_permission(
+    user_id: UUID, code: str, handlers: Handlers
+) -> PersonAccessResponse:
+    """Follow the role again for this permission."""
+    return await _access(
+        handlers,
+        await handlers.permissions.set(handlers.actor, handlers.tenant_id, user_id, code, None),
+    )

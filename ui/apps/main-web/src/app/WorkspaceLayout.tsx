@@ -12,15 +12,25 @@ import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
  * with the areas the route manifest declares.
  */
 
-/** The area and page a path belongs to. The home path belongs to no other area. */
+/**
+ * The area and page a path belongs to. The home path belongs to no other area. A path under
+ * a page (`/app/users/{id}/permissions`) belongs to that page, and `sub` names the last part.
+ */
 function locate(areas: ShellArea[], pathname: string) {
   const path = pathname.replace(/\/+$/, "") || "/app";
   for (const area of areas) {
     const page = area.pages?.find((item) => item.to === path);
-    if (page) return { area, page };
+    if (page) return { area, page, sub: null };
+  }
+  for (const area of areas) {
+    const page = area.pages?.find((item) => item.to !== "/app" && path.startsWith(`${item.to}/`));
+    if (page) {
+      const last = path.split("/").pop() ?? "";
+      return { area, page, sub: last.charAt(0).toUpperCase() + last.slice(1) };
+    }
   }
   const area = areas.find((item) => item.to === path) ?? areas[0]!;
-  return { area, page: null };
+  return { area, page: null, sub: null };
 }
 
 function closed(status: string) {
@@ -101,11 +111,12 @@ function Inside() {
   const { tenant, canManage } = useWorkspace();
   const { pathname } = useLocation();
   const areas = workspaceAreas(canManage);
-  const { area, page } = locate(areas, pathname);
+  const { area, page, sub } = locate(areas, pathname);
   const crumbs: Crumb[] = [
     { label: tenant.name, to: "/app" },
     page ? { label: area.label, to: area.to } : { label: area.label },
-    ...(page ? [{ label: page.label }] : []),
+    ...(page ? [sub ? { label: page.label, to: page.to } : { label: page.label }] : []),
+    ...(sub ? [{ label: sub }] : []),
   ];
 
   return (

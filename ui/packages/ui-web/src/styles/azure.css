@@ -530,6 +530,12 @@
   border-color: var(--az-text);
 }
 
+.az .ws-select:disabled {
+  border-color: var(--az-quiet);
+  background: var(--az-disabled-fill);
+  color: var(--az-disabled-text);
+}
+
 .az .ws-field input:disabled,
 .az .ws-field textarea:disabled {
   border-color: var(--az-quiet);
@@ -634,6 +640,32 @@
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
+}
+
+.az .ws-permissions tbody th {
+  border-top-color: var(--az-rule);
+  color: var(--az-text);
+  font-size: 14px;
+}
+
+.az .ws-permissions tbody tr:hover {
+  background: var(--az-row-hover);
+}
+
+/* Set on the person, not inherited from the role: marked like Azure DevOps marks an
+   explicit permission. */
+.az .ws-permissions tbody tr[data-set="true"] {
+  background: var(--az-accent-wash);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.az .ws-level {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.az .ws-callout {
+  font-size: 13px;
 }
 
 .az .ws-tile {
