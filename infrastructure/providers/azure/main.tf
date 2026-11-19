@@ -99,7 +99,7 @@ module "acr" {
   public_network_access      = var.acr_public_network_access
   allowed_ip_ranges          = var.operator_ip_ranges
   push_principal_ids         = var.acr_push_principal_ids
-  pull_principal_ids         = [module.aks.kubelet_object_id]
+  pull_principals            = { aks_kubelet = module.aks.kubelet_object_id }
   private_endpoint_subnet_id = module.network.private_endpoints_subnet_id
   private_dns_zone_id        = module.network.private_dns_zone_ids["acr"]
   tags                       = local.tags

@@ -39,10 +39,10 @@ variable "push_principal_ids" {
   default     = []
 }
 
-variable "pull_principal_ids" {
-  description = "AKS kubelet identities that pull (AcrPull)."
-  type        = list(string)
-  default     = []
+variable "pull_principals" {
+  description = "Identities that pull (AcrPull), by a fixed name. A map, because the AKS kubelet id is only known after apply and for_each keys must be known at plan time."
+  type        = map(string)
+  default     = {}
 }
 
 variable "private_endpoint_subnet_id" {
@@ -95,7 +95,7 @@ resource "azurerm_role_assignment" "push" {
 }
 
 resource "azurerm_role_assignment" "pull" {
-  for_each                         = toset(var.pull_principal_ids)
+  for_each                         = var.pull_principals
   scope                            = azurerm_container_registry.this.id
   role_definition_name             = "AcrPull"
   principal_id                     = each.value

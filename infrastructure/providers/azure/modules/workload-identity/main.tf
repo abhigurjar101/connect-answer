@@ -99,13 +99,12 @@ resource "azurerm_user_assigned_identity" "this" {
 }
 
 resource "azurerm_federated_identity_credential" "this" {
-  for_each            = local.identities
-  name                = "fic-${each.value.service_account}"
-  resource_group_name = var.resource_group_name
-  parent_id           = azurerm_user_assigned_identity.this[each.key].id
-  issuer              = var.oidc_issuer_url
-  subject             = "system:serviceaccount:${var.namespace}:${each.value.service_account}"
-  audience            = ["api://AzureADTokenExchange"]
+  for_each  = local.identities
+  name      = "fic-${each.value.service_account}"
+  parent_id = azurerm_user_assigned_identity.this[each.key].id
+  issuer    = var.oidc_issuer_url
+  subject   = "system:serviceaccount:${var.namespace}:${each.value.service_account}"
+  audience  = ["api://AzureADTokenExchange"]
 }
 
 resource "azurerm_role_assignment" "this" {
