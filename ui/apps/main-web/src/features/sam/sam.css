@@ -736,3 +736,104 @@ a.button {
   font-size: 0.9em;
   line-height: 1.5;
 }
+
+/* Saved emails: every email in one table; a row opens the editor. On a phone each row
+   becomes a small card. */
+.sam-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sam-list-head h2 {
+  margin: 0;
+}
+
+.sam-empty {
+  padding: var(--space-5) var(--space-4);
+  border: 1px dashed var(--az-rule-strong);
+  border-radius: 4px;
+  color: var(--az-subtle);
+  text-align: center;
+}
+
+.sam-email-table td {
+  vertical-align: middle;
+}
+
+.sam-email-table td[data-label="Length"],
+.sam-email-table td[data-label="Last saved"] {
+  white-space: nowrap;
+}
+
+.sam-email-name {
+  margin-right: var(--space-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.sam-email-subject {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sam-email-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sam-email-actions .ws-link + .ws-link {
+  margin-left: var(--space-3);
+}
+
+.sam-back {
+  margin: 0 0 var(--space-3);
+}
+
+.sam-card h2 .ws-chip {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+
+@media (max-width: 640px) {
+  .sam-email-table thead {
+    display: none;
+  }
+
+  .sam-email-table,
+  .sam-email-table tbody,
+  .sam-email-table tr,
+  .sam-email-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .sam-email-table tr {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--az-rule);
+  }
+
+  .sam-email-table td {
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .sam-email-table td[data-label="Length"]::before,
+  .sam-email-table td[data-label="Last saved"]::before {
+    content: attr(data-label) ": ";
+    color: var(--az-subtle);
+  }
+
+  .sam-email-subject {
+    max-width: none;
+    white-space: normal;
+  }
+
+  .sam-email-actions {
+    text-align: left;
+  }
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { messageOf } from "../../lib/api";
-import { Field } from "@connect/ui-web";
+import { Field, useToast } from "@connect/ui-web";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
   addEmail,
@@ -14,10 +14,11 @@ import {
   updateEmail,
   type EmailPreview,
   type SamOverview,
+  type SavedEmail,
   type SavedEmails,
 } from "./api";
 import { FollowUps } from "./FollowUps";
-import { Notice, Problem } from "./parts";
+import { Notice, Problem, when } from "./parts";
 
 const fieldHelp: Record<string, string> = {
   firstName: "first name",
@@ -31,6 +32,10 @@ const fieldHelp: Record<string, string> = {
   bookingLink: "booking link",
 };
 
+function wordCount(text: string): number {
+  return text.trim() ? text.trim().split(/\s+/).length : 0;
+}
+
 function SignatureCard({
   sam,
   onSaved,
@@ -39,13 +44,12 @@ function SignatureCard({
   onSaved: (next: SamOverview) => void;
 }) {
   const { tenant } = useWorkspace();
+  const toast = useToast();
   const settings = sam.settings;
   const [signature, setSignature] = useState(settings?.signature ?? "");
   const [booking, setBooking] = useState(settings?.booking_url ?? "");
   const [append, setAppend] = useState(settings?.append_booking ?? true);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
   if (!settings) return null;
   const changed =
     signature !== settings.signature ||
@@ -54,8 +58,6 @@ function SignatureCard({
 
   const save = async () => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       onSaved(
         await saveSamSettings(tenant.id, {
@@ -65,9 +67,9 @@ function SignatureCard({
           append_booking: append,
         }),
       );
-      setMessage("Saved. Every email now ends with this.");
+      toast.success("Signature saved. Every email now ends with it.");
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Signature not saved. ${messageOf(caught)}`, { label: "Try again", run: () => void save() });
     } finally {
       setBusy(false);
     }
@@ -113,13 +115,112 @@ function SignatureCard({
           </span>
         </span>
       </label>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
       {sam.can_manage ? (
         <button type="button" className="button" disabled={busy || !changed} onClick={() => void save()}>
           {busy ? "Saving..." : "Save"}
         </button>
       ) : null}
+    </section>
+  );
+}
+
+/** Every saved email in one table; a row opens it in the editor. */
+function EmailList({
+  emails,
+  busy,
+  onOpen,
+  onNew,
+  onMakeDefault,
+}: {
+  emails: SavedEmails;
+  busy: string;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+  onMakeDefault: (email: SavedEmail) => void;
+}) {
+  const room = emails.items.length < emails.max_templates;
+  return (
+    <section className="ad-card ad-card-pad sam-card" aria-labelledby="list-title">
+      <div className="sam-list-head">
+        <h2 id="list-title">
+          Saved emails{" "}
+          <span className="ws-muted">
+            {emails.items.length} of {emails.max_templates}
+          </span>
+        </h2>
+        {room ? (
+          <button type="button" className="button" onClick={onNew}>
+            New email
+          </button>
+        ) : null}
+      </div>
+      {emails.items.length === 0 ? (
+        <div className="sam-empty">
+          <p>No saved emails yet. Write the first one Sam sends to your leads.</p>
+        </div>
+      ) : (
+        <div className="ws-table-wrap">
+          <table className="ws-table sam-email-table">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Length</th>
+                <th scope="col">Last saved</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {emails.items.map((email) => (
+                <tr key={email.id}>
+                  <td data-label="Name">
+                    <button type="button" className="ws-link sam-email-name" onClick={() => onOpen(email.id)}>
+                      {email.name}
+                    </button>
+                    {email.is_default ? (
+                      <span className="ws-chip" data-tone="good">
+                        Default
+                      </span>
+                    ) : null}
+                  </td>
+                  <td data-label="Subject" className="sam-email-subject">
+                    {email.subject}
+                  </td>
+                  <td data-label="Length">{wordCount(email.body)} words</td>
+                  <td data-label="Last saved">{when(email.updated_at)}</td>
+                  <td className="sam-email-actions">
+                    <button
+                      type="button"
+                      className="ws-link"
+                      aria-label={`Edit ${email.name}`}
+                      onClick={() => onOpen(email.id)}
+                    >
+                      Edit
+                    </button>
+                    {!email.is_default ? (
+                      <button
+                        type="button"
+                        className="ws-link"
+                        disabled={busy !== ""}
+                        aria-label={`Make ${email.name} the default`}
+                        onClick={() => onMakeDefault(email)}
+                      >
+                        Make default
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="ws-hint">
+        The default goes to every lead. Give a group its own email in Leads, or pick one for a single lead
+        with Edit.
+      </p>
     </section>
   );
 }
@@ -134,9 +235,10 @@ export function EmailsTab({
   onSaved: (next: SamOverview) => void;
 }) {
   const { tenant } = useWorkspace();
+  const toast = useToast();
   const [emails, setEmails] = useState<SavedEmails | null>(null);
-  // The email open in the editor: an id, "new", or "" for the first one.
-  const [openId, setOpenId] = useState("");
+  // The list of saved emails, or the editor on one of them ("new" for a new one).
+  const [openId, setOpenId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -145,16 +247,18 @@ export function EmailsTab({
   const [preview, setPreview] = useState<EmailPreview | null>(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const open = useCallback(
     (found: SavedEmails, id: string) => {
-      const item = found.items.find((email) => email.id === id) ?? found.items[0];
+      const item = found.items.find((email) => email.id === id);
+      setMessage("");
       if (id === "new" || !item) {
         setOpenId("new");
         setName(found.items.length === 0 ? "Main email" : `Email ${found.items.length + 1}`);
         setSubject("");
         setBody("");
+        setGoal("");
         setPreview(null);
         return;
       }
@@ -169,34 +273,115 @@ export function EmailsTab({
     [tenant.id],
   );
 
-  const load = useCallback(
-    async (show: string) => {
-      try {
-        const found = await fetchEmails(tenant.id);
-        setEmails(found);
-        open(found, show);
-      } catch (caught) {
-        setError(messageOf(caught));
-      }
-    },
-    [tenant.id, open],
-  );
+  const load = useCallback(async () => {
+    const found = await fetchEmails(tenant.id);
+    setEmails(found);
+    return found;
+  }, [tenant.id]);
 
   useEffect(() => {
-    void load("");
+    load()
+      .then(() => setLoadError(""))
+      .catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [load]);
 
-  const act = async (label: string, work: () => Promise<{ text: string; show: string }>) => {
-    setBusy(label);
-    setError("");
-    setMessage("");
+
+  if (!emails) {
+    return loadError ? (
+      <div className="ad-card ad-card-pad sam-card">
+        <Problem text={`Your saved emails didn't load. ${loadError}`} />
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => {
+            setLoadError("");
+            load().catch((caught: unknown) => setLoadError(messageOf(caught)));
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    ) : (
+      <p role="status">Loading...</p>
+    );
+  }
+
+  const makeDefault = async (email: SavedEmail) => {
+    setBusy("default");
     try {
-      const done = await work();
-      setMessage(done.text);
-      await load(done.show);
+      await makeDefaultEmail(tenant.id, email.id);
+      await load();
       onChanged();
+      toast.success(`"${email.name}" is now the default email.`);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`"${email.name}" was not made the default. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void makeDefault(email),
+      });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  if (openId === null) {
+    return (
+      <>
+        <EmailList
+          emails={emails}
+          busy={busy}
+          onOpen={(id) => open(emails, id)}
+          onNew={() => open(emails, "new")}
+          onMakeDefault={(email) => void makeDefault(email)}
+        />
+        <SignatureCard key={sam.settings?.signature ?? ""} sam={sam} onSaved={onSaved} />
+        {emails.items.length > 0 ? (
+          <FollowUps gapDays={sam.settings?.follow_up_gap_days ?? 3} canManage={sam.can_manage} />
+        ) : null}
+      </>
+    );
+  }
+
+  const current = emails.items.find((email) => email.id === openId);
+  const words = wordCount(body);
+  const tooLong = words > emails.max_words || body.length > emails.max_chars;
+  const isNew = openId === "new";
+  const changed = isNew || !current || name !== current.name || subject !== current.subject || body !== current.body;
+  const label = name.trim() || "This email";
+
+  const save = async () => {
+    setBusy("save");
+    try {
+      if (isNew) {
+        await addEmail(tenant.id, { name, subject, body });
+      } else {
+        await updateEmail(tenant.id, openId, { name, subject, body });
+      }
+      await load();
+      onChanged();
+      toast.success(`"${label}" saved.`);
+      // Back to the list at the top of the tab, where the saved email now shows.
+      setOpenId(null);
+      window.scrollTo({ top: 0 });
+    } catch (caught) {
+      // The editor keeps everything typed, so nothing is lost.
+      toast.error(`"${label}" was not saved. ${messageOf(caught)}`, { label: "Try again", run: () => void save() });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const remove = async () => {
+    if (!current) return;
+    if (!window.confirm(`Remove ${current.name}? Leads and groups using it get the default.`)) return;
+    setBusy("delete");
+    try {
+      await deleteEmail(tenant.id, current.id);
+      await load();
+      onChanged();
+      toast.success(`"${current.name}" removed.`);
+      setOpenId(null);
+    } catch (caught) {
+      toast.error(`"${current.name}" was not removed. ${messageOf(caught)}`);
     } finally {
       setBusy("");
     }
@@ -204,7 +389,6 @@ export function EmailsTab({
 
   const draft = async () => {
     setBusy("draft");
-    setError("");
     setMessage("");
     try {
       const written = await draftEmail(tenant.id, goal);
@@ -213,213 +397,141 @@ export function EmailsTab({
       setLeft(written.left);
       setMessage("Sam wrote a draft. Read it, change what you like, then save.");
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Sam couldn't write a draft. ${messageOf(caught)}`);
     } finally {
       setBusy("");
     }
   };
 
-  if (!emails) return <Problem text={error} />;
-  const current = emails.items.find((email) => email.id === openId);
-  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
-  const tooLong = words > emails.max_words || body.length > emails.max_chars;
-  const isNew = openId === "new";
-  const changed = isNew || !current || name !== current.name || subject !== current.subject || body !== current.body;
-  const room = emails.items.length < emails.max_templates;
+  const leave = () => {
+    if (changed && !isNew && !window.confirm("Leave without saving your changes?")) return;
+    setOpenId(null);
+  };
 
   return (
     <>
+      <p className="sam-back">
+        <button type="button" className="ws-link" onClick={leave}>
+          ← All saved emails
+        </button>
+      </p>
       {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
-      <div className="sam-emails">
-        <nav className="ad-card ad-card-pad sam-groups" aria-label="Your emails">
-          <h2>
-            Your emails{" "}
-            <span className="ws-muted">
-              {emails.items.length} of {emails.max_templates}
-            </span>
-          </h2>
-          <ul>
-            {emails.items.map((email) => (
-              <li key={email.id}>
-                <button
-                  type="button"
-                  aria-pressed={openId === email.id}
-                  onClick={() => open(emails, email.id)}
-                >
-                  <span>{email.name}</span>
-                  {email.is_default ? (
-                    <span className="ws-chip" data-tone="good">
-                      Default
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-            {isNew ? (
-              <li>
-                <button type="button" aria-pressed>
-                  <span>{name || "New email"}</span>
-                </button>
-              </li>
+      <div className="sam-two">
+        <section className="ad-card ad-card-pad sam-card" aria-labelledby="editor-title">
+          <h2 id="editor-title">
+            {isNew ? "New email" : `Edit ${current?.name ?? "email"}`}
+            {current?.is_default ? (
+              <span className="ws-chip" data-tone="good">
+                Default
+              </span>
             ) : null}
-          </ul>
-          {room && !isNew ? (
-            <button type="button" className="button button-secondary" onClick={() => open(emails, "new")}>
-              New email
+          </h2>
+          <div className="sam-draft">
+            <div className="ws-field">
+              <label htmlFor="em-goal">What is this email for? (optional)</label>
+              <input
+                id="em-goal"
+                maxLength={300}
+                placeholder="Offer a short call about next-day delivery"
+                value={goal}
+                onChange={(event) => setGoal(event.target.value)}
+              />
+            </div>
+            <button type="button" className="button button-secondary" disabled={busy !== ""} onClick={() => void draft()}>
+              {busy === "draft" ? "Writing..." : "Draft with AI"}
             </button>
-          ) : null}
-          <p className="ws-hint">
-            The default goes to every lead. Give a group its own email in Leads, or pick one for a
-            single lead with Edit.
-          </p>
-        </nav>
-
-        <div className="sam-two">
-          <section className="ad-card ad-card-pad sam-card" aria-labelledby="editor-title">
-            <h2 id="editor-title">{isNew ? "New email" : "Edit email"}</h2>
-            <div className="sam-draft">
-              <div className="ws-field">
-                <label htmlFor="em-goal">What is this email for? (optional)</label>
-                <input
-                  id="em-goal"
-                  maxLength={300}
-                  placeholder="Offer a short call about next-day delivery"
-                  value={goal}
-                  onChange={(event) => setGoal(event.target.value)}
-                />
-              </div>
+            <p className="ws-hint">
+              {left !== null ? `${left} AI drafts left this month.` : "Sam writes from what you taught it on the Brain tab."}
+            </p>
+          </div>
+          <Field
+            id="em-name"
+            label="Name (only you see it)"
+            value={name}
+            maxLength={60}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Field
+            id="em-subject"
+            label="Subject"
+            maxLength={emails.max_subject}
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+          />
+          <div className="ws-field">
+            <label htmlFor="em-body">Message</label>
+            <textarea id="em-body" rows={12} value={body} onChange={(event) => setBody(event.target.value)} />
+            <p className="ws-hint" data-over={tooLong ? "true" : undefined}>
+              {words} of {emails.max_words} words · {body.length} of {emails.max_chars} characters
+            </p>
+          </div>
+          <div>
+            <p className="ws-hint">
+              Tap to add a blank Sam fills in for each person. If a lead might not have it, add a word to use
+              instead, like {"{{firstName|there}}"}.
+            </p>
+            <div className="sam-fields">
+              {emails.merge_fields.map((field) => (
+                <button
+                  key={field}
+                  type="button"
+                  className="ws-filter"
+                  title={fieldHelp[field]}
+                  onClick={() => setBody((text) => `${text}{{${field}${field === "firstName" ? "|there" : ""}}}`)}
+                >
+                  {`{{${field}}}`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="ws-actions">
+            <button
+              type="button"
+              className="button"
+              disabled={busy !== "" || !changed || tooLong || !subject.trim() || !body.trim() || !name.trim()}
+              onClick={() => void save()}
+            >
+              {busy === "save" ? "Saving..." : "Save email"}
+            </button>
+            {current && !current.is_default ? (
               <button
                 type="button"
                 className="button button-secondary"
                 disabled={busy !== ""}
-                onClick={() => void draft()}
+                onClick={() => void makeDefault(current)}
               >
-                {busy === "draft" ? "Writing..." : "Draft with AI"}
+                Make default
               </button>
-              <p className="ws-hint">
-                {left !== null
-                  ? `${left} AI drafts left this month.`
-                  : "Sam writes from what you taught it on the Brain tab."}
-              </p>
-            </div>
-            <Field id="em-name" label="Name (only you see it)" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
-            <Field
-              id="em-subject"
-              label="Subject"
-              maxLength={emails.max_subject}
-              value={subject}
-              onChange={(event) => setSubject(event.target.value)}
-            />
-            <div className="ws-field">
-              <label htmlFor="em-body">Message</label>
-              <textarea id="em-body" rows={12} value={body} onChange={(event) => setBody(event.target.value)} />
-              <p className="ws-hint" data-over={tooLong ? "true" : undefined}>
-                {words} of {emails.max_words} words · {body.length} of {emails.max_chars} characters
-              </p>
-            </div>
-            <div>
-              <p className="ws-hint">
-                Tap to add a blank Sam fills in for each person. If a lead might not have it, add a
-                word to use instead, like {"{{firstName|there}}"}.
-              </p>
-              <div className="sam-fields">
-                {emails.merge_fields.map((field) => (
-                  <button
-                    key={field}
-                    type="button"
-                    className="ws-filter"
-                    title={fieldHelp[field]}
-                    onClick={() =>
-                      setBody((text) => `${text}{{${field}${field === "firstName" ? "|there" : ""}}}`)
-                    }
-                  >
-                    {`{{${field}}}`}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="ws-actions">
-              <button
-                type="button"
-                className="button"
-                disabled={busy !== "" || !changed || tooLong || !subject.trim() || !body.trim() || !name.trim()}
-                onClick={() =>
-                  void act("save", async () => {
-                    if (isNew) {
-                      const made = await addEmail(tenant.id, { name, subject, body });
-                      return { text: `${made.name} saved.`, show: made.id };
-                    }
-                    await updateEmail(tenant.id, openId, { name, subject, body });
-                    return { text: "Saved.", show: openId };
-                  })
-                }
-              >
-                {busy === "save" ? "Saving..." : "Save email"}
+            ) : null}
+            {current && !current.is_default ? (
+              <button type="button" className="ws-link" disabled={busy !== ""} onClick={() => void remove()}>
+                Remove
               </button>
-              {current && !current.is_default ? (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  disabled={busy !== ""}
-                  onClick={() =>
-                    void act("default", async () => {
-                      await makeDefaultEmail(tenant.id, current.id);
-                      return { text: `${current.name} is now the default.`, show: current.id };
-                    })
-                  }
-                >
-                  Make default
-                </button>
-              ) : null}
-              {current && !current.is_default ? (
-                <button
-                  type="button"
-                  className="ws-link"
-                  disabled={busy !== ""}
-                  onClick={() => {
-                    if (!window.confirm(`Remove ${current.name}? Leads and groups using it get the default.`)) return;
-                    void act("delete", async () => {
-                      await deleteEmail(tenant.id, current.id);
-                      return { text: "Removed.", show: "" };
-                    });
-                  }}
-                >
-                  Remove
-                </button>
-              ) : null}
-              {isNew && emails.items.length > 0 ? (
-                <button type="button" className="ws-link" onClick={() => open(emails, "")}>
-                  Cancel
-                </button>
-              ) : null}
-            </div>
-          </section>
+            ) : null}
+            <button type="button" className="ws-link" disabled={busy === "save"} onClick={leave}>
+              Cancel
+            </button>
+          </div>
+        </section>
 
-          <section className="ad-card ad-card-pad sam-card" aria-labelledby="look-title">
-            <h2 id="look-title">How it will look</h2>
-            {preview && !isNew ? (
-              <>
-                <p className="sam-preview-subject">{preview.subject}</p>
-                <p className="sam-preview-body">{preview.body}</p>
-                {preview.missing.length > 0 ? (
-                  <Notice>
-                    This lead has no {preview.missing.map((field) => `{{${field}}}`).join(", ")}. Sam
-                    leaves out leads like this unless the blank has a fallback.
-                  </Notice>
-                ) : null}
-              </>
-            ) : (
-              <p className="ws-muted">Save the email and add a lead to see it with their details.</p>
-            )}
-          </section>
-        </div>
+        <section className="ad-card ad-card-pad sam-card" aria-labelledby="look-title">
+          <h2 id="look-title">How it will look</h2>
+          {preview && !isNew ? (
+            <>
+              <p className="sam-preview-subject">{preview.subject}</p>
+              <p className="sam-preview-body">{preview.body}</p>
+              {preview.missing.length > 0 ? (
+                <Notice>
+                  This lead has no {preview.missing.map((field) => `{{${field}}}`).join(", ")}. Sam leaves out
+                  leads like this unless the blank has a fallback.
+                </Notice>
+              ) : null}
+            </>
+          ) : (
+            <p className="ws-muted">Save the email and add a lead to see it with their details.</p>
+          )}
+        </section>
       </div>
-
-      <SignatureCard key={sam.settings?.signature ?? ""} sam={sam} onSaved={onSaved} />
-      {emails.items.length > 0 ? (
-        <FollowUps gapDays={sam.settings?.follow_up_gap_days ?? 3} canManage={sam.can_manage} />
-      ) : null}
     </>
   );
 }
