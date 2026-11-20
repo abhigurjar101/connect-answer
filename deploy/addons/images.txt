@@ -1,0 +1,15 @@
+# Cluster add-on images, mirrored into each environment's ACR under the same path without
+# the source registry (scripts/infra/cluster-addons.ps1 mirror). Pinned to the chart versions
+# in cluster-addons.ps1; change both together.
+quay.io/argoproj/argocd:v3.6.2
+# The chart defaults to AWS public ECR, which ACR import refuses; the same image from Docker Hub.
+docker.io/library/redis:8.6.4-alpine
+reg.kyverno.io/kyverno/kyverno:v1.20.0
+reg.kyverno.io/kyverno/kyvernopre:v1.20.0
+reg.kyverno.io/kyverno/background-controller:v1.20.0
+reg.kyverno.io/kyverno/cleanup-controller:v1.20.0
+reg.kyverno.io/kyverno/reports-controller:v1.20.0
+reg.kyverno.io/kyverno/kyverno-cli:v1.20.0
+docker.io/otel/opentelemetry-collector-contrib:0.163.2
+docker.io/oryd/hydra:v26.2.0
+docker.io/library/busybox:stable

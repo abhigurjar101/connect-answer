@@ -54,6 +54,11 @@ own** keys.
   (`targetRevision: login-and-register-functionality`) so dev could be tested before the
   merge. Set it back to `main` in the merge, or dev stops following new work.
 
+- Cluster add-ons: `scripts/infra/cluster-addons.ps1 <env> mirror` then `install` (Argo CD
+  3.6.2, Kyverno 1.20.0, OpenTelemetry collector 0.163.2, images mirrored into the
+  environment's ACR). dev runs one replica of each Kyverno controller; stage and prod want 3
+  admission controllers. The collector has no telemetry backend yet (debug exporter only):
+  choose one (Azure Monitor or Application Insights) before prod.
 - Hydra and the BFF's OAuth client secret (`CONNECT_BFF_CLIENT_SECRET` locally) have no
   `deploy/` configuration yet; dev step 6 installs Hydra and has to add them.
 - Web builds need `VITE_MARKETING_URL`, `VITE_MAIN_APP_URL` and `VITE_ADMIN_APP_URL` per
