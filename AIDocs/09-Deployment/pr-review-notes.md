@@ -54,6 +54,12 @@ own** keys.
   (`targetRevision: login-and-register-functionality`) so dev could be tested before the
   merge. Set it back to `main` in the merge, or dev stops following new work.
 
+- **Domain:** the product moves from connectanswer.com to **connectanswer.ai** (late November
+  2026). Every host, CORS origin, login page URL (also the passkey domain, D40), pipeline
+  and the public contact email change together; dev's DNS and TLS wait for it.
+- Argo CD reads the repository with a personal access token (Code: Read), stored by
+  `scripts/infra/argocd-repo-access.ps1`. dev's expires around 2026-12-20; run the script again
+  with a new token before then, or move Argo CD to a managed identity.
 - Cluster add-ons: `scripts/infra/cluster-addons.ps1 <env> mirror` then `install` (Argo CD
   3.6.2, Kyverno 1.20.0, OpenTelemetry collector 0.163.2, images mirrored into the
   environment's ACR). dev runs one replica of each Kyverno controller; stage and prod want 3
