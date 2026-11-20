@@ -67,8 +67,16 @@ function New-FernetKey {
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("connect-secrets-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 
+# Windows PowerShell 5.1 turns a native command's stderr into a terminating error under
+# ErrorActionPreference=Stop, even with 2>$null. A missing secret is an expected answer here.
+function Invoke-Quiet([scriptblock]$command) {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { & $command 2>$null } finally { $ErrorActionPreference = $previous }
+}
+
 function Test-Secret([string]$vault, [string]$name) {
-  $null = az keyvault secret show --vault-name $vault --name $name --query id -o tsv 2>$null
+  $null = Invoke-Quiet { az keyvault secret show --vault-name $vault --name $name --query id -o tsv }
   return $LASTEXITCODE -eq 0
 }
 
@@ -130,7 +138,7 @@ try {
 
   if ($redisHost -and ($Rotate -or -not (Test-Secret $vault "connect-cache-url"))) {
     $redisName = $redisHost.Split(".")[0]
-    $key = az redisenterprise database list-keys --cluster-name $redisName --resource-group $group --query primaryKey -o tsv 2>$null
+    $key = Invoke-Quiet { az redisenterprise database list-keys --cluster-name $redisName --resource-group $group --query primaryKey -o tsv }
     if ($LASTEXITCODE -ne 0 -or -not $key) {
       Write-Host "  could not read the Redis key (az extension add --name redisenterprise); connect-cache-url not set" -ForegroundColor Yellow
     } else {

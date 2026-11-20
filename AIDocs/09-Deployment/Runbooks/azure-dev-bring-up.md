@@ -74,15 +74,18 @@ Sets the database URLs (new random passwords for `connect`, `connect_app` and
 `connect_provisioner`), the server admin URL for the bootstrap Job, the PgBouncer address,
 the Redis URL and the app key. Nothing existing is overwritten without `-Rotate`.
 
-The hosts also mount the integration secrets listed in
-`deploy/base/secret-provider-classes.yaml`: `connect-sentry-dsn`,
-`connect-anthropic-api-key`, `connect-azure-openai-api-key`, `connect-graph-client-secret`,
-`connect-outreach-microsoft-client-secret`, `connect-vapi-api-key`,
-`connect-twilio-auth-token`, `connect-fluidpay-api-key` and `connect-intelligence-api-key`.
-A listed secret that is missing stops the pod. Decide for dev, one by one: set it with
-`az keyvault secret set --vault-name kv-connect-devcaai --name <name> --file <file>` (never
-`--value`, which leaves it in the shell history), or remove it from the dev overlay with a
-patch. Dev uses test keys only. The CPAP Vapi assistants are not touched.
+Then the integration keys and their ids (Azure OpenAI, Graph, Outreach Microsoft, Vapi), and
+a newly generated Intelligence key:
+
+```powershell
+powershell -File scripts/infra/integration-secrets.ps1 dev -FromEnvFile .env
+```
+
+It reads the values from the env file, writes each straight into Key Vault and prints none.
+A listed secret that is missing stops the pod, so whatever the file does not have must be
+left out of the dev overlay: dev leaves out Sentry, Anthropic, Twilio and FluidPay in
+`deploy/overlays/dev/secret-provider-classes.dev.yaml`. The CPAP Vapi assistants are not
+touched. What stage and prod need instead is in [the review notes](../pr-review-notes.md).
 
 ## 5. Wire the overlay (a commit)
 

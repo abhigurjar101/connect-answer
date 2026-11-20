@@ -57,6 +57,8 @@ images:
     newName: acrconnectdevcaai.azurecr.io/connect-main-web
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 patches:
+  # Leaves Sentry, Anthropic, Twilio and FluidPay out of dev (see the file).
+  - path: secret-provider-classes.dev.yaml
   - target:
       kind: ServiceAccount
       name: connect-api
