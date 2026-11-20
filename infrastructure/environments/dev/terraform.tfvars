@@ -22,6 +22,8 @@ tags = {
 vnet_address_space            = ["10.40.0.0/16"]
 aks_nodes_subnet_cidr         = "10.40.0.0/22"
 private_endpoints_subnet_cidr = "10.40.8.0/24"
+# ACR Tasks agent pool: builds images inside the VNet (the registry accepts no public agents).
+build_agents_subnet_cidr = "10.40.9.0/27"
 
 kubernetes_version         = "1.36"
 aks_sku_tier               = "Free"

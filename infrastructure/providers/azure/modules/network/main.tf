@@ -28,6 +28,12 @@ variable "private_endpoints_subnet_cidr" {
   type = string
 }
 
+variable "build_agents_subnet_cidr" {
+  description = "ACR Tasks agent pool (builds images inside the VNet, past the registry firewall). Empty: none."
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   type    = map(string)
   default = {}
@@ -66,6 +72,16 @@ resource "azurerm_subnet" "private_endpoints" {
   private_endpoint_network_policies = "Enabled"
 }
 
+resource "azurerm_subnet" "build_agents" {
+  count                = var.build_agents_subnet_cidr == "" ? 0 : 1
+  name                 = "snet-build-agents"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = azurerm_virtual_network.this.name
+  address_prefixes     = [var.build_agents_subnet_cidr]
+  # The agents pull base images from public registries.
+  default_outbound_access_enabled = true
+}
+
 resource "azurerm_network_security_group" "private_endpoints" {
   name                = "nsg-${var.name_prefix}-private-endpoints"
   resource_group_name = var.resource_group_name
@@ -83,6 +99,22 @@ resource "azurerm_network_security_group" "private_endpoints" {
     source_port_range          = "*"
     destination_address_prefix = var.private_endpoints_subnet_cidr
     destination_port_ranges    = ["443", "5432", "6432", "10000"]
+  }
+
+  # The build agents reach only the registry's private endpoint (HTTPS).
+  dynamic "security_rule" {
+    for_each = var.build_agents_subnet_cidr == "" ? [] : [var.build_agents_subnet_cidr]
+    content {
+      name                       = "allow-build-agents-to-registry"
+      priority                   = 110
+      direction                  = "Inbound"
+      access                     = "Allow"
+      protocol                   = "Tcp"
+      source_address_prefix      = security_rule.value
+      source_port_range          = "*"
+      destination_address_prefix = var.private_endpoints_subnet_cidr
+      destination_port_range     = "443"
+    }
   }
 
   security_rule {
@@ -130,6 +162,10 @@ output "aks_nodes_subnet_id" {
 
 output "private_endpoints_subnet_id" {
   value = azurerm_subnet.private_endpoints.id
+}
+
+output "build_agents_subnet_id" {
+  value = one(azurerm_subnet.build_agents[*].id)
 }
 
 output "private_dns_zone_ids" {

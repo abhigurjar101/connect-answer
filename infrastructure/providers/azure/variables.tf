@@ -49,6 +49,12 @@ variable "private_endpoints_subnet_cidr" {
   type = string
 }
 
+variable "build_agents_subnet_cidr" {
+  description = "Subnet for the ACR Tasks agent pool that builds images inside the VNet, past the registry firewall. Empty: no pool."
+  type        = string
+  default     = ""
+}
+
 # AKS
 
 variable "kubernetes_version" {

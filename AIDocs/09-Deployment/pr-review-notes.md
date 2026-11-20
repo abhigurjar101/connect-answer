@@ -60,6 +60,15 @@ own** keys.
 - Argo CD reads the repository with a personal access token (Code: Read), stored by
   `scripts/infra/argocd-repo-access.ps1`. dev's expires around 2026-12-20; run the script again
   with a new token before then, or move Argo CD to a managed identity.
+- **Image builds.** The registry accepts no public traffic except the operator's address, so
+  Microsoft-hosted pipeline agents and ACR's shared build agents (even a task with its own
+  identity) are refused. Images are built by an ACR Tasks agent pool inside the VNet
+  (`build_agents_subnet_cidr`, pool `build`, S1, kept at zero agents and started by
+  `scripts/infra/build-images.ps1` for a build). The build pipeline still assumes hosted
+  agents and must move to `az acr build --agent-pool build` (or a self-hosted agent in the
+  VNet) before it can push; stage and prod need their own pool for promotion too. Images
+  built this way are **not signed** yet (no signing key exists), so `connect-verify-images`
+  cannot be enforced in dev until signing is set up.
 - Cluster add-ons: `scripts/infra/cluster-addons.ps1 <env> mirror` then `install` (Argo CD
   3.6.2, Kyverno 1.20.0, OpenTelemetry collector 0.163.2, images mirrored into the
   environment's ACR). dev runs one replica of each Kyverno controller; stage and prod want 3
