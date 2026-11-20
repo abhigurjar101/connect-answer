@@ -65,70 +65,70 @@ patches:
     patch: |
       - op: replace
         path: /metadata/annotations/azure.workload.identity~1client-id
-        value: REPLACE-dev-api-client-id
+        value: 4dfc40d3-e40c-484e-a945-e102910d1768
   - target:
       kind: SecretProviderClass
       name: connect-api
     patch: |
       - op: replace
         path: /spec/parameters/clientID
-        value: REPLACE-dev-api-client-id
+        value: 4dfc40d3-e40c-484e-a945-e102910d1768
   - target:
       kind: ServiceAccount
       name: connect-bff
     patch: |
       - op: replace
         path: /metadata/annotations/azure.workload.identity~1client-id
-        value: REPLACE-dev-bff-client-id
+        value: 7acc6409-524e-4ce6-8ec6-dd55d694a792
   - target:
       kind: SecretProviderClass
       name: connect-bff
     patch: |
       - op: replace
         path: /spec/parameters/clientID
-        value: REPLACE-dev-bff-client-id
+        value: 7acc6409-524e-4ce6-8ec6-dd55d694a792
   - target:
       kind: ServiceAccount
       name: connect-worker
     patch: |
       - op: replace
         path: /metadata/annotations/azure.workload.identity~1client-id
-        value: REPLACE-dev-worker-client-id
+        value: 9e79aadc-17e0-4a68-92c6-51d87f086224
   - target:
       kind: SecretProviderClass
       name: connect-worker
     patch: |
       - op: replace
         path: /spec/parameters/clientID
-        value: REPLACE-dev-worker-client-id
+        value: 9e79aadc-17e0-4a68-92c6-51d87f086224
   - target:
       kind: ServiceAccount
       name: connect-intelligence
     patch: |
       - op: replace
         path: /metadata/annotations/azure.workload.identity~1client-id
-        value: REPLACE-dev-intelligence-client-id
+        value: af408f42-a7c7-41a4-bebb-da4428ce9128
   - target:
       kind: SecretProviderClass
       name: connect-intelligence
     patch: |
       - op: replace
         path: /spec/parameters/clientID
-        value: REPLACE-dev-intelligence-client-id
+        value: af408f42-a7c7-41a4-bebb-da4428ce9128
   - target:
       kind: ServiceAccount
       name: connect-migrate
     patch: |
       - op: replace
         path: /metadata/annotations/azure.workload.identity~1client-id
-        value: REPLACE-dev-migrate-client-id
+        value: 52a55021-9783-4322-a32f-313c70a4f452
   - target:
       kind: SecretProviderClass
       name: connect-migrate
     patch: |
       - op: replace
         path: /spec/parameters/clientID
-        value: REPLACE-dev-migrate-client-id
+        value: 52a55021-9783-4322-a32f-313c70a4f452
   - target:
       kind: SecretProviderClass
     patch: |
@@ -137,7 +137,7 @@ patches:
         value: kv-connect-devcaai
       - op: replace
         path: /spec/parameters/tenantId
-        value: REPLACE-entra-tenant-id
+        value: 6836468b-36bd-41cd-9d3f-3a74e50a42d9
   - target:
       kind: Ingress
       name: connect-api
