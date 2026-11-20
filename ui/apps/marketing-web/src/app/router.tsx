@@ -1,6 +1,5 @@
 import { buildRoutes } from "@connect/route-manifest";
-import { RouteError } from "@connect/ui-web";
-import { useEffect } from "react";
+import { RouteError, SendTo } from "@connect/ui-web";
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
 
 import { homeRoutes } from "../features/home/routes";
@@ -20,15 +19,6 @@ const movedToMainWeb = [
   "/accept-invite",
   "/app/*",
 ];
-
-/** Keeps path, query and hash: emailed links carry their token after `#`. */
-function SendTo({ origin }: { origin: string }) {
-  useEffect(() => {
-    const { pathname, search, hash } = window.location;
-    window.location.replace(`${origin}${pathname}${search}${hash}`);
-  }, [origin]);
-  return null;
-}
 
 export const routes: RouteObject[] = [
   {

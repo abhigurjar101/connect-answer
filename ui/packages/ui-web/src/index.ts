@@ -15,6 +15,7 @@ export { Button } from "./Button";
 export { Field } from "./Field";
 export type { FieldProps } from "./Field";
 export { AccessDenied, RouteError } from "./RouteError";
+export { SendTo } from "./SendTo";
 export { TextField } from "./TextField";
 export { ToastProvider, useToast } from "./Toaster";
 export type { Toast, ToastAction, Toaster, ToastTone } from "./Toaster";

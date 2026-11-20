@@ -60,6 +60,7 @@ Web build (read when the site is built, not at runtime):
 | `VITE_API_BASE_URL` | Public URL of the API. Without it the page calls `localhost:8000` |
 | `VITE_CONTACT_URL` | Optional scheduling link for "Book an intro call". Without it the button opens an email |
 | `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_API_SCOPE` | Staff sign-in on `/admin`. All three are needed. The scope is the API's exposed scope, for example `api://<api client id>/access` |
+| `VITE_MARKETING_URL`, `VITE_MAIN_APP_URL`, `VITE_ADMIN_APP_URL` | Origins of the three web apps (for dev: `https://www.dev.connectanswer.com`, `https://app.dev.connectanswer.com`, `https://admin.dev.connectanswer.com`). Each app sends paths that belong to another app there, for example `/admin` on main-web goes to admin-web. Without them the links point at `localhost:4173`, `4174` and `4175` |
 
 `CONNECT_SCOPE` and unprefixed `VAPI_*` names in a developer's `.env` are not read by the app.
 

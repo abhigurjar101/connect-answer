@@ -1,7 +1,8 @@
 import { buildRoutes } from "@connect/route-manifest";
-import { RouteError } from "@connect/ui-web";
+import { RouteError, SendTo } from "@connect/ui-web";
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
 
+import { env } from "../lib/env";
 import { publicManifests, workspaceManifests } from "./manifest";
 import { RequireSession } from "./RequireSession";
 import { WorkspaceLayout } from "./WorkspaceLayout";
@@ -26,6 +27,9 @@ export const routes: RouteObject[] = [
           },
         ],
       },
+      // The staff portal is its own app (admin-web); send staff there, not to /app.
+      { path: "/admin", element: <SendTo origin={env.adminUrl} /> },
+      { path: "/admin/*", element: <SendTo origin={env.adminUrl} /> },
       { path: "*", element: <Navigate to="/app" replace /> },
     ],
   },
