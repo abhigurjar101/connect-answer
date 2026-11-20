@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { saveBillingCard } from "../workspace/api";
 import { CardEntry } from "../workspace/BillingPage";
+import { Loading } from "../workspace/Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { cancelEmployee, fetchTeam, hireEmployee, type Employee, type Team } from "./api";
 import { EmployeeIcon } from "./EmployeeIcon";
@@ -44,44 +47,64 @@ function Checkout({ team, employee, onTeam, onClose }: CheckoutProps) {
   const { tenant } = useWorkspace();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [changingCard, setChangingCard] = useState(false);
+  const toast = useToast();
 
   const price = employee.monthly_price_cents ?? 0;
   const trial = employee.trial_days;
   const needsCard = price > 0 && (team.card === null || changingCard);
   const dueToday = trial > 0 ? 0 : price;
 
+  // Hiring can charge the card, so a failure offers no "Try again" in the toast: the person
+  // reads what happened and presses the hire button again on purpose.
   const hire = async () => {
     setBusy(true);
-    setError("");
     try {
       const outcome = await hireEmployee(tenant.id, employee.key);
       onTeam(outcome.team);
       if (outcome.hired) {
+        toast.success(
+          trial > 0
+            ? `${employee.name} is hired. Your ${trial}-day free trial has started.`
+            : `${employee.name} is hired.`,
+        );
         void navigate(workplace[employee.key] ?? "/app/employees");
       } else {
-        setError(outcome.message || "That didn't go through. Try again.");
+        toast.error(`${employee.name} was not hired. ${outcome.message || "That didn't go through."}`);
       }
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${employee.name} was not hired. ${messageOf(caught)}`);
     } finally {
       setBusy(false);
     }
   };
 
+  const refreshTeam = () => {
+    fetchTeam(tenant.id)
+      .then(onTeam)
+      .catch((caught: unknown) =>
+        toast.error(`Your AI employees didn't refresh. ${messageOf(caught)}`, {
+          label: "Try again",
+          run: refreshTeam,
+        }),
+      );
+  };
+
   const saveCard = async (token: string) => {
     setBusy(true);
-    setError("");
     try {
       await saveBillingCard(tenant.id, token);
-      onTeam(await fetchTeam(tenant.id));
-      setChangingCard(false);
     } catch (caught) {
-      setError(messageOf(caught));
+      // No "Try again": the token from the secure card form works once, so sending it again
+      // cannot succeed. The person enters the card again instead.
+      toast.error(`Your card was not saved. ${messageOf(caught)}`);
+      return;
     } finally {
       setBusy(false);
     }
+    toast.success("Your card was saved.");
+    setChangingCard(false);
+    refreshTeam();
   };
 
   let button = `Hire ${employee.name}`;
@@ -166,7 +189,7 @@ function Checkout({ team, employee, onTeam, onClose }: CheckoutProps) {
               busy={busy}
               saveLabel="Use this card"
               onToken={(token) => void saveCard(token)}
-              onProblem={setError}
+              onProblem={(text) => toast.error(text)}
               onCancel={() => (team.card ? setChangingCard(false) : onClose())}
             />
           ) : (
@@ -175,12 +198,6 @@ function Checkout({ team, employee, onTeam, onClose }: CheckoutProps) {
               now. Contact us at sales@connectanswer.com.
             </p>
           )}
-
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
 
           {needsCard ? null : (
             <>
@@ -209,7 +226,9 @@ function Checkout({ team, employee, onTeam, onClose }: CheckoutProps) {
 export function EmployeesPage() {
   const { tenant } = useWorkspace();
   const [team, setTeam] = useState<Team | null>(null);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
   const [hiring, setHiring] = useState("");
   const [stopping, setStopping] = useState("");
   const [busy, setBusy] = useState(false);
@@ -217,37 +236,44 @@ export function EmployeesPage() {
   useEffect(() => {
     let current = true;
     setTeam(null);
-    setError("");
+    setLoadError("");
     setHiring("");
     fetchTeam(tenant.id)
       .then((found) => {
         if (current) setTeam(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id]);
+  }, [tenant.id, attempt]);
 
   if (!team) {
     return (
       <section className="panel">
         <h1>AI employees</h1>
-        <p role="status">{error || "Loading your AI employees..."}</p>
+        <Loading
+          what="Your AI employees"
+          error={loadError}
+          onRetry={() => setAttempt((count) => count + 1)}
+        />
       </section>
     );
   }
 
-  const stop = async (key: string) => {
+  const stop = async (employee: Employee) => {
     setBusy(true);
-    setError("");
     try {
-      setTeam(await cancelEmployee(tenant.id, key));
+      setTeam(await cancelEmployee(tenant.id, employee.key));
       setStopping("");
+      toast.success(`${employee.name} is canceled.`);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${employee.name} was not canceled. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void stop(employee),
+      });
     } finally {
       setBusy(false);
     }
@@ -282,12 +308,6 @@ export function EmployeesPage() {
           </Link>
         </div>
       )}
-
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
 
       <ul className="emp-grid">
         {team.employees.map((employee) => {
@@ -372,7 +392,7 @@ export function EmployeesPage() {
                             type="button"
                             className="button button-secondary"
                             disabled={busy}
-                            onClick={() => void stop(employee.key)}
+                            onClick={() => void stop(employee)}
                           >
                             Yes, cancel
                           </button>

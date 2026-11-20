@@ -1,3 +1,5 @@
+import { ApiError } from "@connect/api-client";
+import { ToastProvider } from "@connect/ui-web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,7 +66,11 @@ function renderPage() {
     [{ path: "/app/users/:userId/permissions", element: <MemberPermissionsPage /> }],
     { initialEntries: ["/app/users/u2/permissions"] },
   );
-  render(<RouterProvider router={router} />);
+  render(
+    <ToastProvider>
+      <RouterProvider router={router} />
+    </ToastProvider>,
+  );
 }
 
 afterEach(() => {
@@ -99,11 +105,14 @@ describe("MemberPermissionsPage", () => {
     await waitFor(() =>
       expect(api.setPersonLevel).toHaveBeenCalledWith("t1", "u2", "organization.setup", "deny"),
     );
-    expect(await screen.findByText("Setup checklist: saved.")).toBeTruthy();
+    expect(await screen.findByText("Setup checklist for Pat Lee saved.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Setup checklist"), { target: { value: "" } });
     await waitFor(() =>
       expect(api.setPersonLevel).toHaveBeenLastCalledWith("t1", "u2", "organization.setup", null),
     );
+    expect(
+      await screen.findByText("Setup checklist for Pat Lee is back to what the role gives."),
+    ).toBeTruthy();
   });
 
   it("cannot allow what the role denies", async () => {
@@ -122,14 +131,31 @@ describe("MemberPermissionsPage", () => {
     expect((screen.getByLabelText("Setup checklist") as HTMLSelectElement).disabled).toBe(true);
   });
 
-  it("shows the API's refusal", async () => {
+  it("shows the API's refusal in a toast that can try again", async () => {
     api.fetchPersonAccess.mockResolvedValue(access());
-    api.setPersonLevel.mockRejectedValue(new Error("only a tenant administrator can do this"));
+    api.setPersonLevel
+      .mockRejectedValueOnce(new ApiError(403, "forbidden", "Only a tenant administrator can do this."))
+      .mockResolvedValueOnce(access());
     renderPage();
     fireEvent.change(await screen.findByLabelText("Setup checklist"), {
       target: { value: "write" },
     });
-    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    expect(
+      await screen.findByText(/Setup checklist for Pat Lee was not changed. Only a tenant administrator/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.setPersonLevel).toHaveBeenCalledTimes(2));
+    expect(api.setPersonLevel).toHaveBeenLastCalledWith("t1", "u2", "organization.setup", "write");
+  });
+
+  it("says inline when the permissions don't load, and loads them again", async () => {
+    api.fetchPersonAccess
+      .mockRejectedValueOnce(new ApiError(503, "unavailable", "The server is busy."))
+      .mockResolvedValueOnce(access());
+    renderPage();
+    expect(await screen.findByText(/These permissions didn't load. The server is busy/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Permissions for Pat Lee" })).toBeTruthy();
   });
 
   it("is for administrators only", async () => {

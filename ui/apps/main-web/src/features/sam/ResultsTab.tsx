@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
@@ -10,7 +12,7 @@ import {
   type ContactRow,
   type Today,
 } from "./api";
-import { Notice, Problem, when } from "./parts";
+import { Loading, Problem, when } from "./parts";
 import { kindLabel } from "./RepliesTab";
 
 const PAGE = 25;
@@ -37,12 +39,14 @@ export function ResultsTab({ canManage }: { canManage: boolean }) {
   const [scanners, setScanners] = useState(false);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
 
   const filters = { query, from, to, includeTest: test, includeScanners: scanners };
 
   const load = useCallback(async () => {
+    setLoadError("");
     try {
       const [summary, list] = await Promise.all([
         fetchToday(tenant.id, scanners),
@@ -52,35 +56,42 @@ export function ResultsTab({ canManage }: { canManage: boolean }) {
       setRows(list.items);
       setTotal(list.total);
     } catch (caught) {
-      setError(messageOf(caught));
+      setLoadError(messageOf(caught));
     }
-  }, [tenant.id, query, from, to, test, scanners, page]);
+    // `attempt` makes "Try again" load once more with the same filters.
+  }, [tenant.id, query, from, to, test, scanners, page, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const retry = () => setAttempt((count) => count + 1);
+
   const summary = async () => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       await sendSummaryNow(tenant.id);
-      setMessage("The summary is on its way to your mailbox.");
+      toast.success("The summary is on its way to your mailbox.");
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`The summary was not sent. ${messageOf(caught)}`, { label: "Try again", run: () => void summary() });
     } finally {
       setBusy(false);
     }
   };
 
-  if (!today) return <Problem text={error} />;
+  if (!today) return <Loading what="Your results" error={loadError} onRetry={retry} />;
   const pages = Math.max(Math.ceil(total / PAGE), 1);
 
   return (
     <>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
+      {loadError ? (
+        <div className="ad-card ad-card-pad sam-card">
+          <Problem text={`The results didn't update. ${loadError}`} />
+          <button type="button" className="button button-secondary" onClick={retry}>
+            Try again
+          </button>
+        </div>
+      ) : null}
 
       <div className="sam-stats">
         <Stat label="Sent today" value={today.sent} />

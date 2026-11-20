@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import {
   addBranch,
@@ -14,6 +16,7 @@ import {
   fetchProfile,
 } from "./api";
 import { AddressFields, Field, formatAddress } from "./fields";
+import { Loading } from "./Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
 
 const empty: BranchInput = { name: "", address: emptyAddress, phone: "", npi: "" };
@@ -37,70 +40,96 @@ export function BranchesPage() {
   const [values, setValues] = useState<BranchInput>(empty);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
 
   useEffect(() => {
     let current = true;
     setBranches(null);
+    setLoadError("");
     fetchBranches(tenant.id)
       .then((found) => {
         if (current) setBranches(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id]);
+  }, [tenant.id, attempt]);
+
+  const reload = () => setAttempt((count) => count + 1);
+
+  const refresh = () => {
+    fetchBranches(tenant.id)
+      .then(setBranches)
+      .catch((caught: unknown) =>
+        toast.error(`The branch list didn't refresh. ${messageOf(caught)}`, {
+          label: "Try again",
+          run: refresh,
+        }),
+      );
+  };
 
   const reset = () => {
     setValues(empty);
     setEditing(null);
+    setNameError("");
   };
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const save = async (input: BranchInput, branchId: string | null) => {
+    const name = input.name.trim();
+    setBusy(true);
+    try {
+      if (branchId) await updateBranch(tenant.id, branchId, input);
+      else await addBranch(tenant.id, input);
+    } catch (caught) {
+      toast.error(
+        `Branch ${name} was not ${branchId ? "saved" : "added"}. ${messageOf(caught)}`,
+        { label: "Try again", run: () => void save(input, branchId) },
+      );
+      return;
+    } finally {
+      setBusy(false);
+    }
+    toast.success(`Branch ${name} ${branchId ? "saved" : "added"}.`);
+    reset();
+    refresh();
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!values.name.trim()) {
-      setError("Enter a name for the branch.");
+      setNameError("Enter a name for the branch.");
       return;
     }
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      if (editing) {
-        await updateBranch(tenant.id, editing, values);
-        setNotice("Branch updated.");
-      } else {
-        await addBranch(tenant.id, values);
-        setNotice("Branch added.");
-      }
-      reset();
-      setBranches(await fetchBranches(tenant.id));
-    } catch (caught) {
-      setError(messageOf(caught));
-    } finally {
-      setBusy(false);
-    }
+    void save(values, editing);
   };
 
-  const remove = async (branch: Branch) => {
-    if (!window.confirm(`Remove ${branch.name}?`)) return;
+  const removeNow = async (branch: Branch) => {
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
       await deleteBranch(tenant.id, branch.id);
-      if (editing === branch.id) reset();
-      setBranches(await fetchBranches(tenant.id));
-      setNotice("Branch removed.");
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Branch ${branch.name} was not removed. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void removeNow(branch),
+      });
+      return;
     } finally {
       setBusy(false);
     }
+    toast.success(`Branch ${branch.name} removed.`);
+    if (editing === branch.id) reset();
+    refresh();
+  };
+
+  const remove = (branch: Branch) => {
+    if (!window.confirm(`Remove ${branch.name}?`)) return;
+    void removeNow(branch);
   };
 
   return (
@@ -112,7 +141,7 @@ export function BranchesPage() {
       <p className="lede">Add each office or facility your organization works from.</p>
 
       {branches === null ? (
-        <p role="status">{error || "Loading branches..."}</p>
+        <Loading what="Your branches" error={loadError} onRetry={reload} />
       ) : branches.length === 0 ? (
         <p className="ws-muted">No branches yet.</p>
       ) : (
@@ -141,7 +170,7 @@ export function BranchesPage() {
                         phone: branch.phone,
                         npi: branch.npi,
                       });
-                      setNotice("");
+                      setNameError("");
                     }}
                   >
                     Edit<span className="visually-hidden"> {branch.name}</span>
@@ -150,7 +179,7 @@ export function BranchesPage() {
                     type="button"
                     className="ws-link"
                     disabled={busy}
-                    onClick={() => void remove(branch)}
+                    onClick={() => remove(branch)}
                   >
                     Remove<span className="visually-hidden"> {branch.name}</span>
                   </button>
@@ -168,7 +197,11 @@ export function BranchesPage() {
             id="branch-name"
             label="Branch name"
             value={values.name}
-            onChange={(event) => setValues((existing) => ({ ...existing, name: event.target.value }))}
+            error={nameError}
+            onChange={(event) => {
+              setNameError("");
+              setValues((existing) => ({ ...existing, name: event.target.value }));
+            }}
           />
           <AddressFields
             idPrefix="branch"
@@ -199,14 +232,6 @@ export function BranchesPage() {
               />
             ) : null}
           </div>
-          {error && branches !== null ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <p className="ws-notice" role="status">
-            {notice}
-          </p>
           <div className="ws-actions">
             <button type="submit" className="button" disabled={busy}>
               {busy ? "Saving..." : editing ? "Save changes" : "Add branch"}

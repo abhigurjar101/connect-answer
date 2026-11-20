@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { EmployeeIcon } from "../employees/EmployeeIcon";
 import { fetchOnboarding, requestGoLive, skipSection, type Onboarding, type Section } from "./api";
 import { useWorkspace } from "../../app/WorkspaceContext";
+import { Loading } from "./Loading";
 
 const sectionPath: Record<string, string> = {
   organization_profile: "/app/profile",
@@ -66,32 +69,41 @@ function Tick() {
 export function OnboardingPage() {
   const { tenant } = useWorkspace();
   const [data, setData] = useState<Onboarding | null>(null);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState("");
+  const toast = useToast();
 
   useEffect(() => {
     let current = true;
     setData(null);
-    setError("");
+    setLoadError("");
     fetchOnboarding(tenant.id)
       .then((found) => {
         if (current) setData(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id]);
+  }, [tenant.id, attempt]);
 
-  const act = async (key: string, action: () => Promise<Onboarding>) => {
+  const act = async (
+    key: string,
+    action: () => Promise<Onboarding>,
+    text: { done: string; failed: string },
+  ) => {
     setBusy(key);
-    setError("");
     try {
       setData(await action());
+      toast.success(text.done);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${text.failed} ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void act(key, action, text),
+      });
     } finally {
       setBusy("");
     }
@@ -101,7 +113,7 @@ export function OnboardingPage() {
     return (
       <section className="panel">
         <h1>Setup</h1>
-        <p role="status">{error || "Loading your setup..."}</p>
+        <Loading what="Your setup" error={loadError} onRetry={() => setAttempt((count) => count + 1)} />
       </section>
     );
   }
@@ -146,11 +158,6 @@ export function OnboardingPage() {
       </div>
 
       <Banner status={data.lifecycle_status} />
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
 
       <div className="ws-cols">
         <div className="ws-stack">
@@ -222,7 +229,10 @@ export function OnboardingPage() {
                           className="ws-link"
                           disabled={busy !== ""}
                           onClick={() =>
-                            void act(section.key, () => skipSection(tenant.id, section.key))
+                            void act(section.key, () => skipSection(tenant.id, section.key), {
+                              done: `${friendly[section.key] ?? section.title} skipped.`,
+                              failed: `${friendly[section.key] ?? section.title} was not skipped.`,
+                            })
                           }
                         >
                           Skip
@@ -295,7 +305,12 @@ export function OnboardingPage() {
                 type="button"
                 className="button button-secondary"
                 disabled={!data.can_request_go_live || busy !== ""}
-                onClick={() => void act("go-live", () => requestGoLive(tenant.id))}
+                onClick={() =>
+                  void act("go-live", () => requestGoLive(tenant.id), {
+                    done: "Your organization was sent to our team for approval.",
+                    failed: "Your go-live request was not sent.",
+                  })
+                }
               >
                 {busy === "go-live" ? "Sending..." : "Request go-live"}
               </button>

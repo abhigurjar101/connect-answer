@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { messageOf } from "../../lib/api";
 import { EmployeesPage } from "../employees/EmployeesPage";
 import { fetchOnboarding } from "./api";
+import { Loading } from "./Loading";
 import { OnboardingPage } from "./OnboardingPage";
 import { useWorkspace } from "../../app/WorkspaceContext";
 
@@ -14,6 +15,7 @@ export function WorkspaceHome() {
   const { tenant } = useWorkspace();
   const [done, setDone] = useState<boolean | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
@@ -29,13 +31,13 @@ export function WorkspaceHome() {
     return () => {
       current = false;
     };
-  }, [tenant.id]);
+  }, [tenant.id, attempt]);
 
   if (done === null) {
     return (
       <section className="panel">
         <h1>Welcome</h1>
-        <p role="status">{error || "Loading..."}</p>
+        <Loading what="Your workspace" error={error} onRetry={() => setAttempt((count) => count + 1)} />
       </section>
     );
   }

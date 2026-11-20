@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { deleteFollowUp, fetchFollowUps, saveFollowUp, type FollowUps as Steps } from "./api";
-import { Notice, Problem } from "./parts";
+import { Loading } from "./parts";
 
 interface Draft {
   touch: number;
@@ -88,37 +90,38 @@ export function FollowUps({ gapDays, canManage }: { gapDays: number; canManage: 
   const [steps, setSteps] = useState<Steps | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
 
-  const load = useCallback(async () => {
-    try {
-      setSteps(await fetchFollowUps(tenant.id));
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+  const load = useCallback(() => {
+    setLoadError("");
+    fetchFollowUps(tenant.id)
+      .then(setSteps)
+      .catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [tenant.id]);
 
   useEffect(() => {
-    void load();
+    load();
   }, [load]);
 
-  const act = async (work: () => Promise<Steps>, done: string) => {
+  /** Runs a save or a removal. What was typed stays in the form when it fails. */
+  const act = async (work: () => Promise<Steps>, done: string, failed: string) => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       setSteps(await work());
       setAdding(false);
-      setMessage(done);
+      toast.success(done);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${failed} ${messageOf(caught)}`, { label: "Try again", run: () => void act(work, done, failed) });
     } finally {
       setBusy(false);
     }
   };
 
-  if (!steps) return <Problem text={error} />;
+  const save = (touch: number, subject: string, body: string) =>
+    act(() => saveFollowUp(tenant.id, touch, { subject, body }), `Email ${touch} saved.`, `Email ${touch} was not saved.`);
+
+  if (!steps) return <Loading what="The follow-ups" error={loadError} onRetry={load} />;
   const next = steps.items.length + 2;
   const room = next <= steps.max_touches;
 
@@ -129,8 +132,6 @@ export function FollowUps({ gapDays, canManage }: { gapDays: number; canManage: 
         Sam sends these {gapDays} {gapDays === 1 ? "day" : "days"} apart, only to people who have
         not asked to stop. Use the same blanks as the first email. Change the gap in Settings.
       </p>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
       {steps.items.length === 0 && !adding ? (
         <p className="ws-muted">No follow-ups yet. Sam sends only the first email.</p>
       ) : null}
@@ -140,11 +141,13 @@ export function FollowUps({ gapDays, canManage }: { gapDays: number; canManage: 
           draft={{ ...step, fresh: false }}
           gapDays={gapDays}
           busy={busy || !canManage}
-          onSave={(touch, subject, body) =>
-            act(() => saveFollowUp(tenant.id, touch, { subject, body }), `Email ${touch} saved.`)
-          }
+          onSave={save}
           onRemove={(touch) =>
-            act(() => deleteFollowUp(tenant.id, touch), `Email ${touch} and later ones removed.`)
+            act(
+              () => deleteFollowUp(tenant.id, touch),
+              `Email ${touch} and later ones removed.`,
+              `Email ${touch} was not removed.`,
+            )
           }
         />
       ))}
@@ -153,9 +156,7 @@ export function FollowUps({ gapDays, canManage }: { gapDays: number; canManage: 
           draft={{ touch: next, subject: "", body: "", fresh: true }}
           gapDays={gapDays}
           busy={busy || !canManage}
-          onSave={(touch, subject, body) =>
-            act(() => saveFollowUp(tenant.id, touch, { subject, body }), `Email ${touch} saved.`)
-          }
+          onSave={save}
           onRemove={() => {
             setAdding(false);
             return Promise.resolve();

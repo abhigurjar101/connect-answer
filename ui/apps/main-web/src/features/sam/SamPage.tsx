@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { messageOf } from "../../lib/api";
 import { EmployeeIcon } from "../employees/EmployeeIcon";
-import { Field } from "@connect/ui-web";
+import { Field, useToast } from "@connect/ui-web";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
   fetchSam,
@@ -20,7 +20,7 @@ import { MailboxTab, returnedFrom, type Returned } from "./MailboxTab";
 import { RepliesTab } from "./RepliesTab";
 import { ResultsTab } from "./ResultsTab";
 import { WeeklyReports } from "./WeeklyReports";
-import { Notice, Problem } from "./parts";
+import { Loading } from "./parts";
 import { SendTab } from "./SendTab";
 
 type Tab =
@@ -147,9 +147,8 @@ function Ready({ sam, go }: { sam: SamOverview; go: (tab: Tab) => void }) {
 function SettingsForm({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOverview) => void }) {
   const { tenant } = useWorkspace();
   const [values, setValues] = useState<SamSettings | null>(sam.settings);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   if (!values) return null;
   const locked = !sam.can_manage;
@@ -160,25 +159,30 @@ function SettingsForm({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamO
       existing ? { ...existing, [name]: Number(event.target.value) || 0 } : existing,
     );
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const save = async () => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       const next = await saveSamSettings(tenant.id, values);
       setValues(next.settings);
-      setMessage("Saved.");
+      toast.success("Settings saved.");
       onSaved(next);
     } catch (caught) {
-      setError(messageOf(caught));
+      // The form keeps what was typed.
+      toast.error(`Settings were not saved. ${messageOf(caught)}`, { label: "Try again", run: () => void save() });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <form className="sam-two" onSubmit={(event) => void save(event)} noValidate>
+    <form
+      className="sam-two"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      noValidate
+    >
       <div className="ad-card ad-card-pad sam-card">
         <h2>Your business</h2>
         <Field id="sam-business" label="Business name" value={values.business_name} onChange={text("business_name")} disabled={locked} />
@@ -275,8 +279,6 @@ function SettingsForm({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamO
             </select>
           </div>
         </div>
-        <Problem text={error} />
-        {message ? <Notice>{message}</Notice> : null}
         {locked ? (
           <p className="ws-muted">Only an administrator can change these.</p>
         ) : (
@@ -299,6 +301,7 @@ export function SamPage() {
   const navigate = useNavigate();
 
   const refresh = useCallback(() => {
+    setError("");
     fetchSam(tenant.id)
       // Paying for Sam is the hire. The first administrator to open Sam after that
       // sets it up, with safe defaults, and lands on Get ready.
@@ -343,7 +346,7 @@ export function SamPage() {
     return (
       <section className="panel">
         <h1>Sam</h1>
-        <p role="status">{error || "Loading Sam..."}</p>
+        <Loading what="Sam" error={error} onRetry={refresh} />
       </section>
     );
   }

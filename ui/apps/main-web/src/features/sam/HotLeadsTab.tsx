@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
@@ -9,7 +11,16 @@ import {
   type Handoff,
   type SamOverview,
 } from "./api";
-import { Notice, Problem, when } from "./parts";
+import { Loading, when } from "./parts";
+
+/** How each change to a hot lead reads in a toast, after the lead's name. */
+const ACTION_TEXT: Record<string, { done: string; failed: string }> = {
+  accept: { done: "is yours now", failed: "was not marked as accepted" },
+  schedule: { done: "has a meeting set", failed: "did not get the meeting time" },
+  won: { done: "is marked as won", failed: "was not marked as won" },
+  lost: { done: "is marked as lost", failed: "was not marked as lost" },
+  return: { done: "is back with Sam. Sam will carry on with this lead", failed: "was not sent back to Sam" },
+};
 
 const statusText: Record<Handoff["status"], string> = {
   new: "New",
@@ -58,15 +69,12 @@ function HotSettings({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOv
   const [chosen, setChosen] = useState<string[]>(settings?.hot_on ?? []);
   const [alerts, setAlerts] = useState((settings?.notify_emails ?? []).join(", "));
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const toast = useToast();
   const [open, setOpen] = useState(!(settings?.notify_emails?.length ?? 0));
   if (!settings) return null;
 
   const save = async () => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       onSaved(
         await saveSamSettings(tenant.id, {
@@ -75,9 +83,12 @@ function HotSettings({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOv
           notify_emails: alerts.split(/[,;\s]+/).filter(Boolean),
         }),
       );
-      setMessage("Saved.");
+      toast.success("Hot lead settings saved.");
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Hot lead settings were not saved. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void save(),
+      });
     } finally {
       setBusy(false);
     }
@@ -125,8 +136,6 @@ function HotSettings({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOv
         />
         <p className="ws-hint">Leave it empty to only see hot leads here. Text messages are coming later.</p>
       </div>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
       {sam.can_manage ? (
         <button type="button" className="button" disabled={busy} onClick={() => void save()}>
           {busy ? "Saving..." : "Save"}
@@ -267,40 +276,46 @@ export function HotLeadsTab({
   const [items, setItems] = useState<Handoff[] | null>(null);
   const [showReturned, setShowReturned] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
 
   const load = useCallback(async () => {
-    try {
-      setItems((await fetchHandoffs(tenant.id, showReturned)).items);
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+    setItems((await fetchHandoffs(tenant.id, showReturned)).items);
+    setLoadError("");
   }, [tenant.id, showReturned]);
 
-  useEffect(() => {
-    void load();
+  const firstLoad = useCallback(() => {
+    setLoadError("");
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [load]);
 
-  const act = async (id: string, action: string, meeting?: string) => {
+  useEffect(() => {
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
+  }, [load]);
+
+  const act = async (hot: Handoff, action: string, meeting?: string) => {
+    const who = hot.lead_name || hot.lead_email;
+    const outcome = ACTION_TEXT[action] ?? { done: "saved", failed: "was not saved" };
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
-      await updateHandoff(tenant.id, id, action, meeting);
-      setMessage(
-        action === "return" ? "Sent back. Sam will carry on with this lead." : "Saved.",
-      );
-      await load();
-      onChanged();
+      await updateHandoff(tenant.id, hot.id, action, meeting);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${who} ${outcome.failed}. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void act(hot, action, meeting),
+      });
+      return;
     } finally {
       setBusy(false);
     }
+    toast.success(`${who} ${outcome.done}.`);
+    onChanged();
+    load().catch((caught: unknown) =>
+      toast.error(`The hot leads didn't refresh. ${messageOf(caught)}`, { label: "Try again", run: firstLoad }),
+    );
   };
 
-  if (!items) return <Problem text={error} />;
+  if (!items) return <Loading what="Your hot leads" error={loadError} onRetry={firstLoad} />;
 
   return (
     <>
@@ -321,8 +336,6 @@ export function HotLeadsTab({
         People ready to talk. Sam has stopped emailing them so your team can take over. Reply
         from your own mailbox: Sam sees your reply and marks the lead as answered.
       </p>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
       {items.length === 0 ? (
         <p className="ws-muted">No hot leads yet. They show up here when someone replies with interest.</p>
       ) : (
@@ -332,7 +345,7 @@ export function HotLeadsTab({
               key={`${hot.id}-${hot.status}`}
               hot={hot}
               busy={busy}
-              act={(action, meeting) => act(hot.id, action, meeting)}
+              act={(action, meeting) => act(hot, action, meeting)}
             />
           ))}
         </div>

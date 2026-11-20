@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+import { useToast } from "@connect/ui-web";
 
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { fetchProfile, readWebsite, type BusinessProfile } from "./api";
-import { Notice, Problem, when } from "./parts";
+import { Loading, Problem, when } from "./parts";
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
@@ -25,22 +27,22 @@ export function WebsiteCard({ onLearned }: { onLearned: () => void }) {
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
 
   const load = useCallback(async () => {
-    try {
-      const found = await fetchProfile(tenant.id);
-      setProfile(found);
-      return found;
-    } catch (caught) {
-      setError(messageOf(caught));
-      return null;
-    }
+    const found = await fetchProfile(tenant.id);
+    setProfile(found);
+    return found;
   }, [tenant.id]);
 
+  const firstLoad = useCallback(() => {
+    setLoadError("");
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
+  }, [load]);
+
   useEffect(() => {
-    void load();
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [load]);
 
   const latest = profile?.crawls[0];
@@ -50,37 +52,41 @@ export function WebsiteCard({ onLearned }: { onLearned: () => void }) {
   useEffect(() => {
     if (!working) return;
     const timer = window.setInterval(() => {
-      void load().then((found) => {
-        const now = found?.crawls[0];
-        if (now && (now.status === "done" || now.status === "failed")) {
-          if (now.status === "done") {
-            setMessage(
-              `Done. Sam read ${now.pages_read} pages and learned ${now.facts_added} new facts.`,
-            );
+      load()
+        .then((found) => {
+          const now = found.crawls[0];
+          if (now?.status === "done") {
+            toast.success(`Done. Sam read ${now.pages_read} pages and learned ${now.facts_added} new facts.`);
             onLearned();
+          } else if (now?.status === "failed") {
+            toast.error(`Sam didn't finish reading ${now.url}. ${now.error || "Try again later."}`);
           }
-        }
-      });
+        })
+        // A missed look is fine; the next one comes in a few seconds.
+        .catch(() => undefined);
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [working, load, onLearned]);
+  }, [working, load, onLearned, toast]);
 
-  const start = async (event: FormEvent) => {
-    event.preventDefault();
+  const start = async () => {
+    const address = url || latest?.url || "";
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
-      await readWebsite(tenant.id, url || latest?.url || "");
-      await load();
+      await readWebsite(tenant.id, address);
+      toast.success(`Sam started reading ${address}. You can leave this page.`);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Sam couldn't start reading ${address}. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void start(),
+      });
+      return;
     } finally {
       setBusy(false);
     }
+    load().catch(() => undefined);
   };
 
-  if (!profile) return <Problem text={error} />;
+  if (!profile) return <Loading what="Your website details" error={loadError} onRetry={firstLoad} />;
 
   return (
     <section className="ad-card ad-card-pad sam-card" aria-labelledby="site-title">
@@ -97,7 +103,13 @@ export function WebsiteCard({ onLearned }: { onLearned: () => void }) {
         to reach you and your prices. It reads it again each month and only adds what is new, so
         what it knows keeps growing.
       </p>
-      <form className="ws-search" onSubmit={(event) => void start(event)}>
+      <form
+        className="ws-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void start();
+        }}
+      >
         <input
           type="url"
           aria-label="Website address"
@@ -122,8 +134,6 @@ export function WebsiteCard({ onLearned }: { onLearned: () => void }) {
           {latest.error}
         </p>
       ) : null}
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
 
       {profile.found ? (
         <div className="sam-profile">

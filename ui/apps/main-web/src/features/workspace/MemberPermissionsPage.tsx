@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { useToast } from "@connect/ui-web";
+
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { messageOf } from "../../lib/api";
 import {
@@ -10,6 +12,7 @@ import {
   type PermissionLevel,
   type PersonAccess,
 } from "./api";
+import { Loading } from "./Loading";
 
 const levelText: Record<PermissionLevel, string> = {
   deny: "No access",
@@ -38,40 +41,43 @@ export function MemberPermissionsPage() {
   const { tenant, canManage } = useWorkspace();
   const [access, setAccess] = useState<PersonAccess | null>(null);
   const [saving, setSaving] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
 
   useEffect(() => {
     if (!canManage || !userId) return undefined;
     let current = true;
     setAccess(null);
-    setError("");
+    setLoadError("");
     fetchPersonAccess(tenant.id, userId)
       .then((found) => {
         if (current) setAccess(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id, userId, canManage]);
+  }, [tenant.id, userId, canManage, attempt]);
 
   const change = async (item: FunctionalityAccess, value: string) => {
     const level = value === "" ? null : (value as PermissionLevel);
+    const person = access ? access.full_name || access.email : "this person";
     setSaving(item.code);
-    setError("");
-    setNotice("");
     try {
       setAccess(await setPersonLevel(tenant.id, userId, item.code, level));
-      setNotice(
+      toast.success(
         level === null
-          ? `${item.name}: back to what the role gives.`
-          : `${item.name}: saved.`,
+          ? `${item.name} for ${person} is back to what the role gives.`
+          : `${item.name} for ${person} saved.`,
       );
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${item.name} for ${person} was not changed. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void change(item, value),
+      });
     } finally {
       setSaving("");
     }
@@ -106,17 +112,12 @@ export function MemberPermissionsPage() {
         </p>
       ) : null}
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <p className="ws-notice" role="status">
-        {notice}
-      </p>
-
       {access === null ? (
-        error ? null : <p role="status">Loading permissions...</p>
+        <Loading
+          what="These permissions"
+          error={loadError}
+          onRetry={() => setAttempt((count) => count + 1)}
+        />
       ) : (
         <>
           {access.locked ? <p className="ws-callout">{access.locked}</p> : null}

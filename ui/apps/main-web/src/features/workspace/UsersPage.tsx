@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import {
   changeMemberRole,
@@ -14,6 +16,7 @@ import {
   type People,
 } from "./api";
 import { Field } from "./fields";
+import { Loading } from "./Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
 
 const invitationState: Record<string, string> = {
@@ -27,58 +30,74 @@ export function UsersPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
 
   useEffect(() => {
     if (!canManage) return undefined;
     let current = true;
     setPeople(null);
+    setLoadError("");
     fetchPeople(tenant.id)
       .then((found) => {
         if (current) setPeople(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id, canManage]);
+  }, [tenant.id, canManage, attempt]);
 
-  const run = async (action: () => Promise<People>, done: string) => {
+  /** Runs one click and says how it went in a toast. A failure offers to run it again. */
+  const run = async (
+    action: () => Promise<People>,
+    text: { done: string; failed: string },
+  ): Promise<boolean> => {
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
       setPeople(await action());
-      setNotice(done);
-      return true;
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${text.failed} ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void run(action, text),
+      });
       return false;
     } finally {
       setBusy(false);
     }
+    toast.success(text.done);
+    return true;
   };
 
-  const invite = async (event: FormEvent<HTMLFormElement>) => {
+  const sendInvite = async (address: string, inviteRole: string) => {
+    // The form keeps the address on failure, so the person can fix it.
+    const sent = await run(() => invitePerson(tenant.id, { email: address, role: inviteRole }), {
+      done: `Invitation sent to ${address}.`,
+      failed: `The invitation to ${address} was not sent.`,
+    });
+    if (sent) setEmail((typed) => (typed.trim() === address ? "" : typed));
+  };
+
+  const invite = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!email.trim()) {
-      setError("Enter the person's email address.");
+      setEmailError("Enter the person's email address.");
       return;
     }
-    const sent = await run(
-      () => invitePerson(tenant.id, { email: email.trim(), role }),
-      `Invitation sent to ${email.trim()}.`,
-    );
-    if (sent) setEmail("");
+    void sendInvite(email.trim(), role);
   };
 
   const remove = (member: Member) => {
     const who = member.full_name || member.email;
     if (!window.confirm(`Remove ${who} from ${tenant.name}? They lose access right away.`)) return;
-    void run(() => removeMember(tenant.id, member.user_id), `${who} was removed.`);
+    void run(() => removeMember(tenant.id, member.user_id), {
+      done: `${who} was removed.`,
+      failed: `${who} was not removed.`,
+    });
   };
 
   if (!canManage) {
@@ -105,18 +124,9 @@ export function UsersPage() {
         them more than their role, or to deny something.
       </p>
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <p className="ws-notice" role="status">
-        {notice}
-      </p>
-
       <h2>Members</h2>
       {people === null ? (
-        <p role="status">Loading users...</p>
+        <Loading what="Your users" error={loadError} onRetry={() => setAttempt((count) => count + 1)} />
       ) : (
         <ul className="ws-list">
           {people.members.map((member) => (
@@ -150,12 +160,15 @@ export function UsersPage() {
                     className="ws-select"
                     value={member.role}
                     disabled={busy}
-                    onChange={(event) =>
-                      void run(
-                        () => changeMemberRole(tenant.id, member.user_id, event.target.value),
-                        "Role updated.",
-                      )
-                    }
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      const who = member.full_name || member.email;
+                      const label = next === "admin" ? "Tenant Administrator" : "Member";
+                      void run(() => changeMemberRole(tenant.id, member.user_id, next), {
+                        done: `${who} is now a ${label}.`,
+                        failed: `The role for ${who} was not changed.`,
+                      });
+                    }}
                   >
                     <option value="admin">Tenant Administrator</option>
                     <option value="member">Member</option>
@@ -193,10 +206,10 @@ export function UsersPage() {
                     className="ws-link"
                     disabled={busy}
                     onClick={() =>
-                      void run(
-                        () => resendInvitation(tenant.id, invitation.id),
-                        `A new link was sent to ${invitation.email}. The old link no longer works.`,
-                      )
+                      void run(() => resendInvitation(tenant.id, invitation.id), {
+                        done: `A new link was sent to ${invitation.email}. The old link no longer works.`,
+                        failed: `The invitation to ${invitation.email} was not resent.`,
+                      })
                     }
                   >
                     Resend<span className="visually-hidden"> to {invitation.email}</span>
@@ -206,10 +219,10 @@ export function UsersPage() {
                     className="ws-link"
                     disabled={busy}
                     onClick={() =>
-                      void run(
-                        () => revokeInvitation(tenant.id, invitation.id),
-                        `The invitation to ${invitation.email} was revoked.`,
-                      )
+                      void run(() => revokeInvitation(tenant.id, invitation.id), {
+                        done: `The invitation to ${invitation.email} was revoked.`,
+                        failed: `The invitation to ${invitation.email} was not revoked.`,
+                      })
                     }
                   >
                     Revoke<span className="visually-hidden"> {invitation.email}</span>
@@ -231,7 +244,11 @@ export function UsersPage() {
             autoComplete="off"
             inputMode="email"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            error={emailError}
+            onChange={(event) => {
+              setEmailError("");
+              setEmail(event.target.value);
+            }}
           />
           <div className="ws-field">
             <label htmlFor="invite-role">Role</label>

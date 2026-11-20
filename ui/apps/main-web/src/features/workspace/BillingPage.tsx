@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { fetchBilling, saveBillingCard, type Billing, type CardForm } from "./api";
+import { Loading } from "./Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
 
 /** FluidPay's Tokenizer, loaded from FluidPay. It draws the card fields in a frame on
@@ -142,37 +145,42 @@ export function CardEntry({ form, busy, onToken, onProblem, onCancel, saveLabel 
 export function BillingPage() {
   const { tenant, canManage } = useWorkspace();
   const [data, setData] = useState<Billing | null>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [entering, setEntering] = useState(false);
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     if (!canManage) return undefined;
     let current = true;
     setData(null);
-    setError("");
+    setLoadError("");
     fetchBilling(tenant.id)
       .then((found) => {
         if (current) setData(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id, canManage]);
+  }, [tenant.id, canManage, attempt]);
 
   const save = async (token: string) => {
     setBusy(true);
-    setError("");
     try {
-      setData(await saveBillingCard(tenant.id, token));
-      setNotice("Your card was saved.");
+      const saved = await saveBillingCard(tenant.id, token);
+      setData(saved);
       setEntering(false);
+      toast.success(
+        saved.card ? `Your card ending in ${saved.card.last4} was saved.` : "Your card was saved.",
+      );
     } catch (caught) {
-      setError(messageOf(caught));
+      // No "Try again": the token from the secure card form works once, so sending it again
+      // cannot succeed. The person enters the card again instead.
+      toast.error(`Your card was not saved. ${messageOf(caught)}`);
     } finally {
       setBusy(false);
     }
@@ -197,15 +205,9 @@ export function BillingPage() {
         charged separately, each on the day you hired it.
       </p>
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
+      {data === null ? (
+        <Loading what="Billing" error={loadError} onRetry={() => setAttempt((count) => count + 1)} />
       ) : null}
-      <p className="ws-notice" role="status">
-        {notice}
-      </p>
-      {data === null && !error ? <p role="status">Loading billing...</p> : null}
 
       {data ? (
         <>
@@ -252,20 +254,12 @@ export function BillingPage() {
               form={data.card_form}
               busy={busy}
               onToken={(token) => void save(token)}
-              onProblem={setError}
+              onProblem={(text) => toast.error(text)}
               onCancel={() => setEntering(false)}
             />
           ) : data.card_form.enabled ? (
             <div className="ws-actions">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  setError("");
-                  setNotice("");
-                  setEntering(true);
-                }}
-              >
+              <button type="button" className="button" onClick={() => setEntering(true)}>
                 {card ? "Replace card" : "Add a card"}
               </button>
             </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { messageOf } from "../../lib/api";
-import { Field } from "@connect/ui-web";
+import { Field, useToast } from "@connect/ui-web";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
   addGroup,
@@ -24,7 +24,7 @@ import {
   type LeadEdit,
   type SavedEmail,
 } from "./api";
-import { Notice, Problem } from "./parts";
+import { Problem } from "./parts";
 
 const PAGE = 50;
 
@@ -177,21 +177,26 @@ function FileImport({
   const [target, setTarget] = useState("");
   const [newGroup, setNewGroup] = useState("");
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
+  const toast = useToast();
 
   const choose = async (picked: File | undefined) => {
     if (!picked) return;
-    setError("");
+    if (picked.size > 5_000_000) {
+      toast.error(`${picked.name} is larger than 5 MB. Split it into smaller files.`);
+      return;
+    }
     setWorking(true);
     try {
-      if (picked.size > 5_000_000) throw new Error("This file is larger than 5 MB. Split it.");
       const content = await fileContent(picked);
       const found = await previewLeadFile(tenant.id, picked.name, content);
       setFile({ name: picked.name, content });
       setPreview(found);
       setMapping(found.mapping);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Sam couldn't read ${picked.name}. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void choose(picked),
+      });
     } finally {
       setWorking(false);
     }
@@ -199,7 +204,6 @@ function FileImport({
 
   const run = async () => {
     if (!file) return;
-    setError("");
     setWorking(true);
     try {
       done(
@@ -213,7 +217,7 @@ function FileImport({
         }),
       );
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${file.name} was not imported. ${messageOf(caught)}`, { label: "Try again", run: () => void run() });
     } finally {
       setWorking(false);
     }
@@ -246,7 +250,6 @@ function FileImport({
           }}
         />
       </label>
-      <Problem text={error} />
 
       {preview && file ? (
         <>
@@ -438,55 +441,54 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
   const [groupEmail, setGroupEmail] = useState("");
   const [moveTo, setMoveTo] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
 
   const current = view.kind === "group" ? groups.find((group) => group.id === view.id) : undefined;
 
   const loadSide = useCallback(async () => {
-    try {
-      const [found, saved] = await Promise.all([fetchGroups(tenant.id), fetchEmails(tenant.id)]);
-      setGroups(found);
-      setEmails(saved.items);
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+    const [found, saved] = await Promise.all([fetchGroups(tenant.id), fetchEmails(tenant.id)]);
+    setGroups(found);
+    setEmails(saved.items);
   }, [tenant.id]);
 
   const load = useCallback(async () => {
-    try {
-      setPage(
-        await fetchLeads(tenant.id, search, limit, {
-          groupId: view.kind === "group" ? view.id : undefined,
-          needs: view.kind === "needs",
-        }),
-      );
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+    setPage(
+      await fetchLeads(tenant.id, search, limit, {
+        groupId: view.kind === "group" ? view.id : undefined,
+        needs: view.kind === "needs",
+      }),
+    );
   }, [tenant.id, search, limit, view]);
 
+  const refresh = useCallback(() => {
+    setLoadError("");
+    Promise.all([load(), loadSide()]).catch((caught: unknown) => setLoadError(messageOf(caught)));
+  }, [load, loadSide]);
+
   useEffect(() => {
-    void loadSide();
+    loadSide().catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [loadSide]);
 
   useEffect(() => {
-    void load();
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [load]);
 
-  const run = async (work: () => Promise<string>) => {
+  /** Runs one change. The outcome shows in a toast; a failure keeps the form open and can be retried. */
+  const run = async (failed: string, work: () => Promise<string>) => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
-      setMessage(await work());
-      await Promise.all([load(), loadSide()]);
-      onChanged();
+      toast.success(await work());
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${failed} ${messageOf(caught)}`, { label: "Try again", run: () => void run(failed, work) });
+      return;
     } finally {
       setBusy(false);
     }
+    onChanged();
+    Promise.all([load(), loadSide()]).catch((caught: unknown) =>
+      toast.error(`Your leads didn't refresh. ${messageOf(caught)}`, { label: "Try again", run: refresh }),
+    );
   };
 
   const pick = (next: View) => {
@@ -551,7 +553,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
             className="sam-teach"
             onSubmit={(event) => {
               event.preventDefault();
-              void run(async () => {
+              void run(`The group ${groupName.trim()} was not made.`, async () => {
                 const made = await addGroup(tenant.id, groupName, groupEmail || null);
                 setGroupName("");
                 setGroupEmail("");
@@ -595,8 +597,14 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
       </nav>
 
       <div className="sam-leads-main">
-        {message ? <Notice>{message}</Notice> : null}
-        <Problem text={error} />
+        {loadError ? (
+          <div className="ad-card ad-card-pad sam-card">
+            <Problem text={`Your leads didn't load. ${loadError}`} />
+            <button type="button" className="button button-secondary" onClick={refresh}>
+              Try again
+            </button>
+          </div>
+        ) : null}
         {imported ? (
           <ImportSummary
             result={imported}
@@ -617,7 +625,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
             isNew
             cancel={() => setPanel("")}
             submit={(values) =>
-              void run(async () => {
+              void run(`${values.email || "The lead"} was not added.`, async () => {
                 const lead = await addLead(tenant.id, values);
                 setPanel("");
                 if (current) await changeMembers(tenant.id, current.id, [lead.id], true);
@@ -634,7 +642,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
             done={(result) => {
               setPanel("");
               setImported(result);
-              void Promise.all([load(), loadSide()]);
+              refresh();
               onChanged();
             }}
           />
@@ -661,10 +669,10 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
             isNew={false}
             cancel={() => setEditing(null)}
             submit={(values) =>
-              void run(async () => {
+              void run(`${editing.email} was not saved.`, async () => {
                 await updateLead(tenant.id, editing.id, values);
                 setEditing(null);
-                return "Saved.";
+                return `${editing.email} saved.`;
               })
             }
           />
@@ -704,9 +712,9 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                   value={current.template_id ?? ""}
                   disabled={busy}
                   onChange={(event) =>
-                    void run(async () => {
+                    void run(`The email for ${current.name} was not changed.`, async () => {
                       await updateGroup(tenant.id, current.id, current.name, event.target.value || null);
-                      return "Saved. New first emails to this group use that email.";
+                      return `Saved. New first emails to ${current.name} use that email.`;
                     })
                   }
                 >
@@ -725,9 +733,9 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                 onClick={() => {
                   const name = window.prompt("New name for this group", current.name);
                   if (!name) return;
-                  void run(async () => {
+                  void run(`${current.name} was not renamed.`, async () => {
                     await updateGroup(tenant.id, current.id, name, current.template_id);
-                    return "Renamed.";
+                    return `Renamed to ${name}.`;
                   });
                 }}
               >
@@ -739,10 +747,10 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                 disabled={busy}
                 onClick={() => {
                   if (!window.confirm(`Remove the group ${current.name}? Its leads stay in your list.`)) return;
-                  void run(async () => {
+                  void run(`${current.name} was not removed.`, async () => {
                     await deleteGroup(tenant.id, current.id);
                     pick({ kind: "all" });
-                    return "Group removed. Its leads are still in your list.";
+                    return `${current.name} removed. Its leads are still in your list.`;
                   });
                 }}
               >
@@ -792,7 +800,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                 className="button button-secondary"
                 disabled={busy || !moveTo}
                 onClick={() =>
-                  void run(async () => {
+                  void run(`The selected leads were not added to ${groupName_(moveTo)}.`, async () => {
                     const done = await changeMembers(tenant.id, moveTo, [...selected], true);
                     setSelected(new Set());
                     return `Added ${done.changed} to ${done.group.name}.`;
@@ -807,7 +815,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                   className="button button-secondary"
                   disabled={busy}
                   onClick={() =>
-                    void run(async () => {
+                    void run(`The selected leads were not taken out of ${current.name}.`, async () => {
                       const done = await changeMembers(tenant.id, current.id, [...selected], false);
                       setSelected(new Set());
                       return `Took ${done.changed} out of ${current.name}.`;
@@ -822,7 +830,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                 className="ws-link"
                 disabled={busy}
                 onClick={() =>
-                  void run(async () => {
+                  void run("Some selected leads were not marked do not contact.", async () => {
                     const chosen = items.filter((lead) => selected.has(lead.id) && lead.status === "active");
                     for (const lead of chosen) await setDoNotContact(tenant.id, lead.id, true);
                     setSelected(new Set());
@@ -943,7 +951,7 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                                 className="ws-link"
                                 disabled={busy}
                                 onClick={() =>
-                                  void run(async () => {
+                                  void run(`${lead.email} was not changed.`, async () => {
                                     const stop = lead.status !== "do_not_contact";
                                     await setDoNotContact(tenant.id, lead.id, stop);
                                     return stop

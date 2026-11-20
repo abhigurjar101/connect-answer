@@ -1,3 +1,5 @@
+import { ApiError } from "@connect/api-client";
+import { ToastProvider } from "@connect/ui-web";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -19,6 +21,14 @@ vi.mock("@connect/auth-core", async (original) => {
 
 import { PasskeysSection } from "./PasskeysSection";
 
+function show(authenticatorOn: boolean) {
+  render(
+    <ToastProvider>
+      <PasskeysSection authenticatorOn={authenticatorOn} />
+    </ToastProvider>,
+  );
+}
+
 const LAPTOP = {
   id: "p1",
   name: "Work laptop",
@@ -38,7 +48,7 @@ describe("PasskeysSection", () => {
     api.passkeyCreationOptions.mockResolvedValue({ options: { challenge: "abc" } });
     device.createPasskey.mockResolvedValue({ id: "cred" });
     api.addPasskey.mockResolvedValue(LAPTOP);
-    render(<PasskeysSection authenticatorOn={false} />);
+    show(false);
     fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
     expect(screen.queryByLabelText("Code from your authenticator app")).toBeNull();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Work laptop" } });
@@ -49,7 +59,7 @@ describe("PasskeysSection", () => {
     expect(device.createPasskey).toHaveBeenCalledWith({ challenge: "abc" });
     const list = await screen.findByRole("list", { name: "Your passkeys" });
     expect(within(list).getByText("Work laptop")).toBeTruthy();
-    expect(screen.getByText(/Passkey "Work laptop" added/)).toBeTruthy();
+    expect(await screen.findByText(/Passkey "Work laptop" added/)).toBeTruthy();
   });
 
   it("asks for the authenticator code when two-step sign-in is on", async () => {
@@ -57,7 +67,7 @@ describe("PasskeysSection", () => {
     api.passkeyCreationOptions.mockResolvedValue({ options: {} });
     device.createPasskey.mockResolvedValue({ id: "cred" });
     api.addPasskey.mockResolvedValue(LAPTOP);
-    render(<PasskeysSection authenticatorOn />);
+    show(true);
     fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
     const save = screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
@@ -70,17 +80,37 @@ describe("PasskeysSection", () => {
     api.fetchPasskeys.mockResolvedValue({ passkeys: [] });
     api.passkeyCreationOptions.mockResolvedValue({ options: {} });
     device.createPasskey.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
-    render(<PasskeysSection authenticatorOn={false} />);
+    show(false);
     fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/wasn't saved/);
+    expect(
+      await screen.findByText("The passkey wasn't saved. Your device was closed or the request was cancelled."),
+    ).toBeTruthy();
     expect(api.addPasskey).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form when saving fails and can try again", async () => {
+    api.fetchPasskeys.mockResolvedValue({ passkeys: [] });
+    api.passkeyCreationOptions.mockResolvedValue({ options: {} });
+    device.createPasskey.mockResolvedValue({ id: "cred" });
+    api.addPasskey
+      .mockRejectedValueOnce(new ApiError(503, "unavailable", "The server is busy."))
+      .mockResolvedValueOnce(LAPTOP);
+    show(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Work laptop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/The passkey wasn't saved. The server is busy/)).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Work laptop");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Passkey "Work laptop" added/)).toBeTruthy();
+    expect(api.addPasskey).toHaveBeenCalledTimes(2);
   });
 
   it("removes a passkey after a second click", async () => {
     api.fetchPasskeys.mockResolvedValue({ passkeys: [LAPTOP] });
     api.removePasskey.mockResolvedValue(undefined);
-    render(<PasskeysSection authenticatorOn={false} />);
+    show(false);
     expect(await screen.findByText(/Synced with your account · Added/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Work laptop" }));
     expect(api.removePasskey).not.toHaveBeenCalled();
@@ -93,7 +123,7 @@ describe("PasskeysSection", () => {
   it("explains when the browser can't make passkeys", async () => {
     device.supported = false;
     api.fetchPasskeys.mockResolvedValue({ passkeys: [] });
-    render(<PasskeysSection authenticatorOn={false} />);
+    show(false);
     expect(await screen.findByText(/This browser can't make passkeys/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add a passkey" })).toBeNull();
   });

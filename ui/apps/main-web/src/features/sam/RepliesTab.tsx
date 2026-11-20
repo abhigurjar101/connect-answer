@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { checkReplies, fetchMailbox, fetchReplies, type ReplyItem } from "./api";
-import { Notice, Problem, when } from "./parts";
+import { Loading, when } from "./parts";
 
 export const kindLabel: Record<string, string> = {
   interested: "Interested",
@@ -41,54 +43,49 @@ export function RepliesTab({
   const [kind, setKind] = useState("");
   const [canRead, setCanRead] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
 
   const load = useCallback(async () => {
-    try {
-      const [list, mailbox] = await Promise.all([
-        fetchReplies(tenant.id, kind),
-        fetchMailbox(tenant.id),
-      ]);
-      setItems(list.items);
-      setCanRead(mailbox.can_read);
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+    const [list, mailbox] = await Promise.all([fetchReplies(tenant.id, kind), fetchMailbox(tenant.id)]);
+    setItems(list.items);
+    setCanRead(mailbox.can_read);
   }, [tenant.id, kind]);
 
+  const retryLoad = useCallback(() => {
+    setLoadError("");
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
+  }, [load]);
+
   useEffect(() => {
-    void load();
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [load]);
 
   const check = async () => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       const result = await checkReplies(tenant.id);
-      setMessage(
-        result.reason
-          ? result.reason
-          : result.found === 0
-            ? "No new replies."
-            : `${result.found} new ${result.found === 1 ? "reply" : "replies"}.`,
-      );
-      await load();
-      onChanged();
+      if (result.reason) toast.error(result.reason);
+      else
+        toast.success(
+          result.found === 0 ? "No new replies." : `${result.found} new ${result.found === 1 ? "reply" : "replies"}.`,
+        );
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`Sam couldn't check for replies. ${messageOf(caught)}`, { label: "Try again", run: () => void check() });
+      return;
     } finally {
       setBusy(false);
     }
+    onChanged();
+    load().catch((caught: unknown) =>
+      toast.error(`The replies didn't refresh. ${messageOf(caught)}`, { label: "Try again", run: retryLoad }),
+    );
   };
 
-  if (!items) return <Problem text={error} />;
+  if (!items) return <Loading what="The replies" error={loadError} onRetry={retryLoad} />;
 
   return (
     <>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
       {!canRead ? (
         <p className="ws-banner" role="status">
           <strong>Sam cannot see replies yet.</strong> Sign in to your mailbox again on the{" "}

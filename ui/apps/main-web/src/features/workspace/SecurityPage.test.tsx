@@ -1,3 +1,5 @@
+import { ApiError } from "@connect/api-client";
+import { ToastProvider } from "@connect/ui-web";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -19,6 +21,14 @@ vi.mock("../../app/session", () => ({
 
 import { SecurityPage } from "./SecurityPage";
 
+function show() {
+  render(
+    <ToastProvider>
+      <SecurityPage />
+    </ToastProvider>,
+  );
+}
+
 const CODES = Array.from({ length: 10 }, (_, index) => `abcde-fgh${index}k`);
 
 afterEach(() => vi.clearAllMocks());
@@ -31,7 +41,7 @@ describe("SecurityPage", () => {
       uri: "otpauth://totp/Connect%20Answer:pat@example.com?secret=ABCDEFGHIJKLMNOP&issuer=Connect%20Answer",
     });
     api.confirmAuthenticator.mockResolvedValue({ recovery_codes: CODES });
-    render(<SecurityPage />);
+    show();
     fireEvent.click(await screen.findByRole("button", { name: "Turn on two-step sign-in" }));
     expect(await screen.findByRole("img", { name: "QR code for your authenticator app" })).toBeTruthy();
     expect(screen.getByText("ABCD EFGH IJKL MNOP")).toBeTruthy();
@@ -48,18 +58,21 @@ describe("SecurityPage", () => {
   it("shows the API's answer when the first code is wrong", async () => {
     api.fetchMfa.mockResolvedValue({ authenticator: false, recovery_codes_left: 0 });
     api.startAuthenticator.mockResolvedValue({ key: "ABCD", uri: "otpauth://totp/x?secret=ABCD" });
-    api.confirmAuthenticator.mockRejectedValue(new Error("That code is not right."));
-    render(<SecurityPage />);
+    api.confirmAuthenticator.mockRejectedValue(new ApiError(400, "invalid_code", "That code is not right."));
+    show();
     fireEvent.click(await screen.findByRole("button", { name: "Turn on two-step sign-in" }));
     fireEvent.change(await screen.findByLabelText("Code from your app"), { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
-    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    expect(await screen.findByText(/Two-step sign-in was not turned on. That code is not right/)).toBeTruthy();
+    // The code stays so it can be fixed. A wrong code fails again, so there is no "Try again".
+    expect((screen.getByLabelText("Code from your app") as HTMLInputElement).value).toBe("000000");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("turns it off with a current code", async () => {
     api.fetchMfa.mockResolvedValue({ authenticator: true, recovery_codes_left: 7 });
     api.turnOffAuthenticator.mockResolvedValue({ authenticator: false, recovery_codes_left: 0 });
-    render(<SecurityPage />);
+    show();
     expect(await screen.findByText("On. 7 of 10 recovery codes left.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "654321" } });

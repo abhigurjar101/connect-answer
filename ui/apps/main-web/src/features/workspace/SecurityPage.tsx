@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { useSession } from "../../app/session";
 import { messageOf } from "../../lib/api";
 import {
@@ -13,13 +15,14 @@ import {
   type MfaStatus,
 } from "./api";
 import { Field } from "./fields";
+import { Loading } from "./Loading";
 import { PasskeysSection } from "./PasskeysSection";
 import { QrCode } from "./QrCode";
 
 type Step =
   | { kind: "status" }
   | { kind: "setup"; setup: AuthenticatorSetup }
-  | { kind: "codes"; codes: string[] }
+  | { kind: "codes"; codes: string[]; replaced: boolean }
   | { kind: "confirm"; action: "off" | "codes" };
 
 /**
@@ -32,66 +35,78 @@ export function SecurityPage() {
   const [step, setStep] = useState<Step>({ kind: "status" });
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
 
   useEffect(() => {
     let current = true;
+    setLoadError("");
     fetchMfa()
       .then((found) => {
         if (current) setStatus(found);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, []);
+  }, [attempt]);
 
-  const run = async (action: () => Promise<void>) => {
+  /** Runs one click. A failure shows in a toast; the code the person typed stays in the field. */
+  const run = async (action: () => Promise<void>, failed: string, retry?: () => void) => {
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
       await action();
     } catch (caught) {
-      setError(messageOf(caught));
+      const text = `${failed} ${messageOf(caught)}`;
+      if (retry) toast.error(text, { label: "Try again", run: retry });
+      else toast.error(text);
     } finally {
       setBusy(false);
     }
   };
 
-  const begin = () =>
-    run(async () => {
-      setStep({ kind: "setup", setup: await startAuthenticator() });
-      setCode("");
-    });
+  const begin = (): Promise<void> =>
+    run(
+      async () => {
+        setStep({ kind: "setup", setup: await startAuthenticator() });
+        setCode("");
+      },
+      "Two-step sign-in setup didn't start.",
+      () => void begin(),
+    );
 
+  // The forms below send a code from the app. They offer no "Try again": a wrong code fails
+  // the same way again, and each code works once, so the person types the current one.
   const confirm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void run(async () => {
       const { recovery_codes } = await confirmAuthenticator(code.trim());
       setStatus({ authenticator: true, recovery_codes_left: recovery_codes.length });
-      setStep({ kind: "codes", codes: recovery_codes });
+      setStep({ kind: "codes", codes: recovery_codes, replaced: false });
       setCode("");
-    });
+    }, "Two-step sign-in was not turned on.");
   };
 
   const act = (event: FormEvent<HTMLFormElement>, action: "off" | "codes") => {
     event.preventDefault();
-    void run(async () => {
-      if (action === "off") {
-        setStatus(await turnOffAuthenticator(code.trim()));
-        setStep({ kind: "status" });
-        setNotice("Two-step sign-in is off. Signing in now needs only your password.");
-      } else {
-        const { recovery_codes } = await replaceRecoveryCodes(code.trim());
-        setStatus({ authenticator: true, recovery_codes_left: recovery_codes.length });
-        setStep({ kind: "codes", codes: recovery_codes });
-      }
-      setCode("");
-    });
+    void run(
+      async () => {
+        if (action === "off") {
+          setStatus(await turnOffAuthenticator(code.trim()));
+          setStep({ kind: "status" });
+          toast.success("Two-step sign-in is off. Signing in now needs only your password.");
+        } else {
+          const { recovery_codes } = await replaceRecoveryCodes(code.trim());
+          setStatus({ authenticator: true, recovery_codes_left: recovery_codes.length });
+          setStep({ kind: "codes", codes: recovery_codes, replaced: true });
+        }
+        setCode("");
+      },
+      action === "off" ? "Two-step sign-in is still on." : "You did not get new recovery codes.",
+    );
   };
 
   const download = (codes: string[]) => {
@@ -119,16 +134,13 @@ export function SecurityPage() {
         stolen password alone cannot get into your account. A passkey does both in one step.
       </p>
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
+      {status === null ? (
+        <Loading
+          what="Your sign-in security"
+          error={loadError}
+          onRetry={() => setAttempt((count) => count + 1)}
+        />
       ) : null}
-      <p className="ws-notice" role="status">
-        {notice}
-      </p>
-
-      {status === null && !error ? <p role="status">Loading...</p> : null}
 
       {status && step.kind === "status" ? (
         <div className="ws-security">
@@ -238,7 +250,11 @@ export function SecurityPage() {
               className="ws-link"
               onClick={() => {
                 setStep({ kind: "status" });
-                setNotice("Two-step sign-in is on.");
+                toast.success(
+                  step.replaced
+                    ? "Your new recovery codes are ready. The old ones no longer work."
+                    : "Two-step sign-in is on.",
+                );
               }}
             >
               I've saved them

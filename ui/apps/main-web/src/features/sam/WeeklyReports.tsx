@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
@@ -11,7 +13,7 @@ import {
   type WeeklyItem,
   type WeeklyReport,
 } from "./api";
-import { Notice, Problem, when } from "./parts";
+import { Problem, when } from "./parts";
 import { kindLabel } from "./RepliesTab";
 
 const day = (iso: string) =>
@@ -117,14 +119,11 @@ function WeeklyEmail({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOv
   const [on, setOn] = useState(settings?.weekly_report ?? true);
   const [to, setTo] = useState((settings?.report_emails ?? []).join(", "));
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const toast = useToast();
   if (!settings) return null;
 
   const save = async () => {
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       onSaved(
         await saveSamSettings(tenant.id, {
@@ -133,9 +132,12 @@ function WeeklyEmail({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOv
           report_emails: to.split(/[,;\s]+/).filter(Boolean),
         }),
       );
-      setMessage("Saved.");
+      toast.success(on ? "Weekly report email saved." : "The weekly report email is off.");
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`The weekly report email was not saved. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void save(),
+      });
     } finally {
       setBusy(false);
     }
@@ -169,8 +171,6 @@ function WeeklyEmail({ sam, onSaved }: { sam: SamOverview; onSaved: (next: SamOv
           </button>
         ) : null}
       </div>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
     </div>
   );
 }

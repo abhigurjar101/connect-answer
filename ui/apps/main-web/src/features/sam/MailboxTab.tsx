@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { messageOf } from "../../lib/api";
-import { Field } from "@connect/ui-web";
+import { Field, useToast } from "@connect/ui-web";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
   checkSharedMailbox,
@@ -14,7 +14,17 @@ import {
   type AdminConsent,
   type Mailbox,
 } from "./api";
-import { Notice, Problem } from "./parts";
+import { Loading, Notice, Problem } from "./parts";
+
+/** The start of the toast when each step fails; the reason follows. */
+const FAILED: Record<string, string> = {
+  disconnect: "The mailbox was not disconnected.",
+  check: "Sam couldn't check the mailbox.",
+  microsoft: "The Microsoft sign-in didn't start.",
+  consent: "The approval email didn't load.",
+  save: "The Google details were not saved.",
+  connect: "The Google sign-in didn't start.",
+};
 
 /** What came back from Google or Microsoft, read from the address when the person returns. */
 export interface Returned {
@@ -103,12 +113,15 @@ export function MailboxTab({
   const [mailbox, setMailbox] = useState<Mailbox | null>(null);
   const [provider, setProvider] = useState<Provider>("microsoft");
   const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState(returned?.good ? returned.text : "");
-  const [error, setError] = useState(returned && !returned.good ? returned.text : "");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState(false);
+  const [showReturned, setShowReturned] = useState(true);
+  const toast = useToast();
 
   useEffect(() => {
     let current = true;
+    setLoadError("");
     fetchMailbox(tenant.id)
       .then((found) => {
         if (!current) return;
@@ -119,27 +132,31 @@ export function MailboxTab({
         setProvider(google ? "google" : "microsoft");
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, [tenant.id]);
+  }, [tenant.id, attempt]);
 
-  const run = async (name: string, work: () => Promise<void>) => {
+  /** Runs one step. A failure shows in a toast that can try the step again. */
+  const run: Run = async (name, work) => {
     setBusy(name);
-    setError("");
-    setMessage("");
+    // What came back from the sign-in is out of date once the person does something else.
+    setShowReturned(false);
     try {
       await work();
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${FAILED[name] ?? "That didn't work."} ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void run(name, work),
+      });
     } finally {
       setBusy("");
     }
   };
 
-  if (!mailbox) return <Problem text={error} />;
+  if (!mailbox) return <Loading what="Your mailbox" error={loadError} onRetry={() => setAttempt((n) => n + 1)} />;
   const state = mailbox.state;
   // Signed in at least once. Before that the provider can still be changed freely.
   const active = state !== "none" && state !== "app_saved";
@@ -150,21 +167,21 @@ export function MailboxTab({
     void run("disconnect", async () => {
       setMailbox(await disconnectMailbox(tenant.id));
       setRemoving(false);
-      setMessage("Disconnected. The mailbox and its sign-in were removed.");
+      toast.success("Disconnected. The mailbox and its sign-in were removed.");
       onChanged();
     });
 
   const checkAgain = () =>
     void run("check", async () => {
       setMailbox(await checkSharedMailbox(tenant.id));
-      setMessage(`Sam can send from ${mailbox.address} now.`);
+      toast.success(`Sam can send from ${mailbox.address} now.`);
       onChanged();
     });
 
   return (
     <>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
+      {showReturned && returned?.good ? <Notice>{returned.text}</Notice> : null}
+      <Problem text={showReturned && returned && !returned.good ? returned.text : ""} />
       {mailbox.available ? null : (
         <p className="error" role="alert">
           Mailbox connections are not switched on for this server yet. Ask your administrator to
@@ -262,7 +279,7 @@ export function MailboxTab({
           run={run}
           onSaved={(next) => {
             setMailbox(next);
-            setMessage("Saved. Now sign in with your Google account.");
+            toast.success("Google details saved. Now sign in with your Google account.");
             onChanged();
           }}
         />

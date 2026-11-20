@@ -1,10 +1,12 @@
 import { createPasskey, passkeyCancelled, passkeysSupported } from "@connect/auth-core";
+import { useToast } from "@connect/ui-web";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { messageOf } from "../../lib/api";
 import { addPasskey, fetchPasskeys, passkeyCreationOptions, removePasskey, type PasskeyItem } from "./api";
 import { Field } from "./fields";
+import { Loading } from "./Loading";
 
 function day(value: string): string {
   return new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -31,36 +33,44 @@ export function PasskeysSection({ authenticatorOn }: { authenticatorOn: boolean 
   const [code, setCode] = useState("");
   const [removing, setRemoving] = useState<PasskeyItem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [supported] = useState(passkeysSupported);
+  const toast = useToast();
 
   useEffect(() => {
     let current = true;
+    setLoadError("");
     fetchPasskeys()
       .then((found) => {
         if (current) setItems(found.passkeys);
       })
       .catch((caught: unknown) => {
-        if (current) setError(messageOf(caught));
+        if (current) setLoadError(messageOf(caught));
       });
     return () => {
       current = false;
     };
-  }, []);
+  }, [attempt]);
 
-  const run = async (action: () => Promise<void>) => {
+  const addKey = async (keyName: string, keyCode: string) => {
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
-      await action();
+      const { options } = await passkeyCreationOptions();
+      const credential = await createPasskey(options);
+      const added = await addPasskey({ name: keyName, credential, code: keyCode });
+      setItems((list) => [...(list ?? []), added]);
+      setAdding(false);
+      setCode("");
+      toast.success(`Passkey "${added.name}" added. Next time, choose "Sign in with a passkey".`);
     } catch (caught) {
-      setError(
-        passkeyCancelled(caught)
-          ? "The passkey wasn't saved. Your device was closed or the request was cancelled."
-          : messageOf(caught),
-      );
+      const why = passkeyCancelled(caught)
+        ? "Your device was closed or the request was cancelled."
+        : messageOf(caught);
+      toast.error(`The passkey wasn't saved. ${why}`, {
+        label: "Try again",
+        run: () => void addKey(keyName, keyCode),
+      });
     } finally {
       setBusy(false);
     }
@@ -68,24 +78,25 @@ export function PasskeysSection({ authenticatorOn }: { authenticatorOn: boolean 
 
   const add = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void run(async () => {
-      const { options } = await passkeyCreationOptions();
-      const credential = await createPasskey(options);
-      const added = await addPasskey({ name: name.trim(), credential, code: code.trim() });
-      setItems((list) => [...(list ?? []), added]);
-      setAdding(false);
-      setCode("");
-      setNotice(`Passkey "${added.name}" added. Next time, choose "Sign in with a passkey".`);
-    });
+    void addKey(name.trim(), code.trim());
   };
 
-  const remove = (item: PasskeyItem) =>
-    run(async () => {
+  const remove = async (item: PasskeyItem) => {
+    setBusy(true);
+    try {
       await removePasskey(item.id);
       setItems((list) => (list ?? []).filter((other) => other.id !== item.id));
       setRemoving(null);
-      setNotice(`Passkey "${item.name}" removed. It can't be used to sign in any more.`);
-    });
+      toast.success(`Passkey "${item.name}" removed. It can't be used to sign in any more.`);
+    } catch (caught) {
+      toast.error(`Passkey "${item.name}" was not removed. ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void remove(item),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="ws-security" aria-labelledby="passkeys-title">
@@ -102,16 +113,9 @@ export function PasskeysSection({ authenticatorOn }: { authenticatorOn: boolean 
         </span>
       </div>
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
+      {items === null ? (
+        <Loading what="Your passkeys" error={loadError} onRetry={() => setAttempt((count) => count + 1)} />
       ) : null}
-      <p className="ws-notice" role="status">
-        {notice}
-      </p>
-
-      {items === null && !error ? <p role="status">Loading...</p> : null}
 
       {items && items.length > 0 ? (
         <ul className="ws-passkeys" aria-label="Your passkeys">
@@ -190,7 +194,6 @@ export function PasskeysSection({ authenticatorOn }: { authenticatorOn: boolean 
               setAdding(true);
               setName(suggestedName());
               setCode("");
-              setNotice("");
             }}
           >
             Add a passkey

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
@@ -15,8 +17,21 @@ import {
   type BrainState,
   type Fact,
 } from "./api";
-import { Notice, Problem } from "./parts";
+import { Loading } from "./parts";
 import { WebsiteCard } from "./WebsiteCard";
+
+/** The start of the toast when each change fails; the reason follows. */
+const FAILED = {
+  typed: "The fact was not saved.",
+  file: "Sam couldn't learn from that file.",
+  ask: "Sam couldn't answer.",
+  fix: "The answer was not saved.",
+  edit: "The fact was not saved.",
+  delete: "The fact was not removed.",
+  forget: "That source was not forgotten.",
+  style: "Sam couldn't learn your style.",
+  rules: "Your writing rules were not saved.",
+} as const;
 
 const kindLabel: Record<string, string> = {
   about: "About us",
@@ -149,35 +164,42 @@ export function BrainTab() {
   const [samples, setSamples] = useState("");
   const [rules, setRules] = useState("");
   const [busy, setBusy] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
 
-  const load = useCallback(async () => {
-    try {
-      const found = await fetchBrain(tenant.id);
-      setBrain(found);
-      setRules(found.style);
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+  const load = useCallback(() => {
+    setLoadError("");
+    return fetchBrain(tenant.id).then(
+      (found) => {
+        setBrain(found);
+        setRules(found.style);
+      },
+      (caught: unknown) => {
+        setLoadError(messageOf(caught));
+        throw caught;
+      },
+    );
   }, [tenant.id]);
 
   useEffect(() => {
-    void load();
+    load().catch(() => undefined);
   }, [load]);
 
-  const work = async (name: string, job: () => Promise<string>) => {
+  /** Runs one change. The outcome shows in a toast; a failure keeps what was typed and can be retried. */
+  const work = async (name: keyof typeof FAILED, job: () => Promise<string>) => {
     setBusy(name);
-    setError("");
-    setMessage("");
     try {
-      setMessage(await job());
-      await load();
+      const done = await job();
+      if (done) toast.success(done);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${FAILED[name]} ${messageOf(caught)}`, { label: "Try again", run: () => void work(name, job) });
+      return;
     } finally {
       setBusy("");
     }
+    load().catch((caught: unknown) =>
+      toast.error(`The Brain didn't refresh. ${messageOf(caught)}`, { label: "Try again", run: () => void load() }),
+    );
   };
 
   const learned = (added: number, dropped: number, usedAi: boolean) =>
@@ -200,7 +222,10 @@ export function BrainTab() {
     if (!file) return;
     void work("file", async () => {
       const text = (await readFile(file)).slice(0, MAX_FILE);
-      if (!text.trim()) throw new Error("There was no text in that file.");
+      if (!text.trim()) {
+        toast.error(`There was no text in ${file.name}. Choose a text, Markdown, CSV or web page file.`);
+        return "";
+      }
       const result = await learnFromSource(tenant.id, {
         source: "document",
         text,
@@ -223,13 +248,11 @@ export function BrainTab() {
     });
   };
 
-  if (!brain) return <Problem text={error} />;
+  if (!brain) return <Loading what="Sam's Brain" error={loadError} onRetry={() => void load().catch(() => undefined)} />;
   const full = Math.round((brain.used / brain.budget) * 100);
 
   return (
     <>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
       {!brain.ai_available ? (
         <p className="ws-banner" role="status">
           AI is not switched on for this server. You can still type facts in. Sorting websites
@@ -385,13 +408,13 @@ export function BrainTab() {
                   onSave={(item, kind, text, pinned) =>
                     work("edit", async () => {
                       await editFact(tenant.id, item.id, kind, text, pinned);
-                      return "Saved.";
+                      return "Fact saved.";
                     })
                   }
                   onDelete={(item) =>
                     work("delete", async () => {
                       await deleteFact(tenant.id, item.id);
-                      return "Removed.";
+                      return "Fact removed.";
                     })
                   }
                 />

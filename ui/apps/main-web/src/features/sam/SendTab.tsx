@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { useToast } from "@connect/ui-web";
+
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
@@ -15,7 +17,7 @@ import {
   type SavedEmail,
   type SendOverview,
 } from "./api";
-import { Notice, Problem, when } from "./parts";
+import { Loading, when } from "./parts";
 
 const statusText = {
   sending: "Sending",
@@ -52,8 +54,8 @@ export function SendTab({
   const [data, setData] = useState<SendOverview | null>(null);
   const [busy, setBusy] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const toast = useToast();
   const [outcome, setOutcome] = useState<RunOutcome | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [emails, setEmails] = useState<SavedEmail[]>([]);
@@ -63,51 +65,58 @@ export function SendTab({
   const [emailChoice, setEmailChoice] = useState("");
 
   const load = useCallback(async () => {
-    try {
-      setData(await fetchSend(tenant.id));
-      const [found, saved] = await Promise.all([fetchGroups(tenant.id), fetchEmails(tenant.id)]);
-      setGroups(found);
-      setEmails(saved.items);
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
+    setData(await fetchSend(tenant.id));
+    const [found, saved] = await Promise.all([fetchGroups(tenant.id), fetchEmails(tenant.id)]);
+    setGroups(found);
+    setEmails(saved.items);
   }, [tenant.id]);
 
-  useEffect(() => {
-    void load();
+  const retryLoad = useCallback(() => {
+    setLoadError("");
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
   }, [load]);
+
+  useEffect(() => {
+    load().catch((caught: unknown) => setLoadError(messageOf(caught)));
+  }, [load]);
+
+  /** Loads again after a change, saying so if that fails. */
+  const refresh = () =>
+    load().catch((caught: unknown) =>
+      toast.error(`This page didn't refresh. ${messageOf(caught)}`, { label: "Try again", run: retryLoad }),
+    );
 
   const test = async () => {
     setBusy("test");
-    setError("");
-    setMessage("");
     setOutcome(null);
     try {
       const sent = await sendTestOf(tenant.id, emailChoice || null);
-      setMessage(`A test email is on its way to ${sent.to_address}. It can take a minute.`);
-      await load();
+      toast.success(`A test email is on its way to ${sent.to_address}. It can take a minute.`);
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`The test email was not sent. ${messageOf(caught)}`, { label: "Try again", run: () => void test() });
+      return;
     } finally {
       setBusy("");
     }
+    void refresh();
   };
 
   const toggle = async (start: boolean) => {
     setBusy("toggle");
-    setError("");
-    setMessage("");
     setOutcome(null);
     try {
       setData(await (start ? startSending(tenant.id) : pauseSending(tenant.id)));
-      setMessage(
+      toast.success(
         start
           ? "Sam is running. It sends on weekdays, inside your sending hours, up to the daily limit."
           : "Sam is paused. Nothing more will be sent until you start it again.",
       );
       onChanged();
     } catch (caught) {
-      setError(messageOf(caught));
+      toast.error(`${start ? "Sam did not start." : "Sam was not paused."} ${messageOf(caught)}`, {
+        label: "Try again",
+        run: () => void toggle(start),
+      });
     } finally {
       setBusy("");
     }
@@ -116,8 +125,6 @@ export function SendTab({
   const run = async () => {
     setBusy("run");
     setConfirming(false);
-    setError("");
-    setMessage("");
     setOutcome(null);
     try {
       const result = await runSendTo(tenant.id, {
@@ -127,15 +134,21 @@ export function SendTab({
       setOutcome(result);
       setData(result.overview);
       onChanged();
+      if (result.failed > 0 && result.sent === 0) {
+        toast.error(`None of the ${plural(result.failed, "email", "emails")} went through. The details are below.`);
+      } else {
+        toast.success(`Sam sent ${plural(result.sent, "email", "emails")}.`);
+      }
     } catch (caught) {
-      setError(messageOf(caught));
-      await load();
+      // No "Try again" here: some emails may have gone out. The refreshed page shows what was sent.
+      toast.error(`The run stopped. ${messageOf(caught)} Check what was sent before you send again.`);
+      void refresh();
     } finally {
       setBusy("");
     }
   };
 
-  if (!data) return <Problem text={error} />;
+  if (!data) return <Loading what="Sending" error={loadError} onRetry={retryLoad} />;
   const blocked = data.blockers.length > 0;
   const testBlocked = (data.test_blockers ?? data.blockers).length > 0;
   const count = data.next_run;
@@ -148,9 +161,6 @@ export function SendTab({
 
   return (
     <>
-      {message ? <Notice>{message}</Notice> : null}
-      <Problem text={error} />
-
       {data.test_mode ? (
         <p className="ws-banner" role="status">
           <strong>Test mode is on.</strong> Sam sends up to 3 sample emails to{" "}
