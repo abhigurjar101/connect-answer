@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   sendTestOf: vi.fn(),
   startSending: vi.fn(),
   pauseSending: vi.fn(),
+  fetchToday: vi.fn(),
+  fetchContacts: vi.fn(),
 }));
 vi.mock("./api", async (original) => {
   const actual = await original<typeof import("./api")>();
@@ -29,9 +31,11 @@ vi.mock("./api", async (original) => {
 vi.mock("../../app/WorkspaceContext", () => ({ useWorkspace: () => ({ tenant: { id: "t1" } }) }));
 
 import type { Handoff, SamOverview, SendOverview } from "./api";
+import { cleanLink, EmailsTab } from "./EmailsTab";
 import { FollowUps } from "./FollowUps";
 import { HotLeadsTab } from "./HotLeadsTab";
-import { RepliesTab } from "./RepliesTab";
+import { checkText, RepliesTab } from "./RepliesTab";
+import { ResultsTab } from "./ResultsTab";
 import { SendTab } from "./SendTab";
 
 const busy = () => new ApiError(503, "unavailable", "The server is busy. Try again in a minute.");
@@ -126,6 +130,111 @@ describe("Replies", () => {
     show(<RepliesTab canManage go={vi.fn()} onChanged={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Check now" }));
     expect(await screen.findByText("2 new replies.")).toBeTruthy();
+  });
+
+  it("says nothing has gone out yet as news, not as a failure", async () => {
+    api.fetchReplies.mockResolvedValue({ items: [] });
+    api.fetchMailbox.mockResolvedValue({ can_read: true });
+    api.checkReplies.mockResolvedValue({
+      found: 0,
+      stopped: 0,
+      hot: 0,
+      test: 0,
+      reason: "No emails have gone out yet, so there is nothing to reply to.",
+      problem: false,
+    });
+    show(<RepliesTab canManage go={vi.fn()} onChanged={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check now" }));
+    await screen.findByText(/No emails have gone out yet/);
+    expect(screen.getByRole("status").textContent).toContain("No emails have gone out yet");
+    expect(screen.getByRole("alert").textContent).toBe("");
+  });
+
+  it("marks a reply to a test email", async () => {
+    api.fetchReplies.mockResolvedValue({
+      items: [
+        {
+          id: "r1",
+          lead_id: "l1",
+          lead_email: "dana@clinic.test",
+          lead_name: "Dana Reyes",
+          subject: "RE: [TEST] Quick question",
+          snippet: "ok received",
+          kind: "other",
+          received_at: "2026-11-20T19:00:00Z",
+          by_hand: false,
+          is_test: true,
+        },
+      ],
+    });
+    api.fetchMailbox.mockResolvedValue({ can_read: true });
+    show(<RepliesTab canManage go={vi.fn()} onChanged={vi.fn()} />);
+    expect(await screen.findByText("ok received")).toBeTruthy();
+    expect(screen.getByText("Test")).toBeTruthy();
+  });
+
+  it("words what a check found, with replies to test emails apart", () => {
+    expect(checkText(0, 0)).toBe("No new replies.");
+    expect(checkText(1, 0)).toBe("1 new reply.");
+    expect(checkText(1, 1)).toBe("1 reply to a test email. It is marked Test and changes nothing about the lead.");
+    expect(checkText(3, 1)).toBe("2 new replies, and 1 reply to a test email.");
+  });
+});
+
+describe("Emails", () => {
+  it("makes a typed web address whole, and refuses what is not one", () => {
+    expect(cleanLink("www.acme.com")).toBe("https://www.acme.com");
+    expect(cleanLink(" https://acme.com/offer ")).toBe("https://acme.com/offer");
+    expect(cleanLink("acme")).toBeNull();
+    expect(cleanLink("not a link")).toBeNull();
+    expect(cleanLink("")).toBeNull();
+  });
+
+  it("adds a link where the cursor was in the message", async () => {
+    api.fetchEmails.mockResolvedValue({
+      items: [],
+      max_templates: 10,
+      max_words: 200,
+      max_chars: 4000,
+      max_subject: 150,
+      merge_fields: ["firstName"],
+    });
+    const sam = { can_manage: true, settings: null } as unknown as SamOverview;
+    show(<EmailsTab sam={sam} onChanged={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New email" }));
+    const message = screen.getByLabelText("Message") as HTMLTextAreaElement;
+    fireEvent.change(message, { target: { value: "Hi there. Thanks!" } });
+    message.setSelectionRange(9, 9);
+    fireEvent.select(message);
+    fireEvent.change(screen.getByLabelText(/Add a link/), { target: { value: "www.acme.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+    expect(message.value).toBe("Hi there. https://www.acme.com Thanks!");
+    expect(await screen.findByText(/Link added to the message/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Add a link/), { target: { value: "acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+    expect(await screen.findByText(/"acme" is not a web address/)).toBeTruthy();
+  });
+});
+
+describe("Results", () => {
+  it("explains how Sam counts, and says when opens can't be counted here", async () => {
+    api.fetchToday.mockResolvedValue({
+      sent: 0,
+      opened: 0,
+      clicked: 0,
+      replies: 0,
+      hot: 0,
+      failed: 0,
+      waiting: 0,
+      opens_counted: false,
+    });
+    api.fetchContacts.mockResolvedValue({ items: [], total: 0 });
+    show(<ResultsTab canManage />);
+    expect(await screen.findByText(/Opens can't be counted on this server/)).toBeTruthy();
+    expect(screen.getByText(/within 3 seconds of sending is counted as a mail scanner/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Include test emails"));
+    await waitFor(() => expect(api.fetchToday).toHaveBeenLastCalledWith("t1", false, true));
   });
 });
 

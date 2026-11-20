@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 
 /**
  * Short notices after an action, in the Azure DevOps manner: a dark bar at the bottom of the
- * screen. A success goes away by itself; a failure stays until it is dismissed and can offer
- * "Try again". Successes are announced politely, failures as alerts.
+ * screen. Every toast goes away by itself; a failure stays longer, and longer again when it
+ * offers "Try again". Pointing at a toast or tabbing into it holds it until the pointer or
+ * focus leaves. The same notice twice replaces the first instead of stacking. Successes are
+ * announced politely, failures as alerts.
  */
 export type ToastTone = "success" | "error";
 
@@ -26,8 +28,15 @@ export interface Toaster {
   dismiss: (id: number) => void;
 }
 
-const SUCCESS_MS = 5000;
+export const SUCCESS_MS = 5000;
+export const ERROR_MS = 8000;
+export const ACTION_MS = 12000;
 const MAX_SHOWN = 3;
+
+function lifetime(toast: Toast): number {
+  if (toast.tone === "success") return SUCCESS_MS;
+  return toast.action ? ACTION_MS : ERROR_MS;
+}
 
 const ToastContext = createContext<Toaster | null>(null);
 
@@ -37,25 +46,48 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const next = useRef(1);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
-  const dismiss = useCallback((id: number) => {
+  const stop = useCallback((id: number) => {
     const timer = timers.current.get(id);
     if (timer) clearTimeout(timer);
     timers.current.delete(id);
-    setToasts((list) => list.filter((item) => item.id !== id));
   }, []);
+
+  const dismiss = useCallback(
+    (id: number) => {
+      stop(id);
+      setToasts((list) => list.filter((item) => item.id !== id));
+    },
+    [stop],
+  );
+
+  const start = useCallback(
+    (toast: Toast) => {
+      stop(toast.id);
+      timers.current.set(
+        toast.id,
+        setTimeout(() => dismiss(toast.id), lifetime(toast)),
+      );
+    },
+    [stop, dismiss],
+  );
 
   const show = useCallback(
     (tone: ToastTone, text: string, action?: ToastAction) => {
-      const id = next.current++;
-      setToasts((list) => [...list, { id, tone, text, action }].slice(-MAX_SHOWN));
-      if (tone === "success") {
-        timers.current.set(
-          id,
-          setTimeout(() => dismiss(id), SUCCESS_MS),
-        );
-      }
+      const toast: Toast = { id: next.current++, tone, text, action };
+      setToasts((list) => {
+        // The same notice again (a double click, a retry that fails the same way) replaces
+        // the one on screen rather than piling up.
+        for (const item of list) {
+          if (item.tone === tone && item.text === text) stop(item.id);
+        }
+        const others = list.filter((item) => !(item.tone === tone && item.text === text));
+        const kept = [...others, toast];
+        for (const item of kept.slice(0, -MAX_SHOWN)) stop(item.id);
+        return kept.slice(-MAX_SHOWN);
+      });
+      start(toast);
     },
-    [dismiss],
+    [start, stop],
   );
 
   useEffect(() => {
@@ -75,32 +107,47 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [show, dismiss],
   );
 
+  const bar = (item: Toast) => (
+    <ToastBar key={item.id} toast={item} onDismiss={dismiss} onHold={() => stop(item.id)} onRelease={() => start(item)} />
+  );
+
   return (
     <ToastContext.Provider value={value}>
       {children}
       <div className="toasts" aria-label="Notifications">
         <div role="status" aria-live="polite" className="toasts-list">
-          {toasts
-            .filter((item) => item.tone === "success")
-            .map((item) => (
-              <ToastBar key={item.id} toast={item} onDismiss={dismiss} />
-            ))}
+          {toasts.filter((item) => item.tone === "success").map(bar)}
         </div>
         <div role="alert" aria-live="assertive" className="toasts-list">
-          {toasts
-            .filter((item) => item.tone === "error")
-            .map((item) => (
-              <ToastBar key={item.id} toast={item} onDismiss={dismiss} />
-            ))}
+          {toasts.filter((item) => item.tone === "error").map(bar)}
         </div>
       </div>
     </ToastContext.Provider>
   );
 }
 
-function ToastBar({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
+function ToastBar({
+  toast,
+  onDismiss,
+  onHold,
+  onRelease,
+}: {
+  toast: Toast;
+  onDismiss: (id: number) => void;
+  onHold: () => void;
+  onRelease: () => void;
+}) {
   return (
-    <div className="toast" data-tone={toast.tone}>
+    <div
+      className="toast"
+      data-tone={toast.tone}
+      onMouseEnter={onHold}
+      onMouseLeave={onRelease}
+      onFocus={onHold}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onRelease();
+      }}
+    >
       <span className="toast-icon" aria-hidden="true">
         {toast.tone === "success" ? (
           <svg viewBox="0 0 16 16" width="16" height="16">

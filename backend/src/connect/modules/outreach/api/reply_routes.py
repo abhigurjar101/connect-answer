@@ -31,6 +31,8 @@ class ReplyResponse(BaseModel):
     kind: str
     received_at: datetime
     by_hand: bool
+    # A reply to a test email: shown, but it changes nothing about the lead.
+    is_test: bool = False
 
     @classmethod
     def of(cls, reply: Reply) -> ReplyResponse:
@@ -44,6 +46,7 @@ class ReplyResponse(BaseModel):
             kind=reply.kind,
             received_at=reply.received_at,
             by_hand=not reply.message_id,
+            is_test=reply.is_test,
         )
 
 
@@ -57,10 +60,21 @@ class CheckResponse(BaseModel):
     stopped: int
     hot: int
     reason: str
+    # Of `found`, replies to test emails.
+    test: int = 0
+    # False when `reason` is only news, such as nothing sent yet, not something to fix.
+    problem: bool = False
 
     @classmethod
     def of(cls, result: CheckResult) -> CheckResponse:
-        return cls(found=result.found, stopped=result.stopped, hot=result.hot, reason=result.reason)
+        return cls(
+            found=result.found,
+            stopped=result.stopped,
+            hot=result.hot,
+            reason=result.reason,
+            test=result.test,
+            problem=bool(result.reason) and result.problem,
+        )
 
 
 class LogReplyBody(BaseModel):

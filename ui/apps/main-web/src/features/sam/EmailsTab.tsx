@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { messageOf } from "../../lib/api";
 import { Field, useToast } from "@connect/ui-web";
@@ -34,6 +34,19 @@ const fieldHelp: Record<string, string> = {
 
 function wordCount(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
+}
+
+/** A web address as typed ("www.acme.com" or "acme.com/offer"), made whole, or null. */
+export function cleanLink(typed: string): string | null {
+  const text = typed.trim();
+  if (!text || /\s/.test(text)) return null;
+  const whole = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  try {
+    const url = new URL(whole);
+    return url.hostname.includes(".") ? whole : null;
+  } catch {
+    return null;
+  }
 }
 
 function SignatureCard({
@@ -248,12 +261,26 @@ export function EmailsTab({
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [link, setLink] = useState("");
+  // Where the cursor last was in the message, so a blank or link goes there even after
+  // the person clicks somewhere else to add it. Null puts it at the end.
+  const caret = useRef<number | null>(null);
+
+  /** Put text where the cursor was in the message, or at the end. */
+  const insert = (text: string) => {
+    const start = Math.min(caret.current ?? body.length, body.length);
+    const before = body.slice(0, start);
+    const gap = before && !/\s$/.test(before) && /^https?:/.test(text) ? " " : "";
+    setBody(`${before}${gap}${text}${body.slice(start)}`);
+    caret.current = start + gap.length + text.length;
+  };
 
   const open = useCallback(
     (found: SavedEmails, id: string) => {
       const item = found.items.find((email) => email.id === id);
       setMessage("");
       if (id === "new" || !item) {
+        caret.current = null;
         setOpenId("new");
         setName(found.items.length === 0 ? "Main email" : `Email ${found.items.length + 1}`);
         setSubject("");
@@ -262,6 +289,7 @@ export function EmailsTab({
         setPreview(null);
         return;
       }
+      caret.current = null;
       setOpenId(item.id);
       setName(item.name);
       setSubject(item.subject);
@@ -460,7 +488,15 @@ export function EmailsTab({
           />
           <div className="ws-field">
             <label htmlFor="em-body">Message</label>
-            <textarea id="em-body" rows={12} value={body} onChange={(event) => setBody(event.target.value)} />
+            <textarea
+              id="em-body"
+              rows={12}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              onSelect={(event) => {
+                caret.current = event.currentTarget.selectionStart;
+              }}
+            />
             <p className="ws-hint" data-over={tooLong ? "true" : undefined}>
               {words} of {emails.max_words} words · {body.length} of {emails.max_chars} characters
             </p>
@@ -477,12 +513,43 @@ export function EmailsTab({
                   type="button"
                   className="ws-filter"
                   title={fieldHelp[field]}
-                  onClick={() => setBody((text) => `${text}{{${field}${field === "firstName" ? "|there" : ""}}}`)}
+                  onClick={() => insert(`{{${field}${field === "firstName" ? "|there" : ""}}}`)}
                 >
                   {`{{${field}}}`}
                 </button>
               ))}
             </div>
+          </div>
+          <div className="ws-field">
+            <label htmlFor="em-link">Add a link (your website, a product page, an offer)</label>
+            <form
+              className="ws-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const whole = cleanLink(link);
+                if (!whole) {
+                  toast.error(`"${link.trim() || "That"}" is not a web address. Type one like www.yourbusiness.com.`);
+                  return;
+                }
+                insert(whole);
+                setLink("");
+                toast.success("Link added to the message. Save the email to keep it.");
+              }}
+            >
+              <input
+                id="em-link"
+                placeholder="www.yourbusiness.com"
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+              />
+              <button type="submit" className="button button-secondary" disabled={!link.trim()}>
+                Add link
+              </button>
+            </form>
+            <p className="ws-hint">
+              Goes where your cursor was in the message. Sam counts each click on the Reports tab. Your booking link
+              is set below the email list, and a click on it makes the lead hot.
+            </p>
           </div>
           <div className="ws-actions">
             <button

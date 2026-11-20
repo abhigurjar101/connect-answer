@@ -180,7 +180,63 @@ async def test_a_broken_connection_asks_for_a_new_sign_in() -> None:
 async def test_no_check_before_anything_was_sent() -> None:
     world = World()
     await _ready(world)
-    assert (await world.reader.check(TENANT)).reason == "No emails have gone out yet."
+    result = await world.reader.check(TENANT)
+    assert result.reason.startswith("No emails have gone out yet")
+    # Nothing to fix: it is news, not a problem.
+    assert result.problem is False
+
+
+async def _test_mode_world() -> World:
+    world = World()
+    await _ready(world, leads=1, test_mode=True)
+    await world.sender.run(TENANT, administrator=True)
+    world.advance(minutes=30)
+    return world
+
+
+async def test_a_reply_to_a_test_email_is_shown_but_changes_nothing() -> None:
+    world = await _test_mode_world()
+    [send] = world.sends.rows.values()
+    _reply(
+        world,
+        0,
+        "Yes, interested. Can we talk tomorrow?",
+        thread_id=send.thread_id,
+        from_address="tests@example.com",
+        subject=f"Re: {send.subject}",
+    )
+    result = await world.reader.check(TENANT)
+    assert (result.found, result.test, result.stopped, result.hot) == (1, 1, 0, 0)
+    [reply] = await world.reader.replies(TENANT, kind=None)
+    assert reply.is_test and reply.kind == "interested"
+    assert next(iter(world.leads.rows.values())).status == "active"
+    assert world.handoffs.rows == {}
+
+
+async def test_a_reply_to_a_test_email_from_the_own_mailbox_counts_but_its_copy_does_not() -> None:
+    world = await _test_mode_world()
+    [send] = world.sends.rows.values()
+    own = world.mailboxes.rows[TENANT].address
+    # The test email arriving in the business's own inbox is not a reply.
+    _reply(world, 0, "Hi Lee", thread_id=send.thread_id, from_address=own, subject=send.subject)
+    assert (await world.reader.check(TENANT)).found == 0
+    _reply(
+        world,
+        0,
+        "ok received",
+        thread_id=send.thread_id,
+        from_address=own,
+        subject=f"RE: {send.subject}",
+    )
+    result = await world.reader.check(TENANT)
+    assert (result.found, result.test) == (1, 1)
+
+
+async def test_a_message_from_the_own_mailbox_on_a_real_email_is_still_ignored() -> None:
+    world = await _sent_world()
+    own = world.mailboxes.rows[TENANT].address
+    _reply(world, 0, "Following up", from_address=own, subject="Re: Quick question")
+    assert (await world.reader.check(TENANT)).found == 0
 
 
 # Logging a reply by hand, and working Hot leads

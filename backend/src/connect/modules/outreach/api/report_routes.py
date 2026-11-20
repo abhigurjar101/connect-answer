@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Annotated
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -54,6 +55,14 @@ class TotalsResponse(BaseModel):
     failed: int
     # Emails ready to go: leads that have not had a first email yet.
     waiting: int
+    # False when this server is only reachable on this computer (localhost), so mail apps
+    # cannot fetch the image that counts an open. Clicks from this computer still count.
+    opens_counted: bool = True
+
+
+def _reachable(api_public_url: str) -> bool:
+    host = (urlparse(api_public_url).hostname or "").lower()
+    return host not in {"", "localhost", "127.0.0.1", "::1"} and not host.endswith(".localhost")
 
 
 class ContactResponse(BaseModel):
@@ -96,8 +105,15 @@ class SummaryResponse(BaseModel):
 
 
 @router.get("/report/today", **SEE_REPORTS)
-async def report_today(client: Client, include_scanners: bool = False) -> TotalsResponse:
-    today = await client.report.today(client.tenant_id, include_scanners=include_scanners)
+async def report_today(
+    client: Client,
+    runtime: Annotated[OutreachRuntime, Depends(get_outreach_runtime)],
+    include_scanners: bool = False,
+    include_test: bool = False,
+) -> TotalsResponse:
+    today = await client.report.today(
+        client.tenant_id, include_scanners=include_scanners, include_test=include_test
+    )
     totals = today.totals
     return TotalsResponse(
         sent=totals.sent,
@@ -107,6 +123,7 @@ async def report_today(client: Client, include_scanners: bool = False) -> Totals
         hot=totals.hot,
         failed=totals.failed,
         waiting=today.due_now,
+        opens_counted=_reachable(runtime.api_public_url),
     )
 
 

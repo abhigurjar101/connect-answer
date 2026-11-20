@@ -179,6 +179,7 @@ class SalesReplyRow(Base):
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class SalesHandoffRow(Base):
@@ -226,6 +227,7 @@ class SalesEventRow(Base):
     url: Mapped[str] = mapped_column(Text, nullable=False, default="")
     likely_scanner: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class SalesBrainSourceRow(Base):

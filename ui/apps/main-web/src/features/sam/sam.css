@@ -601,6 +601,27 @@ a.button {
   padding-left: var(--space-5);
 }
 
+.sam-rules {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.sam-rules summary {
+  cursor: pointer;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.sam-rules ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  list-style: disc;
+}
+
+.sam-rules li + li {
+  margin-top: var(--space-1);
+}
+
 .sam-progress {
   margin: 0;
   color: var(--color-accent);

@@ -87,9 +87,10 @@ class TrackingDesk:
     async def record(
         self, tenant_id: UUID, send_id: UUID, *, kind: str, url: str, user_agent: str
     ) -> bool:
-        """Save a visit. False when the email is not one of ours or was not a real send."""
+        """Save a visit. False when the email is not one of ours or did not go out. A visit
+        to a test email is kept and marked, so the whole loop can be tried before going live."""
         send = await self._sends.get(tenant_id, send_id)
-        if send is None or send.is_test or send.lead_id is None or send.status != "sent":
+        if send is None or send.lead_id is None or send.status != "sent":
             return False
         now = self._clock()
         automatic = looks_automatic(
@@ -105,9 +106,10 @@ class TrackingDesk:
                 url=url[:500],
                 likely_scanner=automatic,
                 created_at=now,
+                is_test=send.is_test,
             )
         )
-        if kind == "click" and not automatic:
+        if kind == "click" and not automatic and not send.is_test:
             await self._booking_click(tenant_id, send.lead_id, url)
         return True
 

@@ -78,6 +78,10 @@ class CheckResult:
     hot: int
     # Why nothing was checked, or empty.
     reason: str = ""
+    # Of `found`, replies to test emails. They change nothing about the lead.
+    test: int = 0
+    # False when the reason is not something to fix, such as nothing sent yet.
+    problem: bool = True
 
 
 class ReplyDesk:
@@ -131,9 +135,15 @@ class ReplyDesk:
             return CheckResult(0, 0, 0, "The mailbox is not connected.")
         if not stored.can_read:
             return CheckResult(0, 0, 0, "Reading replies was not approved.")
-        first = await self._sends.first_real_at(tenant_id)
+        first = await self._sends.first_sent_at(tenant_id)
         if first is None:
-            return CheckResult(0, 0, 0, "No emails have gone out yet.")
+            return CheckResult(
+                0,
+                0,
+                0,
+                "No emails have gone out yet, so there is nothing to reply to.",
+                problem=False,
+            )
         now = self._clock()
         since = (stored.replies_checked_at - OVERLAP) if stored.replies_checked_at else first
         after = max(since, now - LOOKBACK)
@@ -150,12 +160,19 @@ class ReplyDesk:
                 0, 0, 0, f"{provider_name(stored)} stopped accepting the connection."
             )
 
-        found = stopped = hot = 0
+        found = stopped = hot = test = 0
         for message in inbox:
-            if message.from_address in (stored.address, stored.connected_user):
-                continue
             sent = await self._sends.by_thread(tenant_id, message.thread_id)
             if sent is None or sent.lead_id is None or message.received_at < sent.created_at:
+                continue
+            if message.from_address in (stored.address, stored.connected_user) and not (
+                # A test email often goes to the business's own mailbox, so a reply to it
+                # comes from that mailbox too. The arriving copy of the test email itself
+                # has the same subject and is not a reply.
+                sent.is_test
+                and message.subject != sent.subject
+                and not await self._sends.has_message(tenant_id, message.message_id)
+            ):
                 continue
             reply = Reply(
                 id=new_id(),
@@ -174,10 +191,15 @@ class ReplyDesk:
                 ),
                 received_at=message.received_at,
                 created_at=now,
+                is_test=sent.is_test,
             )
             if not await self._replies.add(reply):
                 continue
             found += 1
+            if reply.is_test:
+                # The lead never saw a test email, so its reply changes nothing about them.
+                test += 1
+                continue
             did_stop, did_hand_off = await self._apply(reply)
             stopped += did_stop
             hot += did_hand_off
@@ -186,7 +208,7 @@ class ReplyDesk:
         await self._checkpoint()
         _log.info("outreach.team_replies", tenant_id=str(tenant_id), found=team)
         _log.info("outreach.replies", tenant_id=str(tenant_id), found=found, hot=hot)
-        return CheckResult(found=found, stopped=stopped, hot=hot)
+        return CheckResult(found=found, stopped=stopped, hot=hot, test=test)
 
     async def _apply(self, reply: Reply) -> tuple[int, int]:
         """What a reply does to its lead. Returns (stopped, handed off) as 0 or 1 each."""
@@ -249,7 +271,12 @@ class ReplyDesk:
         found = 0
         for message in sent:
             first = await self._sends.by_thread(tenant_id, message.thread_id)
-            if first is None or first.lead_id is None or message.received_at < first.created_at:
+            if (
+                first is None
+                or first.is_test
+                or first.lead_id is None
+                or message.received_at < first.created_at
+            ):
                 continue
             if await self._sends.has_message(tenant_id, message.message_id):
                 continue

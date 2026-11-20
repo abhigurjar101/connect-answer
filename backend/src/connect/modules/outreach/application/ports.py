@@ -323,15 +323,16 @@ class SendStore(Protocol):
     async def get(self, tenant_id: UUID, send_id: UUID) -> Send | None: ...
 
     async def by_thread(self, tenant_id: UUID, thread_id: str) -> Send | None:
-        """The real email sent in this conversation, if it was one of ours."""
+        """The email to a lead sent in this conversation, if it was one of ours. It may be
+        a test email; `is_test` says so."""
         ...
 
     async def has_message(self, tenant_id: UUID, message_id: str) -> bool:
         """Whether Sam sent the mail provider's message with this id."""
         ...
 
-    async def first_real_at(self, tenant_id: UUID) -> datetime | None:
-        """When the first real email went out, or None if none has."""
+    async def first_sent_at(self, tenant_id: UUID) -> datetime | None:
+        """When the first email went out, test emails included, or None if none has."""
         ...
 
 
@@ -406,7 +407,13 @@ class ReportStore(Protocol):
     ) -> int: ...
 
     async def totals(
-        self, tenant_id: UUID, start: datetime, end: datetime, *, include_scanners: bool
+        self,
+        tenant_id: UUID,
+        start: datetime,
+        end: datetime,
+        *,
+        include_scanners: bool,
+        include_test: bool = False,
     ) -> Totals: ...
 
     async def week(

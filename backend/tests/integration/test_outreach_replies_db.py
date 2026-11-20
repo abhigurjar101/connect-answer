@@ -2,6 +2,7 @@
 """Follow-ups, replies and Hot leads against PostgreSQL: the real queries, the one-row-per-
 message rule, and that one organization's database holds none of another's replies."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -34,6 +35,7 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlTemplateStore,
 )
 from connect.modules.outreach.tests.fakes import FakeGoogle
+from connect.platform.common.ids import new_id
 from connect.platform.security.secrets import SecretBox, generate_key
 from testsupport import TenantDatabases
 
@@ -126,6 +128,14 @@ async def test_follow_ups_replies_and_hot_leads_work_against_the_real_database(
         [reply] = await reader.replies(TENANT, kind=None)
         assert reply.lead_email == "lead0@example.com"
         assert reply.kind == "interested"
+        assert reply.is_test is False
+
+        # A reply to a test email is stored marked, and listed with that mark.
+        replies = SqlReplyStore(session)
+        assert await replies.add(replace(reply, id=new_id(), message_id="in-test", is_test=True))
+        listed = await replies.list(TENANT, kind=None, limit=10)
+        assert sorted(item.is_test for item in listed) == [False, True]
+        await session.rollback()
 
         # The lead who answered gets no follow-up. The other one does.
         follow = await _sender(session, google, secrets, later).run(TENANT, administrator=True)

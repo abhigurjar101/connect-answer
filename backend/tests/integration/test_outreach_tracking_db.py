@@ -149,12 +149,40 @@ async def test_a_click_is_recorded_then_goes_only_to_the_address_that_was_signed
     assert await _events(rig) == [("click", False)]
 
 
-async def test_a_test_email_is_never_tracked(rig: Rig) -> None:
+async def test_a_test_email_is_tracked_apart_from_real_results(rig: Rig) -> None:
     lead = await rig.hire("Example Co")
     send = await _send(rig, lead, test=True)
     link = open_url(rig.secrets, API, tenant_id=TENANT, send_id=send).replace(API, "")
     rig.client.get(link, headers=PERSON)
-    assert await _events(rig) == []
+    assert await _events(rig) == [("open", False)]
+
+    rig.use()
+    assert await rig.session.scalar(text("SELECT bool_and(is_test) FROM sales_events")) is True
+    store = SqlReportStore(rig.session)
+
+    async def rows(include_test: bool) -> list[tuple[int, int]]:
+        found = await store.contacts(
+            TENANT,
+            query="",
+            since=None,
+            until=None,
+            include_test=include_test,
+            include_scanners=False,
+            limit=10,
+            offset=0,
+        )
+        return [(row.emails_sent, row.opens) for row in found]
+
+    assert await rows(False) == []
+    assert await rows(True) == [(1, 1)]
+    start, end = utcnow() - timedelta(days=1), utcnow() + timedelta(days=1)
+    real = await store.totals(TENANT, start, end, include_scanners=False)
+    assert (real.sent, real.opened) == (0, 0)
+    tried = await store.totals(TENANT, start, end, include_scanners=False, include_test=True)
+    assert (tried.sent, tried.opened) == (1, 1)
+    numbers, _, _ = await store.week(TENANT, start, end)
+    assert (numbers.sent, numbers.opened) == (0, 0)
+    await rig.session.rollback()
 
 
 async def test_results_are_private_to_the_organization(rig: Rig) -> None:

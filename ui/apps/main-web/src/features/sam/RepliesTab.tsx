@@ -29,6 +29,17 @@ const tone = (kind: string) =>
       ? "accent"
       : "quiet";
 
+/** What a check found, in words. */
+export function checkText(found: number, test: number): string {
+  if (found === 0) return "No new replies.";
+  const real = found - test;
+  const replies = (count: number) => `${count} new ${count === 1 ? "reply" : "replies"}`;
+  if (test === 0) return `${replies(found)}.`;
+  const toTests = `${test === 1 ? "1 reply" : `${test} replies`} to a test email`;
+  if (real === 0) return `${toTests}. It is marked Test and changes nothing about the lead.`;
+  return `${replies(real)}, and ${toTests}.`;
+}
+
 export function RepliesTab({
   canManage,
   go,
@@ -65,11 +76,9 @@ export function RepliesTab({
     setBusy(true);
     try {
       const result = await checkReplies(tenant.id);
-      if (result.reason) toast.error(result.reason);
-      else
-        toast.success(
-          result.found === 0 ? "No new replies." : `${result.found} new ${result.found === 1 ? "reply" : "replies"}.`,
-        );
+      if (result.reason && result.problem !== false) toast.error(result.reason);
+      else if (result.reason) toast.success(result.reason);
+      else toast.success(checkText(result.found, result.test ?? 0));
     } catch (caught) {
       toast.error(`Sam couldn't check for replies. ${messageOf(caught)}`, { label: "Try again", run: () => void check() });
       return;
@@ -127,6 +136,7 @@ export function RepliesTab({
         <p className="ws-muted">
           Sam looks for replies every few minutes. Anyone who answers, except an automatic
           reply, stops getting emails. Only a short preview is kept, never the whole message.
+          Replies to test emails show here marked Test; they never stop a lead or make it hot.
         </p>
         {items.length === 0 ? (
           <p className="ws-muted">No replies yet.</p>
@@ -156,6 +166,11 @@ export function RepliesTab({
                       {row.by_hand ? (
                         <span className="ws-chip" data-tone="quiet">
                           Logged by hand
+                        </span>
+                      ) : null}
+                      {row.is_test ? (
+                        <span className="ws-chip" data-tone="quiet" title="A reply to a test email. It changes nothing about the lead.">
+                          Test
                         </span>
                       ) : null}
                     </td>

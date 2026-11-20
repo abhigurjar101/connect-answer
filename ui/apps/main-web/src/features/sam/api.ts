@@ -306,6 +306,8 @@ export interface ReplyItem {
   kind: string;
   received_at: string;
   by_hand: boolean;
+  /** A reply to a test email: shown, but it changes nothing about the lead. */
+  is_test?: boolean;
 }
 
 export const fetchReplies = (tenantId: string, kind: string) =>
@@ -314,7 +316,7 @@ export const fetchReplies = (tenantId: string, kind: string) =>
   );
 
 export const checkReplies = (tenantId: string) =>
-  apiCall<{ found: number; stopped: number; hot: number; reason: string }>(
+  apiCall<{ found: number; stopped: number; hot: number; reason: string; test?: number; problem?: boolean }>(
     `${base(tenantId)}/replies/check`,
     { method: "POST" },
   );
@@ -358,6 +360,8 @@ export interface Today {
   hot: number;
   failed: number;
   waiting: number;
+  /** False when this server is only reachable on this computer, so opens can't be counted. */
+  opens_counted?: boolean;
 }
 
 export interface ContactRow {
@@ -400,8 +404,10 @@ function filterQuery(filters: ResultFilters): string {
   return query.toString();
 }
 
-export const fetchToday = (tenantId: string, includeScanners: boolean) =>
-  apiCall<Today>(`${base(tenantId)}/report/today?include_scanners=${includeScanners}`);
+export const fetchToday = (tenantId: string, includeScanners: boolean, includeTest = false) =>
+  apiCall<Today>(
+    `${base(tenantId)}/report/today?include_scanners=${includeScanners}&include_test=${includeTest}`,
+  );
 
 export const fetchContacts = (
   tenantId: string,

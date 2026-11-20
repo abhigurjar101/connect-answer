@@ -364,25 +364,41 @@ class SendDesk:
             )
         rendered = render(template, lead=lead, settings=settings)
         to = settings.test_address or stored.connected_user or stored.address
+        # Tied to the first waiting lead, so its opens, clicks and replies show on the
+        # Results tab with test emails included. The made-up sample lead is not stored.
+        send = self._pending(
+            tenant_id,
+            lead_id=lead.id if first else None,
+            to=to,
+            subject=f"{TEST_SUBJECT}{rendered.subject}",
+            is_test=True,
+            template_id=template.template_id,
+        )
+        body = f"{TEST_NOTE}{rendered.body}"
+        foot = footer(
+            business_name=settings.business_name,
+            mailing_address=settings.mailing_address,
+            unsubscribe_url="",
+        )
+        html = ""
+        if settings.track_opens and first and self._secrets is not None:
+            html = html_version(
+                body=body,
+                foot=foot,
+                wrap=self._click_wrapper(tenant_id, send.id),
+                pixel_url=open_url(
+                    self._secrets, self._public, tenant_id=tenant_id, send_id=send.id
+                ),
+            )
         raw = compose(
             from_address=stored.address,
             from_name=settings.sender_name,
             to=to,
             subject=f"{TEST_SUBJECT}{rendered.subject}",
-            body=f"{TEST_NOTE}{rendered.body}",
+            body=body,
             reply_to=settings.reply_to,
-            foot=footer(
-                business_name=settings.business_name,
-                mailing_address=settings.mailing_address,
-                unsubscribe_url="",
-            ),
-        )
-        send = self._pending(
-            tenant_id,
-            lead_id=None,
-            to=to,
-            subject=f"{TEST_SUBJECT}{rendered.subject}",
-            is_test=True,
+            foot=foot,
+            html=html,
         )
         await self._sends.begin(send)
         await self._checkpoint()
@@ -543,7 +559,9 @@ class SendDesk:
                 unsubscribe_url=link,
             )
             html = ""
-            if settings.track_opens and not test:
+            # Test emails are tracked too, so opens, clicks and replies can be tried out.
+            # They are marked as tests and never count in the weekly report.
+            if settings.track_opens:
                 html = html_version(
                     body=body,
                     foot=foot,

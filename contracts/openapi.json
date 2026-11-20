@@ -6869,6 +6869,16 @@
               "default": false,
               "title": "Include Scanners"
             }
+          },
+          {
+            "name": "include_test",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Test"
+            }
           }
         ],
         "responses": {
@@ -8602,6 +8612,16 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "test": {
+            "type": "integer",
+            "title": "Test",
+            "default": 0
+          },
+          "problem": {
+            "type": "boolean",
+            "title": "Problem",
+            "default": false
           }
         },
         "type": "object",
@@ -11649,6 +11669,11 @@
           "by_hand": {
             "type": "boolean",
             "title": "By Hand"
+          },
+          "is_test": {
+            "type": "boolean",
+            "title": "Is Test",
+            "default": false
           }
         },
         "type": "object",
@@ -12972,6 +12997,11 @@
           "waiting": {
             "type": "integer",
             "title": "Waiting"
+          },
+          "opens_counted": {
+            "type": "boolean",
+            "title": "Opens Counted",
+            "default": true
           }
         },
         "type": "object",

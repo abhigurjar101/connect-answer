@@ -49,7 +49,7 @@ export function ResultsTab({ canManage }: { canManage: boolean }) {
     setLoadError("");
     try {
       const [summary, list] = await Promise.all([
-        fetchToday(tenant.id, scanners),
+        fetchToday(tenant.id, scanners, test),
         fetchContacts(tenant.id, { query, from, to, includeTest: test, includeScanners: scanners }, PAGE, page * PAGE),
       ]);
       setToday(summary);
@@ -121,11 +121,36 @@ export function ResultsTab({ canManage }: { canManage: boolean }) {
             ) : null}
           </div>
         </div>
-        <p className="ws-muted">
-          Opens are approximate: some mail apps block the image that counts them, and some load
-          it before anyone reads the email. Visits that look like mail scanners are left out
-          unless you choose to include them.
-        </p>
+        {today.opens_counted === false ? (
+          <p className="ws-banner" role="status">
+            <strong>Opens can&apos;t be counted on this server.</strong> It is only reachable from this
+            computer, and mail apps such as Gmail and Outlook fetch the image that counts an open from
+            their own servers. Clicks on links still count when you click them on this computer.
+          </p>
+        ) : null}
+        <details className="sam-rules">
+          <summary>How Sam counts opens, clicks and replies</summary>
+          <ul className="sam-plain">
+            <li>
+              Opens are approximate. Some mail apps block the small image that counts an open, and some
+              load it before anyone reads the email.
+            </li>
+            <li>
+              An open or a click within 3 seconds of sending is counted as a mail scanner, not a person.
+              So are visits from known scanners such as Microsoft Defender and Proofpoint. Scanners are
+              left out unless you tick Include likely scanners.
+            </li>
+            <li>Clicks are counted for every web link in the email. A click on your booking link makes the lead hot.</li>
+            <li>
+              Replies are read from your mailbox every few minutes, or when you press Check now on the
+              Replies tab.
+            </li>
+            <li>
+              Test emails are counted too, but only shown when you tick Include test emails. They never
+              count in the weekly report, and a reply to one never stops a lead or makes it hot.
+            </li>
+          </ul>
+        </details>
         <div className="sam-filters">
           <div className="ws-field">
             <label htmlFor="res-q">Search</label>

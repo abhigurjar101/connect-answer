@@ -205,7 +205,9 @@ async def test_a_test_email_goes_to_the_test_address_with_no_way_to_unsubscribe_
     # Nobody was contacted: every lead is still waiting, and the test was recorded.
     assert (await world.sender.overview(TENANT)).waiting == 3
     (record,) = world.sends.rows.values()
-    assert (record.is_test, record.status, record.lead_id) == (True, "sent", None)
+    # Tied to the lead it was written for, so its opens and replies can be tried out.
+    assert (record.is_test, record.status) == (True, "sent")
+    assert record.lead_id == world.leads.rows[record.lead_id].id  # type: ignore[index]
 
 
 async def test_a_test_email_works_before_there_are_any_leads() -> None:

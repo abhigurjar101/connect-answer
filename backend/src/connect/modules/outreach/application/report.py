@@ -87,12 +87,18 @@ class ReportDesk:
             raise ConflictError("hire Sam first")
         return agent
 
-    async def today(self, tenant_id: UUID, *, include_scanners: bool) -> Today:
+    async def today(
+        self, tenant_id: UUID, *, include_scanners: bool, include_test: bool = False
+    ) -> Today:
         agent = await self._agent(tenant_id)
         start, end = local_day(self._clock(), agent.settings.time_zone)
         return Today(
             totals=await self._reports.totals(
-                tenant_id, start, end, include_scanners=include_scanners
+                tenant_id,
+                start,
+                end,
+                include_scanners=include_scanners,
+                include_test=include_test,
             ),
             due_now=await self._sends.count_unsent(tenant_id),
         )

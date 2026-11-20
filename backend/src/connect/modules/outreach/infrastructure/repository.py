@@ -1104,7 +1104,6 @@ class SqlSendStore:
             .where(
                 SalesSendRow.tenant_id == tenant_id,
                 SalesSendRow.thread_id == thread_id,
-                SalesSendRow.is_test.is_(False),
                 SalesSendRow.status == "sent",
                 SalesSendRow.lead_id.is_not(None),
             )
@@ -1127,11 +1126,10 @@ class SqlSendStore:
         )
         return bool(found)
 
-    async def first_real_at(self, tenant_id: UUID) -> datetime | None:
+    async def first_sent_at(self, tenant_id: UUID) -> datetime | None:
         return await self._session.scalar(
             select(func.min(SalesSendRow.created_at)).where(
                 SalesSendRow.tenant_id == tenant_id,
-                SalesSendRow.is_test.is_(False),
                 SalesSendRow.status == "sent",
             )
         )
@@ -1153,6 +1151,7 @@ def _reply(row: SalesReplyRow, lead: SalesLeadRow | None = None) -> Reply:
         created_at=row.created_at,
         lead_email="" if lead is None else lead.email,
         lead_name=name,
+        is_test=row.is_test,
     )
 
 
@@ -1176,6 +1175,7 @@ class SqlReplyStore:
                     kind=reply.kind,
                     received_at=reply.received_at,
                     created_at=reply.created_at,
+                    is_test=reply.is_test,
                 )
                 # One row per message, so looking at the inbox twice never counts a reply twice.
                 .on_conflict_do_nothing()
@@ -1345,6 +1345,7 @@ class SqlEventStore:
                 url=event.url,
                 likely_scanner=event.likely_scanner,
                 created_at=event.created_at,
+                is_test=event.is_test,
             )
         )
 
@@ -1368,7 +1369,7 @@ class SqlReportStore:
         return found
 
     @staticmethod
-    def _events(kind: str, include_scanners: bool) -> Any:
+    def _events(kind: str, include_scanners: bool, include_test: bool) -> Any:
         found: list[ColumnElement[bool]] = [
             SalesEventRow.tenant_id == SalesLeadRow.tenant_id,
             SalesEventRow.lead_id == SalesLeadRow.id,
@@ -1376,6 +1377,8 @@ class SqlReportStore:
         ]
         if not include_scanners:
             found.append(SalesEventRow.likely_scanner.is_(False))
+        if not include_test:
+            found.append(SalesEventRow.is_test.is_(False))
         return select(func.count()).select_from(SalesEventRow).where(*found).scalar_subquery()
 
     def _filters(
@@ -1439,6 +1442,7 @@ class SqlReportStore:
                 SalesReplyRow.tenant_id == SalesLeadRow.tenant_id,
                 SalesReplyRow.lead_id == SalesLeadRow.id,
                 SalesReplyRow.kind.not_in(_AUTOMATIC_REPLIES),
+                *(() if include_test else (SalesReplyRow.is_test.is_(False),)),
             )
             .order_by(SalesReplyRow.received_at.desc())
             .limit(1)
@@ -1464,8 +1468,8 @@ class SqlReportStore:
                 SalesLeadRow.status,
                 sent.label("sent"),
                 last.label("last"),
-                self._events("open", include_scanners).label("opens"),
-                self._events("click", include_scanners).label("clicks"),
+                self._events("open", include_scanners, include_test).label("opens"),
+                self._events("click", include_scanners, include_test).label("clicks"),
                 reply.label("reply"),
                 converted.label("converted"),
             )
@@ -1544,6 +1548,7 @@ class SqlReportStore:
             clicked=totals.clicked,
             replies=await count(
                 SalesReplyRow,
+                SalesReplyRow.is_test.is_(False),
                 SalesReplyRow.kind.not_in((*_AUTOMATIC_REPLIES, "team")),
                 SalesReplyRow.received_at >= start,
                 SalesReplyRow.received_at < end,
@@ -1559,6 +1564,7 @@ class SqlReportStore:
             ),
             team_replies=await count(
                 SalesReplyRow,
+                SalesReplyRow.is_test.is_(False),
                 SalesReplyRow.kind == "team",
                 SalesReplyRow.received_at >= start,
                 SalesReplyRow.received_at < end,
@@ -1583,6 +1589,7 @@ class SqlReportStore:
             .where(
                 SalesReplyRow.tenant_id == SalesSendRow.tenant_id,
                 SalesReplyRow.lead_id == SalesSendRow.lead_id,
+                SalesReplyRow.is_test.is_(False),
                 SalesReplyRow.kind.not_in((*_AUTOMATIC_REPLIES, "team")),
                 SalesReplyRow.received_at >= SalesSendRow.created_at,
             )
@@ -1615,6 +1622,7 @@ class SqlReportStore:
             select(SalesReplyRow.kind, func.count())
             .where(
                 SalesReplyRow.tenant_id == tenant_id,
+                SalesReplyRow.is_test.is_(False),
                 SalesReplyRow.kind != "team",
                 SalesReplyRow.received_at >= start,
                 SalesReplyRow.received_at < end,
@@ -1624,7 +1632,13 @@ class SqlReportStore:
         return numbers, emails, {str(kind): int(total) for kind, total in kinds}
 
     async def totals(
-        self, tenant_id: UUID, start: datetime, end: datetime, *, include_scanners: bool
+        self,
+        tenant_id: UUID,
+        start: datetime,
+        end: datetime,
+        *,
+        include_scanners: bool,
+        include_test: bool = False,
     ) -> Totals:
         async def count(table: Any, *where: ColumnElement[bool]) -> int:
             return int(
@@ -1636,9 +1650,13 @@ class SqlReportStore:
                 or 0
             )
 
+        def real(table: Any) -> tuple[ColumnElement[bool], ...]:
+            return () if include_test else (table.is_test.is_(False),)
+
         async def visits(kind: str) -> int:
             found: list[ColumnElement[bool]] = [
                 SalesEventRow.tenant_id == tenant_id,
+                *real(SalesEventRow),
                 SalesEventRow.kind == kind,
                 SalesEventRow.created_at >= start,
                 SalesEventRow.created_at < end,
@@ -1656,7 +1674,7 @@ class SqlReportStore:
         return Totals(
             sent=await count(
                 SalesSendRow,
-                SalesSendRow.is_test.is_(False),
+                *real(SalesSendRow),
                 SalesSendRow.status == "sent",
                 *window,
             ),
@@ -1664,6 +1682,7 @@ class SqlReportStore:
             clicked=await visits("click"),
             replies=await count(
                 SalesReplyRow,
+                *real(SalesReplyRow),
                 SalesReplyRow.kind.not_in(_AUTOMATIC_REPLIES),
                 SalesReplyRow.received_at >= start,
                 SalesReplyRow.received_at < end,
@@ -1675,7 +1694,7 @@ class SqlReportStore:
             ),
             failed=await count(
                 SalesSendRow,
-                SalesSendRow.is_test.is_(False),
+                *real(SalesSendRow),
                 SalesSendRow.status == "failed",
                 *window,
             ),

@@ -28,6 +28,8 @@ class Event:
     url: str
     likely_scanner: bool
     created_at: datetime
+    # On a test email. Shown only when test emails are included, never in the weekly report.
+    is_test: bool = False
 
 
 # A visit this soon after sending is a machine: nobody reads an email in three seconds.

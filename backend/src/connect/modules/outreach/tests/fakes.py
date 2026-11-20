@@ -632,7 +632,6 @@ class MemorySends:
                 item.tenant_id == tenant_id
                 and item.thread_id == thread_id
                 and thread_id
-                and not item.is_test
                 and item.status == "sent"
                 and item.lead_id is not None
             ):
@@ -645,11 +644,11 @@ class MemorySends:
             for item in self.rows.values()
         )
 
-    async def first_real_at(self, tenant_id: UUID) -> datetime | None:
+    async def first_sent_at(self, tenant_id: UUID) -> datetime | None:
         times = [
             item.created_at
             for item in self.rows.values()
-            if item.tenant_id == tenant_id and not item.is_test and item.status == "sent"
+            if item.tenant_id == tenant_id and item.status == "sent"
         ]
         return min(times) if times else None
 
@@ -910,6 +909,7 @@ class MemoryReports:
         for reply in self._replies.rows.values():
             if (
                 reply.tenant_id == tenant_id
+                and not reply.is_test
                 and reply.kind != "team"
                 and start <= reply.received_at < end
             ):
@@ -935,17 +935,26 @@ class MemoryReports:
         return numbers, emails, kinds
 
     async def totals(
-        self, tenant_id: UUID, start: datetime, end: datetime, *, include_scanners: bool
+        self,
+        tenant_id: UUID,
+        start: datetime,
+        end: datetime,
+        *,
+        include_scanners: bool,
+        include_test: bool = False,
     ) -> Totals:
         sends = [
             item
             for item in self._sends.rows.values()
-            if item.tenant_id == tenant_id and not item.is_test and start <= item.created_at < end
+            if item.tenant_id == tenant_id
+            and (include_test or not item.is_test)
+            and start <= item.created_at < end
         ]
         visits = [
             event
             for event in self._events.rows
             if event.tenant_id == tenant_id
+            and (include_test or not event.is_test)
             and start <= event.created_at < end
             and (include_scanners or not event.likely_scanner)
         ]
@@ -957,6 +966,7 @@ class MemoryReports:
                 1
                 for reply in self._replies.rows.values()
                 if reply.tenant_id == tenant_id
+                and (include_test or not reply.is_test)
                 and reply.kind not in ("out_of_office", "auto_reply")
                 and start <= reply.received_at < end
             ),

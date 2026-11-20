@@ -174,12 +174,53 @@ async def test_switching_tracking_off_sends_plain_text_only() -> None:
     assert _message(world.google.sent[0]).get_body(preferencelist=("html",)) is None
 
 
-async def test_a_test_email_is_plain_text_only() -> None:
+async def test_a_test_email_is_tracked_but_cannot_unsubscribe_the_lead() -> None:
     world = World()
     await _ready(world, leads=1, test_mode=True)
     await world.sender.run(TENANT, administrator=True)
-    raw = world.google.sent[0]
-    assert b"/t/o/" not in raw and b"text/html" not in raw
+    page = _html(world.google.sent[0])
+    assert "/api/v1/outreach/t/o/" in page
+    assert "/unsubscribe/" not in page
+
+
+async def test_the_send_test_button_is_tracked_against_the_first_waiting_lead() -> None:
+    world = World()
+    await _ready(world, leads=1)
+    await world.sender.send_test(TENANT)
+    [send] = world.sends.rows.values()
+    assert send.is_test and send.lead_id is not None
+    assert "/api/v1/outreach/t/o/" in _html(world.google.sent[0])
+
+
+async def test_the_send_test_button_with_no_leads_has_nothing_to_track() -> None:
+    world = World()
+    await _ready(world, leads=0)
+    await world.sender.send_test(TENANT)
+    [send] = world.sends.rows.values()
+    assert send.lead_id is None
+    assert _message(world.google.sent[0]).get_body(preferencelist=("html",)) is None
+
+
+async def test_visits_to_a_test_email_are_kept_apart_from_real_results() -> None:
+    world = World()
+    await _ready(world, leads=1, test_mode=True, booking_url="https://cal.test/me")
+    await world.sender.run(TENANT, administrator=True)
+    [send] = world.sends.rows.values()
+    world.advance(minutes=5)
+    assert await world.tracking.record(TENANT, send.id, kind="open", url="", user_agent="Chrome")
+    assert await world.tracking.record(
+        TENANT, send.id, kind="click", url="https://cal.test/me", user_agent="Chrome"
+    )
+    assert [event.is_test for event in world.events.rows] == [True, True]
+    # A click on the booking link in a test email does not make the lead hot.
+    assert world.handoffs.rows == {}
+    start, end = world.now - timedelta(days=1), world.now + timedelta(days=1)
+    real = await world.reports.totals(TENANT, start, end, include_scanners=False)
+    assert (real.sent, real.opened, real.clicked) == (0, 0, 0)
+    tried = await world.reports.totals(
+        TENANT, start, end, include_scanners=False, include_test=True
+    )
+    assert (tried.sent, tried.opened, tried.clicked) == (1, 1, 1)
 
 
 async def test_the_tracking_links_name_the_email_that_was_sent() -> None:

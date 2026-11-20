@@ -78,6 +78,8 @@ class Reply:
     # Filled in when replies are listed.
     lead_email: str = ""
     lead_name: str = ""
+    # A reply to a test email. Shown and labeled, but it changes nothing about the lead.
+    is_test: bool = False
 
 
 @dataclass(frozen=True, slots=True)
