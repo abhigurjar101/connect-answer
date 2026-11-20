@@ -51,7 +51,6 @@ module "network" {
   address_space                 = var.vnet_address_space
   aks_nodes_subnet_cidr         = var.aks_nodes_subnet_cidr
   private_endpoints_subnet_cidr = var.private_endpoints_subnet_cidr
-  build_agents_subnet_cidr      = var.build_agents_subnet_cidr
   tags                          = local.tags
 }
 
@@ -103,8 +102,6 @@ module "acr" {
   pull_principals            = { aks_kubelet = module.aks.kubelet_object_id }
   private_endpoint_subnet_id = module.network.private_endpoints_subnet_id
   private_dns_zone_id        = module.network.private_dns_zone_ids["acr"]
-  agent_pool                 = var.build_agents_subnet_cidr != ""
-  agent_pool_subnet_id       = module.network.build_agents_subnet_id
   tags                       = local.tags
 }
 

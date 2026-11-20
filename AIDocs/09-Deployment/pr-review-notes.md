@@ -48,11 +48,51 @@ own** keys.
   first time they are read; no migration is needed. `connect-secret-key` is per environment
   and is never copied.
 
-## Still open before stage and prod
+## Where dev stands (20 November 2026)
 
-- **Before merging:** `deploy/argocd/connect-dev.yaml` tracks this branch
-  (`targetRevision: login-and-register-functionality`) so dev could be tested before the
-  merge. Set it back to `main` in the merge, or dev stops following new work.
+Done, following [the bring-up runbook](Runbooks/azure-dev-bring-up.md):
+
+- Access request parts A–E: providers, state storage, resource groups, the two Entra groups,
+  the scoped role assignments, the `sc-connect-build` service connection.
+- Steps 1–5: the first apply (76 resources), all database and integration secrets in Key
+  Vault, the workload identity ids in the dev overlay (commit `c533f1c`).
+- Step 6 in part: `kubelogin` on the operator machine, and Argo CD, Kyverno and the
+  OpenTelemetry collector installed on `aks-connect-dev`. Ory Hydra's identity
+  (`id-connect-dev-hydra`), database bootstrap code and secrets exist; Hydra is not installed.
+- Nothing runs in `connect-dev` yet. The Key Vault and registry firewalls still allow the
+  operator's address (20.122.43.177).
+
+## What's left after merge
+
+Each needs a decision before it is built; none is half-applied in Azure.
+
+1. **Domain.** Switch every connectanswer.com reference to connectanswer.ai in one change
+   (see below), then set up DNS for `dev.connectanswer.ai` (an Azure DNS zone delegated from
+   the registrar) and TLS (Let's Encrypt was the proposal).
+2. **Image builds.** The registry accepts only private traffic and the operator, so neither
+   Microsoft-hosted pipeline agents nor ACR's shared build agents can push (tried: quick
+   builds and a task with its own identity, both refused with 403). Proposed: an ACR Tasks
+   agent pool in a small VNet subnet (S1, kept at zero agents, about USD 0.72 an hour while
+   building), drafted in commit `bb603d8` and reverted unapplied. The pipeline must then use
+   `az acr build --agent-pool`. `scripts/infra/build-images.ps1` builds from `git archive` of a
+   pushed commit and needs switching to the pool. Web images also need `VITE_*` build
+   arguments in their Dockerfiles.
+3. **Image signing (D29).** No signing key or `sc-connect-signing` exists, so images are
+   unsigned and `connect-verify-images` cannot be enforced; decide whether dev gets an
+   exception until signing exists.
+4. **Hydra.** Write `deploy/addons/hydra` (Helm chart `ory/hydra` 0.64.0, image mirrored into
+   ACR, its Key Vault secrets through the CSI driver with `id-connect-dev-hydra`, config from
+   `infrastructure/local/hydra/hydra.yml` with the dev domain), an ingress for its public
+   endpoint, and register the BFF client (`connect-bff-client-secret`). The BFF and API then
+   need `CONNECT_HYDRA_*` and `CONNECT_BFF_*` settings per environment.
+5. **Argo CD.** Give it repository access (`scripts/infra/argocd-repo-access.ps1 dev` with a
+   Code: Read token), then `kubectl apply -k deploy/argocd`, after deciding step 3.
+6. **Database.** Run `deploy/jobs/bootstrap`, delete `connect-postgres-bootstrap-url`, then the
+   first release's migrations and `connect-migrate cluster`.
+7. **Close the firewalls** (plan and apply without `-OperatorIp`) and run the runbook's final
+   checks.
+
+## Still open before stage and prod
 
 - **Domain:** the product moves from connectanswer.com to **connectanswer.ai** (late November
   2026). Every host, CORS origin, login page URL (also the passkey domain, D40), pipeline
@@ -60,15 +100,6 @@ own** keys.
 - Argo CD reads the repository with a personal access token (Code: Read), stored by
   `scripts/infra/argocd-repo-access.ps1`. dev's expires around 2026-12-20; run the script again
   with a new token before then, or move Argo CD to a managed identity.
-- **Image builds.** The registry accepts no public traffic except the operator's address, so
-  Microsoft-hosted pipeline agents and ACR's shared build agents (even a task with its own
-  identity) are refused. Images are built by an ACR Tasks agent pool inside the VNet
-  (`build_agents_subnet_cidr`, pool `build`, S1, kept at zero agents and started by
-  `scripts/infra/build-images.ps1` for a build). The build pipeline still assumes hosted
-  agents and must move to `az acr build --agent-pool build` (or a self-hosted agent in the
-  VNet) before it can push; stage and prod need their own pool for promotion too. Images
-  built this way are **not signed** yet (no signing key exists), so `connect-verify-images`
-  cannot be enforced in dev until signing is set up.
 - Cluster add-ons: `scripts/infra/cluster-addons.ps1 <env> mirror` then `install` (Argo CD
   3.6.2, Kyverno 1.20.0, OpenTelemetry collector 0.163.2, images mirrored into the
   environment's ACR). dev runs one replica of each Kyverno controller; stage and prod want 3

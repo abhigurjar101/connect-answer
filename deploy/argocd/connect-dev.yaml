@@ -12,9 +12,7 @@ spec:
   project: connect
   source:
     repoURL: https://dev.azure.com/dpat1411/Connect%20Answer%20AI/_git/Connect%20Answer%20AI
-    # Temporarily the branch dev was brought up from, so it can be tested before merging.
-    # Set back to main when that branch merges (AIDocs/09-Deployment/pr-review-notes.md).
-    targetRevision: login-and-register-functionality
+    targetRevision: main
     path: deploy/overlays/dev
   destination:
     server: https://kubernetes.default.svc

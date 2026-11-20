@@ -53,17 +53,6 @@ variable "private_dns_zone_id" {
   type = string
 }
 
-variable "agent_pool" {
-  description = "Create a dedicated ACR Tasks agent pool, which builds inside the VNet and pushes through the private endpoint. Known at plan time, unlike the subnet id."
-  type        = bool
-  default     = false
-}
-
-variable "agent_pool_subnet_id" {
-  type    = string
-  default = null
-}
-
 variable "tags" {
   type    = map(string)
   default = {}
@@ -95,25 +84,6 @@ resource "azurerm_container_registry" "this" {
         }
       }
     }
-  }
-}
-
-# Billed per vCPU-second while agents run (S1: 2 vCPU). It sits at zero agents;
-# scripts/infra/build-images.ps1 starts one for a build and stops it afterwards.
-resource "azurerm_container_registry_agent_pool" "build" {
-  count                     = var.agent_pool ? 1 : 0
-  name                      = "build"
-  resource_group_name       = var.resource_group_name
-  location                  = var.location
-  container_registry_name   = azurerm_container_registry.this.name
-  tier                      = "S1"
-  instance_count            = 0
-  virtual_network_subnet_id = var.agent_pool_subnet_id
-  tags                      = var.tags
-
-  lifecycle {
-    # The build script scales it up and back down; that is not drift.
-    ignore_changes = [instance_count]
   }
 }
 
