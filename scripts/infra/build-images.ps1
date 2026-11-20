@@ -5,7 +5,7 @@
 .DESCRIPTION
   The registry accepts only private traffic and the operator's address, so Microsoft-hosted
   pipeline agents cannot push to it. ACR Tasks builds inside Azure (a trusted service) from a
-  source upload; .dockerignore keeps local secrets out of that upload. Images are tagged with
+  source upload of `git archive` of the commit, so nothing outside git is uploaded. Images are tagged with
   the commit and are not signed (no signing key exists yet; see the review notes).
 
   Run from a clean, pushed commit so the tag names code that exists in the repository.
@@ -41,6 +41,18 @@ try {
     if ($_ -match '^\s*([A-Z_]+)=(.+)$') { $base[$Matches[1]] = $Matches[2].Trim() }
   }
   $time = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+  # Build from an export of the commit, not the working folder: the upload then holds exactly
+  # what is in git, never an untracked or ignored local file.
+  $source = Join-Path ([System.IO.Path]::GetTempPath()) ("connect-build-" + $sha.Substring(0, 12))
+  if (Test-Path $source) { Remove-Item -Recurse -Force $source }
+  New-Item -ItemType Directory -Path $source | Out-Null
+  $archive = "$source.tar"
+  git archive --format=tar -o $archive $sha
+  if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
+  tar -xf $archive -C $source
+  if ($LASTEXITCODE -ne 0) { throw "could not unpack the commit" }
+  Remove-Item -Force $archive
+  Set-Location $source
   foreach ($image in $Images) {
     Write-Host "== connect-$image" -ForegroundColor Cyan
     # The Python CLI directly: az.cmd mangles build arguments that hold '@' or '&'.
@@ -56,4 +68,5 @@ try {
   }
 } finally {
   Pop-Location
+  if ($source -and (Test-Path $source)) { Remove-Item -Recurse -Force $source -ErrorAction SilentlyContinue }
 }

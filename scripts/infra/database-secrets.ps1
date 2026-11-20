@@ -18,6 +18,9 @@
     connect-cache-url                           rediss://, port 10000
     connect-secret-key                          Fernet key for stored secrets and tokens
     platform--field-kek                         dev only: wraps the field-encryption keys (D38)
+    connect-hydra-dsn                           Ory Hydra's own role `hydra` and database
+    connect-hydra-secrets-system, -cookie       Hydra's encryption and cookie secrets
+    connect-bff-client-secret                   the BFF's OAuth client secret in Hydra
 
   Role passwords are new random values. The roles themselves are created with them by the
   bootstrap Job (deploy/jobs/bootstrap), so run that Job after this script.
@@ -149,6 +152,18 @@ try {
 
   if (-not (Test-Secret $vault "connect-secret-key")) {
     Set-Secret $vault "connect-secret-key" (New-FernetKey)
+  }
+
+  # Ory Hydra: its own role and database (the bootstrap Job creates them with this DSN), the
+  # system secret that encrypts its data, the cookie secret, and the BFF's OAuth client secret
+  # (registered in Hydra by deploy/addons/hydra). Never rotated here except the DSN password.
+  if ($Rotate -or -not (Test-Secret $vault "connect-hydra-dsn")) {
+    $hydra = New-Password
+    Set-Secret $vault "connect-hydra-dsn" "postgres://hydra:$hydra@${pg}:5432/connect_hydra?sslmode=require"
+    Remove-Variable hydra
+  }
+  foreach ($name in "connect-hydra-secrets-system", "connect-hydra-secrets-cookie", "connect-bff-client-secret") {
+    if (-not (Test-Secret $vault $name)) { Set-Secret $vault $name (New-Password) }
   }
 
   # The key that wraps each organization's field-encryption data keys (D38). dev only keeps

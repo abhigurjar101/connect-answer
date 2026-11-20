@@ -6,7 +6,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import create_engine, pool, text
 
-from connect.hosts.migrate.main import bootstrap
+from connect.hosts.migrate.main import bootstrap, bootstrap_hydra
 from connect.platform.config.settings import Settings
 from testsupport import DatabaseUrls, with_database
 
@@ -117,6 +117,49 @@ def test_an_administrator_without_superuser_sets_up_the_server(
             assert connection.execute(text("SELECT current_user")).scalar() == names["app"]
     finally:
         signed_in.dispose()
+
+
+def test_hydra_gets_its_own_role_and_database(
+    database_urls: DatabaseUrls, names: dict[str, str]
+) -> None:
+    role, database = f"{names['admin']}_hydra", f"{names['control']}_hydra"
+    admin = with_database(
+        database_urls.server, "postgres", user=names["admin"], password="admin-pw"
+    )
+    server = create_engine(
+        with_database(database_urls.server, "postgres"),
+        poolclass=pool.NullPool,
+        isolation_level="AUTOCOMMIT",
+    )
+    try:
+        for password in ("hydra-pw-1", "hydra-pw-2"):  # again: the password is updated
+            dsn = with_database(database_urls.server, database, user=role, password=password)
+            bootstrap_hydra(dsn.replace("postgresql+psycopg://", "postgres://", 1), admin)
+        with server.connect() as connection:
+            found = connection.execute(
+                text(
+                    "SELECT r.rolsuper, r.rolcreatedb, r.rolcreaterole, d.datname IS NOT NULL"
+                    " AS owns FROM pg_roles r LEFT JOIN pg_database d"
+                    " ON d.datdba = r.oid AND d.datname = :d WHERE r.rolname = :r"
+                ),
+                {"r": role, "d": database},
+            ).one()
+        assert (found.rolsuper, found.rolcreatedb, found.rolcreaterole) == (False, False, False)
+        assert found.owns
+        signed_in = create_engine(
+            with_database(database_urls.server, database, user=role, password="hydra-pw-2"),
+            poolclass=pool.NullPool,
+        )
+        try:
+            with signed_in.connect() as connection:
+                assert connection.execute(text("SELECT current_user")).scalar() == role
+        finally:
+            signed_in.dispose()
+    finally:
+        with server.connect() as connection:
+            connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)')
+            connection.exec_driver_sql(f'DROP ROLE IF EXISTS "{role}"')
+        server.dispose()
 
 
 def test_one_role_with_two_passwords_is_refused(

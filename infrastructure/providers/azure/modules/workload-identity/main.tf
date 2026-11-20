@@ -81,6 +81,14 @@ locals {
         key_vault_secrets = "Key Vault Secrets Officer"
       }
     }
+    # Ory Hydra, in its own namespace: reads its database URL and secrets (deploy/addons/hydra).
+    hydra = {
+      namespace       = "ory"
+      service_account = "hydra"
+      roles = {
+        key_vault_secrets = "Key Vault Secrets User"
+      }
+    }
   }
 
   role_assignments = merge([
@@ -107,7 +115,7 @@ resource "azurerm_federated_identity_credential" "this" {
   name      = "fic-${each.value.service_account}"
   parent_id = azurerm_user_assigned_identity.this[each.key].id
   issuer    = var.oidc_issuer_url
-  subject   = "system:serviceaccount:${var.namespace}:${each.value.service_account}"
+  subject   = "system:serviceaccount:${try(each.value.namespace, var.namespace)}:${each.value.service_account}"
   audience  = ["api://AzureADTokenExchange"]
 }
 

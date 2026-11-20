@@ -171,6 +171,55 @@ def bootstrap(settings: Settings, admin_url: str) -> None:
         engine.dispose()
 
 
+_HYDRA = "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
+
+
+def bootstrap_hydra(hydra_url: str, admin_url: str) -> None:
+    """Create or update Ory Hydra's own role and database, from Hydra's DSN
+    (`postgres://hydra:...@host:5432/connect_hydra?sslmode=require`). Hydra owns its database
+    and runs its own migrations; it can reach nothing else. Safe to run again."""
+    found = make_url(hydra_url)
+    role = _identifier(found.username, "Hydra's role name")
+    database = _identifier(found.database, "Hydra's database name")
+    password = found.password or ""
+    if not password:
+        raise SystemExit("Hydra's database URL has no password")
+    quoted = password.replace("'", "''")
+    engine = create_engine(admin_url, poolclass=pool.NullPool, isolation_level="AUTOCOMMIT")
+    try:
+        with engine.connect() as connection:
+            superuser = bool(
+                connection.execute(
+                    text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+                ).scalar()
+            )
+            options = _HYDRA if superuser else "NOCREATEDB NOCREATEROLE"
+            existing = connection.execute(
+                text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": role}
+            ).scalar()
+            verb = "ALTER" if existing else "CREATE"
+            connection.exec_driver_sql(
+                f"{verb} ROLE {role} WITH LOGIN {options} PASSWORD '{quoted}'"
+            )
+            print(f"role {role}: {'updated' if existing else 'created'}")
+            if not superuser:
+                member = connection.execute(
+                    text("SELECT pg_has_role(current_user, :r, 'SET')"), {"r": role}
+                ).scalar()
+                if not member:
+                    connection.exec_driver_sql(f"GRANT {role} TO current_user")
+            exists = connection.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": database}
+            ).scalar()
+            if not exists:
+                connection.exec_driver_sql(
+                    f"CREATE DATABASE {database} OWNER {role} ENCODING 'UTF8'"
+                )
+            print(f"database {database}: {'present' if exists else 'created'}")
+    finally:
+        engine.dispose()
+
+
 def _admin_url() -> str:
     admin = os.environ.get("CONNECT_BOOTSTRAP_SUPERUSER_URL", "")
     if not admin:
@@ -222,6 +271,10 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap_local(settings)
     elif args.command == "bootstrap":
         bootstrap(settings, _admin_url())
+        # Hydra's database lives on the same server (ADR-003); only when its DSN is mounted.
+        hydra_url = os.environ.get("CONNECT_HYDRA_DATABASE_URL", "")
+        if hydra_url:
+            bootstrap_hydra(hydra_url, _admin_url())
     elif args.command == "control-plane":
         migrations.upgrade("control_plane", settings.control_plane_migration_url)
     elif args.command == "platform":
