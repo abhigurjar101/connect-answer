@@ -50,6 +50,10 @@ own** keys.
 
 ## Still open before stage and prod
 
+- **Before merging:** `deploy/argocd/connect-dev.yaml` tracks this branch
+  (`targetRevision: login-and-register-functionality`) so dev could be tested before the
+  merge. Set it back to `main` in the merge, or dev stops following new work.
+
 - Hydra and the BFF's OAuth client secret (`CONNECT_BFF_CLIENT_SECRET` locally) have no
   `deploy/` configuration yet; dev step 6 installs Hydra and has to add them.
 - Web builds need `VITE_MARKETING_URL`, `VITE_MAIN_APP_URL` and `VITE_ADMIN_APP_URL` per
