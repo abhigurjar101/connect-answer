@@ -706,17 +706,25 @@ function GooglePanel({
         <ol>
           <li>
             Go to <strong>console.cloud.google.com</strong>, sign in with that Google account, and
-            create a project.
+            create a project. Under <strong>Location</strong>, pick your organization (your
+            company's domain), not <strong>No organization</strong>.
           </li>
           <li>
             Open <strong>APIs &amp; Services &gt; Library</strong>, find <strong>Gmail API</strong>{" "}
             and turn it on.
           </li>
           <li>
-            Open <strong>Google Auth Platform</strong> (or OAuth consent screen). Choose{" "}
-            <strong>Internal</strong>, give the app a name, and add the scope{" "}
+            Open <strong>Google Auth Platform</strong> (or OAuth consent screen) and click{" "}
+            <strong>Get started</strong>. Give the app a name and your email, choose{" "}
+            <strong>Internal</strong> on the <strong>Audience</strong> step, add your email as the
+            contact, and click <strong>Create</strong>.
+          </li>
+          <li>
+            Open <strong>Data Access &gt; Add or remove scopes</strong>. Under{" "}
+            <strong>Manually add scopes</strong> paste{" "}
             <code>https://www.googleapis.com/auth/gmail.send</code> and{" "}
-            <code>https://www.googleapis.com/auth/gmail.readonly</code> (to see replies).
+            <code>https://www.googleapis.com/auth/gmail.readonly</code> (to see replies), click{" "}
+            <strong>Add to table</strong>, <strong>Update</strong>, then <strong>Save</strong>.
           </li>
           <li>
             Open <strong>Clients &gt; Create client</strong>. Choose <strong>Web application</strong>
@@ -731,9 +739,12 @@ function GooglePanel({
           <li>Copy the Client ID and Client secret into the form above, then sign in.</li>
         </ol>
         <p className="ws-muted">
-          If Internal is not offered, your Google account is not part of a Google Workspace
-          organization. Choose External and publish the app instead. Google may then show a
-          warning screen that you can continue past for your own account.
+          If Internal is not offered, either the project was created under No organization
+          (make a new project and pick your organization under Location), or your Google account
+          is a personal Gmail account, not part of Google Workspace. For a personal account,
+          choose External, add yourself as a test user, then publish the app (Audience &gt;
+          Publish app); an app left in Testing loses its sign-in after 7 days. Google may show
+          a warning screen that you can continue past for your own account.
         </p>
       </details>
     </>

@@ -1,4 +1,6 @@
-"""The Google mailbox and sending against PostgreSQL: secrets are stored encrypted, one
+"""The Google mailbox and sending against PostgreSQL: the client id, secret and refresh
+token are sealed with the organization's own data key (the secret and token also with the
+app key), one
 organization's database holds nothing of another's mailbox or sends, and the database itself
 refuses a second real first email to the same lead."""
 
@@ -28,7 +30,8 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlTemplateStore,
 )
 from connect.modules.outreach.tests.fakes import CLIENT_ID, CLIENT_SECRET, FakeGoogle, state_of
-from connect.platform.security.secrets import SecretBox, generate_key
+from connect.platform.security.field_crypto import FieldCryptoError
+from connect.platform.security.secrets import SecretBox, SecretError, generate_key
 from testsupport import TenantDatabases
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
@@ -161,13 +164,100 @@ async def test_the_secret_and_refresh_token_are_encrypted_in_the_database(
                 {"t": TENANT},
             )
         ).one()
-    assert row.client_id == CLIENT_ID
     assert (row.address, row.state) == ("pat@mailbox.example.test", "connected")
-    # Nothing readable is stored: not the secret, not the token.
-    assert CLIENT_SECRET not in row.client_secret_sealed
-    assert "1//refresh" not in row.refresh_token_sealed
-    assert secrets.decrypt(row.client_secret_sealed) == CLIENT_SECRET
-    assert secrets.decrypt(row.refresh_token_sealed) == "1//refresh"
+    # Nothing readable is stored: not the client id, not the secret, not the token. Each is
+    # sealed with the organization's own data key, and the app key alone opens none of them.
+    for value, plain in (
+        (row.client_id, CLIENT_ID),
+        (row.client_secret_sealed, CLIENT_SECRET),
+        (row.refresh_token_sealed, "1//refresh"),
+    ):
+        assert value.startswith("fk1:")
+        assert plain not in value
+    with pytest.raises(SecretError):
+        secrets.decrypt(row.client_secret_sealed)
+
+    async with tenant_dbs.session(TENANT) as session:
+        stored = await SqlMailboxStore(session).get(TENANT)
+    assert stored is not None
+    assert stored.client_id == CLIENT_ID
+    # Under the organization's key the secret and token still carry the app-key layer.
+    assert secrets.decrypt(stored.client_secret_sealed) == CLIENT_SECRET
+    assert secrets.decrypt(stored.refresh_token_sealed) == "1//refresh"
+
+
+async def test_a_sealed_mailbox_value_does_not_open_in_another_column_or_organization(
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
+) -> None:
+    _tenants(admin_engine, tenant_dbs)
+    secrets = SecretBox(generate_key())
+    async with tenant_dbs.session(TENANT) as session:
+        await _set_up(session, FakeGoogle(), secrets)
+    async with tenant_dbs.session(TENANT, admin=True) as session:
+        sealed = await session.scalar(
+            text("SELECT client_secret_sealed FROM sales_mailboxes WHERE tenant_id = :t"),
+            {"t": TENANT},
+        )
+        # Moved into the refresh token column, it no longer opens.
+        await session.execute(
+            text("UPDATE sales_mailboxes SET refresh_token_sealed = :s WHERE tenant_id = :t"),
+            {"s": sealed, "t": TENANT},
+        )
+        await session.commit()
+    async with tenant_dbs.session(TENANT) as session:
+        with pytest.raises(FieldCryptoError):
+            await SqlMailboxStore(session).get(TENANT)
+
+    # Copied into another organization's database, it does not open there either.
+    async with tenant_dbs.session(OTHER) as other:
+        await other.execute(
+            text(
+                "INSERT INTO sales_mailboxes (tenant_id, client_id, client_secret_sealed, state,"
+                " updated_at) VALUES (:t, '', :s, 'app_saved', now())"
+            ),
+            {"t": TENANT, "s": sealed},
+        )
+        with pytest.raises(FieldCryptoError):
+            await SqlMailboxStore(other).get(TENANT)
+
+
+async def test_a_mailbox_saved_before_field_encryption_is_resealed_on_read(
+    admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
+) -> None:
+    _tenants(admin_engine, tenant_dbs)
+    secrets = SecretBox(generate_key())
+    async with tenant_dbs.session(TENANT) as session:
+        await session.execute(
+            text(
+                "INSERT INTO sales_mailboxes (tenant_id, client_id, client_secret_sealed,"
+                " refresh_token_sealed, state, updated_at)"
+                " VALUES (:t, :id, :secret, :token, 'connected', now())"
+            ),
+            {
+                "t": TENANT,
+                "id": CLIENT_ID,
+                "secret": secrets.encrypt(CLIENT_SECRET),
+                "token": secrets.encrypt("1//refresh"),
+            },
+        )
+        await session.commit()
+        stored = await SqlMailboxStore(session).get(TENANT)
+        await session.commit()
+    assert stored is not None
+    assert stored.client_id == CLIENT_ID
+    assert secrets.decrypt(stored.client_secret_sealed) == CLIENT_SECRET
+
+    async with tenant_dbs.session(TENANT, admin=True) as session:
+        row = (
+            await session.execute(
+                text(
+                    "SELECT client_id, client_secret_sealed, refresh_token_sealed"
+                    " FROM sales_mailboxes WHERE tenant_id = :t"
+                ),
+                {"t": TENANT},
+            )
+        ).one()
+    assert all(value.startswith("fk1:") for value in row)
 
 
 async def test_one_organizations_database_holds_nothing_of_anothers_mailbox_or_sends(

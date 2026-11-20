@@ -1,6 +1,7 @@
 """SQL storage for outreach. Row-level security limits every query to the caller's
 tenant; the tenant filter in each query is there as well, not instead."""
 
+import base64
 import builtins
 from datetime import date, datetime, timedelta
 from typing import Any, cast
@@ -64,6 +65,8 @@ from connect.modules.outreach.infrastructure.models import (
 )
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
+from connect.platform.persistence.field_keys import field_cipher
+from connect.platform.security.field_crypto import place
 
 
 def _agent(row: SalesAgentRow) -> SalesAgent:
@@ -698,12 +701,24 @@ class SqlFollowUpStore:
         )
 
 
-def _mailbox(row: SalesMailboxRow) -> StoredMailbox:
+# The mailbox's client id, client secret and refresh token are sealed with the
+# organization's own data key (D38, AES-256-GCM), bound to the column and the tenant, so a
+# value copied to another row, column or organization does not open. The secret and the
+# token arrive already encrypted with CONNECT_SECRET_KEY, so they carry both layers.
+_SEALED = "fk1:"
+_MAILBOX_FIELDS = ("client_id", "client_secret_sealed", "refresh_token_sealed")
+
+
+def _mailbox_place(column: str, tenant_id: UUID) -> bytes:
+    return place("sales_mailboxes", column, tenant_id)
+
+
+def _mailbox(row: SalesMailboxRow, opened: dict[str, str]) -> StoredMailbox:
     return StoredMailbox(
         tenant_id=row.tenant_id,
-        client_id=row.client_id,
-        client_secret_sealed=row.client_secret_sealed,
-        refresh_token_sealed=row.refresh_token_sealed,
+        client_id=opened["client_id"],
+        client_secret_sealed=opened["client_secret_sealed"],
+        refresh_token_sealed=opened["refresh_token_sealed"],
         address=row.address,
         state=cast(MailboxState, row.state),
         pending_hash=row.pending_hash,
@@ -723,20 +738,49 @@ class SqlMailboxStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def _seal(self, tenant_id: UUID, column: str, value: str) -> str:
+        if not value:
+            return ""
+        cipher = await field_cipher(self._session)
+        sealed = cipher.seal(value, _mailbox_place(column, tenant_id))
+        return _SEALED + base64.b64encode(sealed).decode("ascii")
+
+    async def _open(self, tenant_id: UUID, column: str, stored: str) -> str:
+        if not stored.startswith(_SEALED):
+            return stored  # saved before field encryption; resealed by get()
+        cipher = await field_cipher(self._session)
+        sealed = base64.b64decode(stored[len(_SEALED) :])
+        return cipher.open(sealed, _mailbox_place(column, tenant_id))
+
     async def get(self, tenant_id: UUID) -> StoredMailbox | None:
         row = await self._session.scalar(
             select(SalesMailboxRow)
             .where(SalesMailboxRow.tenant_id == tenant_id)
             .execution_options(populate_existing=True)
         )
-        return None if row is None else _mailbox(row)
+        if row is None:
+            return None
+        stored = {column: cast(str, getattr(row, column)) for column in _MAILBOX_FIELDS}
+        opened = {
+            column: await self._open(tenant_id, column, value) for column, value in stored.items()
+        }
+        legacy = {
+            column: await self._seal(tenant_id, column, opened[column])
+            for column, value in stored.items()
+            if value and not value.startswith(_SEALED)
+        }
+        if legacy:
+            await self._update(tenant_id, **legacy)
+        return _mailbox(row, opened)
 
     async def save_app(
         self, tenant_id: UUID, *, client_id: str, client_secret_sealed: str, now: datetime
     ) -> None:
         values = {
-            "client_id": client_id,
-            "client_secret_sealed": client_secret_sealed,
+            "client_id": await self._seal(tenant_id, "client_id", client_id),
+            "client_secret_sealed": await self._seal(
+                tenant_id, "client_secret_sealed", client_secret_sealed
+            ),
             # Saving a client forgets the sign-in that belonged to the old one.
             "refresh_token_sealed": "",
             "address": "",
@@ -833,7 +877,9 @@ class SqlMailboxStore:
     ) -> None:
         await self._update(
             tenant_id,
-            refresh_token_sealed=refresh_token_sealed,
+            refresh_token_sealed=await self._seal(
+                tenant_id, "refresh_token_sealed", refresh_token_sealed
+            ),
             address=address,
             can_read=can_read,
             replies_checked_at=None,
@@ -850,7 +896,12 @@ class SqlMailboxStore:
         await self._update(tenant_id, state="needs_reconnect", updated_at=now)
 
     async def save_refresh(self, tenant_id: UUID, refresh_token_sealed: str) -> None:
-        await self._update(tenant_id, refresh_token_sealed=refresh_token_sealed)
+        await self._update(
+            tenant_id,
+            refresh_token_sealed=await self._seal(
+                tenant_id, "refresh_token_sealed", refresh_token_sealed
+            ),
+        )
 
     async def set_state(self, tenant_id: UUID, state: MailboxState, *, now: datetime) -> None:
         await self._update(tenant_id, state=state, updated_at=now)
