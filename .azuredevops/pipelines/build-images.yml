@@ -1,0 +1,185 @@
+# Build every image once, scan it, push it to the dev registry by digest, sign it (cosign
+# keyless, the pipeline's OIDC identity), and attach a CycloneDX SBOM and SLSA provenance as
+# signed attestations (22 §7). The digests become the `release` artifact that deploy.yml
+# promotes unchanged to stage and prod.
+parameters:
+  - name: images
+    type: object
+    default:
+      - api
+      - bff
+      - continuous-worker
+      - scheduler
+      - workflow-worker
+      - intelligence
+      - marketing-web
+      - admin-web
+      - main-web
+  # kms (default, decision D29): the Key Vault key `connect-image-signing` in kv-connect-prod,
+  # through cosign's azurekms://; the private key never leaves the vault and Kyverno checks
+  # the public key. keyless: a Fulcio certificate from the signing service connection's
+  # federated token, only on a Sigstore instance that accepts the Azure DevOps issuer; switch
+  # the Kyverno attestors to keyless at the same time (deploy/policies/verify-images.yaml).
+  - name: signingMode
+    type: string
+    default: kms
+    values: [keyless, kms]
+  - name: signingKmsKey
+    type: string
+    default: azurekms://kv-connect-prod.vault.azure.net/connect-image-signing
+
+stages:
+  - stage: build_images
+    displayName: Build, sign and push images
+    dependsOn: [backend, frontend, security]
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - job: preflight
+        displayName: Base images pinned by digest
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - script: |
+              set -euo pipefail
+              if grep -n "PLACEHOLDER" infrastructure/docker/base-images.env; then
+                echo "##vso[task.logissue type=error]Pin every base image by digest in infrastructure/docker/base-images.env (22 §7)."
+                exit 1
+              fi
+            displayName: No unpinned base image
+
+      - job: image
+        displayName: connect-$(IMAGE)
+        dependsOn: preflight
+        timeoutInMinutes: 60
+        pool:
+          vmImage: ubuntu-24.04
+        strategy:
+          matrix:
+            ${{ each image in parameters.images }}:
+              ${{ replace(image, '-', '_') }}:
+                IMAGE: ${{ image }}
+        variables:
+          REPOSITORY: $(BUILD_REGISTRY)/connect-$(IMAGE)
+        steps:
+          - checkout: self
+          - template: templates/install-tools.yml
+            parameters:
+              tools: [trivy, syft, cosign]
+          - script: |
+              set -euo pipefail
+              set -a; . infrastructure/docker/base-images.env; set +a
+              docker buildx create --use --name connect-builder >/dev/null
+              docker buildx build --load \
+                -f "infrastructure/docker/$(IMAGE).Dockerfile" \
+                --build-arg PYTHON_BASE="$PYTHON_BASE" --build-arg UV_IMAGE="$UV_IMAGE" \
+                --build-arg NODE_BASE="$NODE_BASE" --build-arg NGINX_BASE="$NGINX_BASE" \
+                --build-arg GIT_SHA="$(Build.SourceVersion)" \
+                --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                --label "org.opencontainers.image.revision=$(Build.SourceVersion)" \
+                --label "org.opencontainers.image.version=$(Build.BuildNumber)" \
+                -t "$(REPOSITORY):$(Build.SourceVersion)" .
+            displayName: Build
+          - script: |
+              set -euo pipefail
+              trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$(REPOSITORY):$(Build.SourceVersion)"
+              trivy image --scanners vuln --severity HIGH --format json --output "$(Build.ArtifactStagingDirectory)/trivy-$(IMAGE).json" "$(REPOSITORY):$(Build.SourceVersion)"
+            displayName: Trivy (Critical blocks the build)
+          - task: AzureCLI@2
+            displayName: Push by digest
+            inputs:
+              azureSubscription: $(BUILD_SERVICE_CONNECTION)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az acr login --name "${BUILD_REGISTRY%%.*}"
+                docker push "$(REPOSITORY):$(Build.SourceVersion)"
+                digest=$(docker buildx imagetools inspect "$(REPOSITORY):$(Build.SourceVersion)" --format '{{json .Manifest.Digest}}' | tr -d '"')
+                echo "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+                echo "##vso[task.setvariable variable=DIGEST]$digest"
+                echo "connect-$(IMAGE)=$digest" > "$(Build.ArtifactStagingDirectory)/digest-$(IMAGE).txt"
+          - script: |
+              set -euo pipefail
+              syft "$(REPOSITORY)@$(DIGEST)" -o "cyclonedx-json=$(Build.ArtifactStagingDirectory)/sbom-$(IMAGE).cdx.json"
+              # SLSA v1 provenance predicate. Kyverno checks the repository at admission.
+              cat > "$(Build.ArtifactStagingDirectory)/provenance-$(IMAGE).json" <<JSON
+              {
+                "buildDefinition": {
+                  "buildType": "https://connectanswer.com/azure-pipelines/image@v1",
+                  "externalParameters": {
+                    "repository": "$(Build.Repository.Uri)",
+                    "ref": "$(Build.SourceBranch)",
+                    "revision": "$(Build.SourceVersion)",
+                    "dockerfile": "infrastructure/docker/$(IMAGE).Dockerfile"
+                  },
+                  "internalParameters": {
+                    "pipeline": "$(System.DefinitionId)",
+                    "baseImages": "$(sha256sum infrastructure/docker/base-images.env | cut -d' ' -f1)"
+                  },
+                  "resolvedDependencies": [
+                    {"uri": "$(Build.Repository.Uri)", "digest": {"gitCommit": "$(Build.SourceVersion)"}}
+                  ]
+                },
+                "runDetails": {
+                  "builder": {"id": "$(System.CollectionUri)$(System.TeamProject)/_build?definitionId=$(System.DefinitionId)"},
+                  "metadata": {
+                    "invocationId": "$(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)",
+                    "startedOn": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                  }
+                }
+              }
+              JSON
+            displayName: SBOM (CycloneDX) and SLSA provenance
+          - task: AzureCLI@2
+            displayName: Sign and attest (${{ parameters.signingMode }})
+            inputs:
+              azureSubscription: $(SIGNING_SERVICE_CONNECTION)
+              addSpnToEnvironment: true
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az acr login --name "${BUILD_REGISTRY%%.*}"
+                ref="$(REPOSITORY)@$(DIGEST)"
+                staging="$(Build.ArtifactStagingDirectory)"
+                if [ "${{ parameters.signingMode }}" = "keyless" ]; then
+                  # idToken: the federated OIDC token of the signing service connection.
+                  sign=(--yes --identity-token "$idToken")
+                else
+                  sign=(--yes --key "${{ parameters.signingKmsKey }}")
+                fi
+                cosign sign "${sign[@]}" "$ref"
+                cosign attest "${sign[@]}" --type cyclonedx --predicate "$staging/sbom-$(IMAGE).cdx.json" "$ref"
+                cosign attest "${sign[@]}" --type slsaprovenance1 --predicate "$staging/provenance-$(IMAGE).json" "$ref"
+          - task: PublishPipelineArtifact@1
+            displayName: Keep digest, SBOM, provenance and scan
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)
+              artifact: image-$(IMAGE)
+
+      - job: release
+        displayName: Release manifest
+        dependsOn: image
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: none
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              patterns: "image-*/digest-*.txt"
+              path: $(Pipeline.Workspace)/images
+          - script: |
+              set -euo pipefail
+              out="$(Build.ArtifactStagingDirectory)/release.env"
+              {
+                echo "GIT_SHA=$(Build.SourceVersion)"
+                echo "BUILD_ID=$(Build.BuildId)"
+                cat $(Pipeline.Workspace)/images/*/digest-*.txt | sort
+              } > "$out"
+              cat "$out"
+              test "$(grep -c '^connect-' "$out")" -eq 9
+            displayName: Collect digests
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)/release.env
+              artifact: release

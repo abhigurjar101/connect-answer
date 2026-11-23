@@ -1,0 +1,29 @@
+{
+  "name": "@connect/design-tokens",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "W3C DTCG design tokens built from AIDocs/05-UI-UX/tokens/tokens.json plus the Azure DevOps shell tokens.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/generated/tokens.css",
+    "./tailwind.css": {
+      "style": "./src/generated/tailwind.css",
+      "default": "./src/generated/tailwind.css"
+    },
+    "./tokens.dtcg.json": "./src/generated/tokens.dtcg.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,69 @@
+# Backend gate (15 §9 verify-backend, 22 §8): lockfile, lint, format, types, import contracts,
+# tests against PostgreSQL 18 + pgvector and Valkey, migration tests, OpenAPI drift.
+stages:
+  - stage: backend
+    displayName: Backend
+    dependsOn: []
+    jobs:
+      - job: verify
+        displayName: Verify backend
+        timeoutInMinutes: 45
+        pool:
+          vmImage: ubuntu-24.04
+        variables:
+          CONNECT_ENV: local
+          CONNECT_TEST_DATABASE_URL: postgresql://connect:connect@localhost:5432/connect
+          CONNECT_TEST_CACHE_URL: redis://localhost:6379/0
+          CONNECT_CACHE_URL: redis://localhost:6379/0
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          # Service containers, started directly so this stage template needs no root resources.
+          - script: |
+              set -euo pipefail
+              docker run -d --name postgres -p 5432:5432 \
+                -e POSTGRES_USER=connect -e POSTGRES_PASSWORD=connect -e POSTGRES_DB=connect \
+                pgvector/pgvector:0.8.1-pg18-trixie
+              docker run -d --name valkey -p 6379:6379 valkey/valkey:9.0-alpine
+              for _ in $(seq 1 60); do
+                docker exec postgres pg_isready -U connect -d connect && break
+                sleep 1
+              done
+              docker exec postgres psql -U connect -d connect -c "CREATE EXTENSION IF NOT EXISTS vector;"
+              docker exec valkey valkey-cli ping
+            displayName: Start PostgreSQL 18 (pgvector) and Valkey
+          - template: templates/setup-uv.yml
+          - script: uv run --frozen ruff check backend scripts
+            displayName: Ruff
+          - script: uv run --frozen ruff format --check backend scripts
+            displayName: Ruff format
+          - script: uv run --frozen pyright
+            displayName: Pyright
+          # mypy strict ratchet (21 §8, D13). Advisory until the backend turns strict; then
+          # remove continueOnError and the pyright step.
+          - script: uv run --frozen --with "mypy>=1.18" mypy backend/src
+            displayName: mypy (advisory)
+            continueOnError: true
+          - script: uv run --frozen lint-imports
+            displayName: Import contracts (import-linter)
+          - script: >-
+              uv run --frozen pytest -m "not migration"
+              --junitxml=$(Build.ArtifactStagingDirectory)/pytest.xml
+            displayName: Pytest (unit, integration, isolation, contract)
+          - script: >-
+              uv run --frozen pytest -m migration
+              --junitxml=$(Build.ArtifactStagingDirectory)/pytest-migration.xml
+            displayName: Migration tests (up from scratch and from previous release)
+          - script: bash scripts/compliance/check-migrations-immutable.sh
+            displayName: Released migrations are unchanged
+          - script: |
+              set -euo pipefail
+              uv run --frozen python scripts/build/export_openapi.py
+              git diff --exit-code -- contracts/openapi.json
+            displayName: OpenAPI drift
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: $(Build.ArtifactStagingDirectory)/pytest*.xml
+              testRunTitle: Backend

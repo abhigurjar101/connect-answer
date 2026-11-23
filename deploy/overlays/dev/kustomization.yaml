@@ -1,0 +1,275 @@
+# dev overlay. Argo CD application connect-dev renders this directory.
+# Image digests are bumped by the deploy pipeline (kustomize edit set image ...@sha256:...);
+# a mutable tag never reaches the cluster. REPLACE-* values come from OpenTofu outputs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: connect-dev
+resources:
+  - namespace.yaml
+  - ../../base
+components:
+  - ../../config/dev
+labels:
+  - pairs:
+      connect.answer/environment: dev
+    includeSelectors: false
+replicas:
+  - name: connect-continuous-worker
+    count: 1
+  - name: connect-workflow-worker
+    count: 1
+  - name: connect-scheduler
+    count: 1
+  - name: connect-intelligence
+    count: 0
+  - name: connect-marketing-web
+    count: 1
+  - name: connect-admin-web
+    count: 1
+  - name: connect-main-web
+    count: 1
+images:
+  - name: connect-api
+    newName: acrconnectdevcaai.azurecr.io/connect-api
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-bff
+    newName: acrconnectdevcaai.azurecr.io/connect-bff
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-continuous-worker
+    newName: acrconnectdevcaai.azurecr.io/connect-continuous-worker
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-scheduler
+    newName: acrconnectdevcaai.azurecr.io/connect-scheduler
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-workflow-worker
+    newName: acrconnectdevcaai.azurecr.io/connect-workflow-worker
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-intelligence
+    newName: acrconnectdevcaai.azurecr.io/connect-intelligence
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-marketing-web
+    newName: acrconnectdevcaai.azurecr.io/connect-marketing-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-admin-web
+    newName: acrconnectdevcaai.azurecr.io/connect-admin-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-main-web
+    newName: acrconnectdevcaai.azurecr.io/connect-main-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  # Leaves Sentry, Anthropic, Twilio and FluidPay out of dev (see the file).
+  - path: secret-provider-classes.dev.yaml
+  - target:
+      kind: ServiceAccount
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: 4dfc40d3-e40c-484e-a945-e102910d1768
+  - target:
+      kind: SecretProviderClass
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: 4dfc40d3-e40c-484e-a945-e102910d1768
+  - target:
+      kind: ServiceAccount
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: 7acc6409-524e-4ce6-8ec6-dd55d694a792
+  - target:
+      kind: SecretProviderClass
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: 7acc6409-524e-4ce6-8ec6-dd55d694a792
+  - target:
+      kind: ServiceAccount
+      name: connect-worker
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: 9e79aadc-17e0-4a68-92c6-51d87f086224
+  - target:
+      kind: SecretProviderClass
+      name: connect-worker
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: 9e79aadc-17e0-4a68-92c6-51d87f086224
+  - target:
+      kind: ServiceAccount
+      name: connect-intelligence
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: af408f42-a7c7-41a4-bebb-da4428ce9128
+  - target:
+      kind: SecretProviderClass
+      name: connect-intelligence
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: af408f42-a7c7-41a4-bebb-da4428ce9128
+  - target:
+      kind: ServiceAccount
+      name: connect-migrate
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: 52a55021-9783-4322-a32f-313c70a4f452
+  - target:
+      kind: SecretProviderClass
+      name: connect-migrate
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: 52a55021-9783-4322-a32f-313c70a4f452
+  - target:
+      kind: SecretProviderClass
+    patch: |
+      - op: replace
+        path: /spec/parameters/keyvaultName
+        value: kv-connect-devcaai
+      - op: replace
+        path: /spec/parameters/tenantId
+        value: 6836468b-36bd-41cd-9d3f-3a74e50a42d9
+  - target:
+      kind: Ingress
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: api.dev.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: api.dev.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
+  - target:
+      kind: Ingress
+      name: connect-main-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.dev.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: app.dev.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
+  - target:
+      kind: Ingress
+      name: connect-admin-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: admin.dev.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: admin.dev.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
+  - target:
+      kind: Ingress
+      name: connect-marketing-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: www.dev.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: www.dev.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-devcaai.vault.azure.net/certificates/connect-dev-tls
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-continuous-worker
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-workflow-worker
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-api
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-bff
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-marketing-web
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-admin-web
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: connect-main-web
+    patch: |
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1

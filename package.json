@@ -1,0 +1,24 @@
+{
+  "name": "connect-answer-ai",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "pnpm --filter @connect/marketing-web --filter @connect/main-web --filter @connect/admin-web run build",
+    "lint": "pnpm -r --if-present run lint",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "test:e2e": "pnpm --filter @connect/ui-tests run test:e2e",
+    "generate": "pnpm --filter @connect/api-contracts run generate && pnpm --filter @connect/permissions run generate && pnpm --filter @connect/design-tokens run build",
+    "format": "prettier --write \"ui/**/*.{ts,tsx,css,json,md}\"",
+    "verify:ui": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify-ui.ps1"
+  },
+  "devDependencies": {
+    "prettier": "catalog:"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}

@@ -1,0 +1,31 @@
+# Argo CD project: what the connect applications may deploy, and where.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: connect
+  namespace: argocd
+spec:
+  description: Connect Answer platform
+  sourceRepos:
+    - https://dev.azure.com/dpat1411/Connect%20Answer%20AI/_git/Connect%20Answer%20AI
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: connect-dev
+    - server: https://kubernetes.default.svc
+      namespace: connect-stage
+    - server: https://kubernetes.default.svc
+      namespace: connect-prod
+    - server: https://kubernetes.default.svc
+      namespace: kyverno
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+    - group: kyverno.io
+      kind: ClusterPolicy
+  namespaceResourceBlacklist:
+    - group: ''
+      kind: ResourceQuota
+    - group: ''
+      kind: LimitRange
+  orphanedResources:
+    warn: true

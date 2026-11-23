@@ -1,0 +1,529 @@
+/* Sign in and create account. Built on the landing tokens and buttons. */
+
+.auth {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--color-paper);
+}
+
+/* Brand panel */
+
+.auth-panel {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 560px;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--gutter) var(--space-7);
+  overflow: hidden;
+  background: var(--color-night);
+  color: var(--color-night-ink);
+}
+
+.auth-panel-image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 50%;
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+/* The image is shown in grey; the violet glow gives it its colour, as in
+   the home hero. */
+.auth-panel-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(
+      75% 60% at 80% 35%,
+      color-mix(in srgb, var(--color-accent-fill) 60%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(0deg, color-mix(in srgb, var(--color-night) 92%, transparent) 0%, transparent 62%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-night) 70%, transparent), transparent 30%);
+}
+
+.auth-panel-logo {
+  align-self: flex-start;
+  display: inline-flex;
+}
+
+.auth-panel-copy {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 30rem;
+}
+
+.auth-panel .eyebrow {
+  color: var(--color-accent-bright);
+}
+
+.auth-panel-line {
+  font-family: var(--font-serif);
+  font-size: clamp(1.9rem, 3vw, 2.7rem);
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.auth-panel-line em {
+  color: var(--color-accent-bright);
+}
+
+.auth-points {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-night-line);
+  color: var(--color-night-muted);
+  font-size: 0.95rem;
+}
+
+.auth-points li {
+  position: relative;
+  padding-left: var(--space-5);
+}
+
+.auth-points li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 10px;
+  height: 2px;
+  background: var(--color-accent-bright);
+}
+
+/* Form side */
+
+.auth-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--space-7) var(--gutter);
+}
+
+.auth-card {
+  display: grid;
+  gap: var(--space-5);
+  width: min(440px, 100%);
+}
+
+.auth-head {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.landing .auth-head h1 {
+  font-size: clamp(2rem, 3.4vw, 2.75rem);
+  line-height: 1.06;
+}
+
+.auth-head .eyebrow {
+  color: var(--color-accent);
+}
+
+.auth-sub {
+  color: var(--color-muted);
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.auth-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.auth-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.auth-field label {
+  color: var(--color-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.auth-input {
+  position: relative;
+}
+
+.auth-input input {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0.8rem 0.9rem;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.auth-input[data-has-trailing] input {
+  padding-right: 4.5rem;
+}
+
+.auth-input input:hover {
+  border-color: var(--color-muted);
+}
+
+.auth-input input:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-bright) 55%, transparent);
+}
+
+.auth-field[data-invalid] .auth-input input {
+  border-color: var(--color-danger);
+}
+
+.auth-reveal {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  transform: translateY(-50%);
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: 600 0.74rem/1 var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.auth-reveal:hover {
+  background: var(--color-accent-soft);
+}
+
+.auth-hint,
+.auth-error {
+  font-size: 0.82rem;
+}
+
+.auth-hint {
+  color: var(--color-muted);
+}
+
+.auth-error {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.auth-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.auth-link,
+.auth-switch a,
+.auth-back {
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.auth-link {
+  font-size: 0.86rem;
+}
+
+/* A link-looking button (the code step's "use a recovery code" and "back"). */
+button.auth-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.auth-link:hover,
+.auth-switch a:hover,
+.auth-back:hover {
+  text-decoration-color: currentColor;
+}
+
+.auth-checks {
+  display: grid;
+  gap: 6px;
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--color-muted);
+  font-size: 0.84rem;
+}
+
+.auth-checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.auth-checks li span[aria-hidden] {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--color-line);
+  border-radius: 50%;
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.auth-checks li[data-met="true"] {
+  color: var(--color-ink);
+}
+
+.auth-checks li[data-met="true"] span[aria-hidden] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-weight: 700;
+}
+
+.landing .auth-submit {
+  justify-content: center;
+  width: 100%;
+}
+
+.auth-notice {
+  color: var(--color-ink);
+  font-size: 0.88rem;
+}
+
+.auth-notice:empty {
+  display: none;
+}
+
+.auth-notice:not(:empty) {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 3px;
+  background: var(--color-accent-soft);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-line);
+}
+
+.auth-switch {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+
+.auth-back {
+  font-size: 0.86rem;
+}
+
+/* Tablet and phone: the brand panel becomes a short banner. */
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .auth-panel {
+    position: relative;
+    height: auto;
+    min-height: 0;
+    gap: 0;
+    padding: var(--space-5) var(--gutter);
+  }
+
+  .auth-panel-copy {
+    display: none;
+  }
+
+  .auth-panel-scrim {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--color-night) 85%, transparent),
+      color-mix(in srgb, var(--color-night) 35%, transparent)
+    );
+  }
+
+  .auth-main {
+    align-items: stretch;
+    padding-top: var(--space-6);
+    padding-bottom: var(--space-7);
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  .auth-back {
+    align-self: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .auth-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Organization type: a native select styled like the inputs. */
+.auth-select select {
+  width: 100%;
+  appearance: none;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0.8rem 2.6rem 0.8rem 0.9rem;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.auth-select::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--color-muted);
+  border-bottom: 2px solid var(--color-muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.auth-select select:hover {
+  border-color: var(--color-muted);
+}
+
+.auth-select select:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-bright) 55%, transparent);
+}
+
+.auth-select select:invalid,
+.auth-select select option[value=""] {
+  color: var(--color-muted);
+}
+
+.auth-field[data-invalid] .auth-select select {
+  border-color: var(--color-danger);
+}
+
+/* Terms checkbox. The whole row is the label, so it is an easy target on a phone. */
+.auth-consent {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.auth-consent label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-height: 44px;
+  color: var(--color-ink);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.auth-consent input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--color-accent);
+}
+
+.auth-consent input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-accent-bright) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Short list of what to do next on the "check your email" screens. */
+.auth-steps {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: 1.1rem;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  list-style: disc;
+}
+
+.auth-sub strong {
+  color: var(--color-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Tap targets: links and controls on the account pages are at least 44px tall. */
+.auth-reveal {
+  min-height: 44px;
+}
+
+.auth-link,
+.auth-back,
+.auth-panel-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.auth-switch a {
+  display: inline-block;
+  padding-block: 0.75rem;
+}
+
+/* Two links on one row: the optional organization code, and forgot password. */
+.auth-row-split {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+

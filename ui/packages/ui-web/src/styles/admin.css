@@ -1,0 +1,860 @@
+/* Staff portal: dark sidebar, content area, cards, data tables. Scoped by .ad- and .dt. */
+
+.ad-shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+.ad-shell .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Sidebar */
+.ad-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100vh;
+  padding: var(--space-5) var(--space-3);
+  background: var(--color-night);
+  color: var(--color-night-muted);
+}
+
+.ad-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+}
+
+.ad-logo img {
+  display: block;
+  width: 9.5rem;
+  height: auto;
+}
+
+.ad-area {
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-3);
+  color: var(--color-accent-bright);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ad-nav {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ad-nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: 6px;
+  color: var(--color-night-muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.ad-nav a:hover {
+  background: var(--color-night-raised);
+  color: var(--color-night-ink);
+}
+
+.ad-nav a.active {
+  background: var(--color-night-raised);
+  box-shadow: inset 3px 0 0 var(--color-accent-fill);
+  color: var(--color-night-ink);
+}
+
+.ad-nav svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.ad-who {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding: var(--space-4) var(--space-3) 0;
+  border-top: 1px solid var(--color-night-line);
+  font-size: 0.85rem;
+}
+
+.ad-who strong {
+  color: var(--color-night-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ad-who select,
+.ad-who button {
+  min-height: 44px;
+  border: 1px solid var(--color-night-line);
+  border-radius: 6px;
+  background: var(--color-night-raised);
+  color: var(--color-night-ink);
+  font: inherit;
+  padding: 0 var(--space-3);
+}
+
+.ad-who button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ad-side a:focus-visible,
+.ad-who select:focus-visible,
+.ad-who button:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+/* Content */
+.ad-main {
+  min-width: 0;
+  padding: var(--space-6) clamp(var(--space-4), 3vw, var(--space-7)) var(--space-8);
+}
+
+.ad-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.ad-main h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.9rem, 2.6vw, 2.4rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.ad-main h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.ad-sub,
+.ad-muted {
+  margin: var(--space-1) 0 0;
+  color: var(--color-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.ad-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ad-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.ad-form-error {
+  margin-top: var(--space-3);
+}
+
+.ad-card-pad > h2 {
+  margin-bottom: var(--space-4);
+}
+
+.ad-notice {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.ad-notice:empty {
+  display: none;
+}
+
+/* Buttons */
+.ad-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-accent-fill);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-fill);
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  font: 600 0.92rem/1 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ad-button:hover:not(:disabled) {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.ad-button-quiet {
+  border-color: var(--color-line);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+.ad-button-quiet:hover:not(:disabled) {
+  border-color: var(--color-muted);
+  background: var(--color-card);
+}
+
+.ad-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ad-link {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: 600 0.9rem/1 var(--font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ad-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ad-button:focus-visible,
+.ad-link:focus-visible,
+.ad-back:focus-visible,
+.ad-main a:focus-visible,
+.ad-kpi:focus-visible,
+.ad-main input:focus-visible,
+.ad-main select:focus-visible,
+.ad-dialog textarea:focus-visible,
+.dt button:focus-visible,
+.dt select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Summary cards that also filter the table */
+.ad-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.ad-kpi {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.ad-kpi span {
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+.ad-kpi strong {
+  font-family: var(--font-serif);
+  font-size: 1.9rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.ad-kpi:hover {
+  border-color: var(--color-muted);
+}
+
+.ad-kpi[aria-pressed="true"] {
+  border-color: var(--color-accent-fill);
+  box-shadow: inset 0 3px 0 var(--color-accent-fill);
+}
+
+/* Cards and toolbars */
+.ad-card {
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-card);
+}
+
+.ad-card-pad {
+  padding: var(--space-5);
+}
+
+.ad-card + .ad-card {
+  margin-top: var(--space-4);
+}
+
+.ad-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.ad-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.ad-toolbar form {
+  display: flex;
+  flex: 1 1 16rem;
+  gap: var(--space-2);
+}
+
+.ad-main input[type="search"],
+.ad-main input[type="text"],
+.ad-main input[type="email"],
+.ad-main select {
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0 var(--space-3);
+}
+
+.ad-toolbar input[type="search"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.ad-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-4);
+  align-items: end;
+}
+
+.ad-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ad-field label,
+.ad-dialog label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ad-field input,
+.ad-field select {
+  width: 100%;
+}
+
+/* Status chips. Colour is never the only signal: the label says the status. */
+.ad-chip {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ad-chip[data-tone="attention"] {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
+  color: var(--color-accent-ink);
+}
+
+.ad-chip[data-tone="progress"] {
+  border-color: var(--color-accent-bright);
+  background: var(--color-accent-soft);
+  color: var(--color-ochre);
+}
+
+.ad-chip[data-tone="done"] {
+  border-color: var(--color-night);
+  background: var(--color-night);
+  color: var(--color-night-ink);
+}
+
+.ad-chip[data-tone="off"] {
+  color: var(--color-muted);
+}
+
+/* Organization detail: main column and a side panel */
+.ad-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.ad-aside {
+  position: sticky;
+  top: var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ad-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ad-facts {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  font-size: 0.92rem;
+}
+
+.ad-facts dt {
+  color: var(--color-muted);
+}
+
+.ad-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ad-progress {
+  height: 8px;
+  margin-top: var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-deep);
+}
+
+.ad-progress span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+/* Reason dialog */
+.ad-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+.ad-dialog::backdrop {
+  background: color-mix(in srgb, var(--color-night) 55%, transparent);
+}
+
+.ad-dialog form {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.ad-dialog h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.ad-dialog textarea {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  font: 1rem/1.5 var(--font-sans);
+  padding: var(--space-3);
+  resize: vertical;
+}
+
+.ad-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* Data table */
+.dt-scroll {
+  overflow-x: auto;
+}
+
+.dt table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.dt th,
+.dt td {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.dt th {
+  background: var(--color-paper);
+  color: var(--color-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dt [data-align="end"] {
+  text-align: right;
+}
+
+.dt tbody tr:hover {
+  background: color-mix(in srgb, var(--color-paper) 55%, transparent);
+}
+
+.dt td strong a {
+  color: var(--color-ink);
+  text-underline-offset: 3px;
+}
+
+.dt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin: calc(var(--space-3) * -1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.dt-sort:hover,
+.dt th[aria-sort] .dt-sort {
+  color: var(--color-ink);
+}
+
+.dt-note {
+  padding: var(--space-6) var(--space-4) !important;
+  color: var(--color-muted);
+  text-align: center !important;
+}
+
+.dt-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-muted);
+  font-size: 0.86rem;
+}
+
+.dt-foot p {
+  margin: 0;
+}
+
+.dt-pager,
+.dt-pager nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dt-pager select,
+.dt-pager button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  padding: 0 var(--space-3);
+}
+
+.dt-pager button {
+  cursor: pointer;
+}
+
+.dt-pager button[aria-current="page"] {
+  border-color: var(--color-night);
+  background: var(--color-night);
+  color: var(--color-night-ink);
+}
+
+.dt-pager button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Tablet and phone: the sidebar becomes a top bar, the detail page one column. */
+@media (max-width: 900px) {
+  .ad-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ad-side {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    height: auto;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .ad-area {
+    display: none;
+  }
+
+  .ad-nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .ad-nav a.active {
+    box-shadow: inset 0 -3px 0 var(--color-accent-fill);
+  }
+
+  .ad-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .ad-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ad-aside {
+    position: static;
+    order: -1;
+  }
+}
+
+/* Padding and borders count inside the stated size, so nothing spills out of its cell. */
+.ad-shell,
+.ad-shell *,
+.ad-dialog,
+.ad-dialog * {
+  box-sizing: border-box;
+}
+
+/* A tick box with a full-size tap target, for the module access table. */
+.ad-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: calc(var(--space-2) * -1) 0;
+  cursor: pointer;
+}
+
+.ad-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-accent-fill);
+  cursor: inherit;
+}
+
+.ad-check input:disabled {
+  cursor: not-allowed;
+}
+
+.ad-check input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ad-toolbar-note {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* The count of open alerts in the sidebar. */
+.ad-badge {
+  min-width: 1.5rem;
+  margin-left: auto;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-fill);
+  color: var(--color-accent-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* A summary card that only shows a number. */
+.ad-stat {
+  cursor: default;
+}
+
+.ad-stat:hover {
+  border-color: var(--color-line);
+}
+
+.ad-stat dt {
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+.ad-stat dd {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.9rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+dl.ad-kpis {
+  margin-top: 0;
+}
+
+/* Yes and no in a permission table. The word is there for screen readers. */
+.ad-yes {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.ad-no {
+  color: var(--color-muted);
+}
+
+.ad-matrix th[scope="row"] {
+  background: none;
+  color: var(--color-ink);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+
+.ad-matrix thead th {
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.ad-matrix [data-align="center"] {
+  text-align: center;
+}
+
+.ad-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.ad-roles dt {
+  font-weight: 600;
+}
+
+.ad-roles dd {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.ad-matrix + .ad-roles {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+/* Fields inside a dialog, and a tick box with its label. */
+.ad-dialog .ad-field input,
+.ad-dialog .ad-field select {
+  min-height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 1rem/1.4 var(--font-sans);
+  padding: 0 var(--space-3);
+}
+
+.ad-dialog .ad-field input:focus-visible,
+.ad-dialog .ad-field select:focus-visible,
+.ad-tick input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ad-tick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.ad-tick input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-accent-fill);
+}

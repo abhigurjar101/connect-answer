@@ -1,0 +1,24 @@
+{
+  "name": "@connect/api-client",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Fetch wrapper, typed ApiError and the Orval mutator. Understands the ApiResponse envelope and today's plain responses.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@connect/utilities": "workspace:*"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

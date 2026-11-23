@@ -1,0 +1,25 @@
+{
+  "name": "@connect/telemetry",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "reportError, reportVital and setContext with redaction. No vendor SDK.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vitals": "./src/vitals.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "web-vitals": "catalog:"
+  },
+  "devDependencies": {
+    "@connect/config": "workspace:*",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

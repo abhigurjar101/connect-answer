@@ -1,0 +1,29 @@
+# Configuration is code (22 §6.1). One ConfigMap per host plus connect-common-config.
+# The generated name carries a content hash, so a config change rolls the pods.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: connect-common-config
+    envs:
+      - common.env
+  - name: connect-api-config
+    envs:
+      - api.env
+  - name: connect-bff-config
+    envs:
+      - bff.env
+  - name: connect-continuous-worker-config
+    envs:
+      - continuous-worker.env
+  - name: connect-scheduler-config
+    envs:
+      - scheduler.env
+  - name: connect-workflow-worker-config
+    envs:
+      - workflow-worker.env
+  - name: connect-intelligence-config
+    envs:
+      - intelligence.env
+  - name: connect-migrate-config
+    envs:
+      - migrate.env

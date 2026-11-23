@@ -1,0 +1,47 @@
+# Every container in the connect namespaces runs as a non-root user, without privilege
+# escalation, with a read-only root filesystem.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: connect-require-non-root
+  annotations:
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: run-as-non-root
+      match: &id001
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - connect-dev
+                - connect-stage
+                - connect-prod
+      validate:
+        message: 'Pods must set runAsNonRoot: true and a non-zero runAsUser.'
+        pattern:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: '>0'
+            =(initContainers):
+              - =(securityContext):
+                  =(runAsNonRoot): true
+                  =(runAsUser): '>0'
+            containers:
+              - =(securityContext):
+                  =(runAsNonRoot): true
+                  =(runAsUser): '>0'
+    - name: no-privilege-escalation-read-only-root
+      match: *id001
+      validate:
+        message: 'Containers must set allowPrivilegeEscalation: false and readOnlyRootFilesystem: true.'
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true

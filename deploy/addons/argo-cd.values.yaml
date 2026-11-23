@@ -1,0 +1,22 @@
+# Argo CD (namespace argocd). Images come from the environment's ACR; cluster-addons.ps1 sets
+# the registry. No ingress: reach the UI with `kubectl -n argocd port-forward svc/argocd-server
+# 8080:443`. Sign-in is the initial admin secret until Entra SSO is set up.
+global:
+  image:
+    tag: v3.6.2
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  enabled: false
+redis:
+  image:
+    tag: 8.6.4-alpine
+server:
+  service:
+    type: ClusterIP
+configs:
+  params:
+    # Only the cluster reaches the server (port-forward), so no public TLS terminates here.
+    server.insecure: false

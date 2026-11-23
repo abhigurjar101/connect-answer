@@ -1,0 +1,69 @@
+# Supply chain at admission (22 §7, decision D29): every connect image must come from the
+# registry by digest, be signed with the image-signing key (Key Vault `connect-image-signing`,
+# cosign azurekms://), and carry SLSA provenance and a CycloneDX SBOM attestation signed with
+# the same key. Unsigned, foreign-signed or tag-only images are refused, in every environment.
+# REPLACE-signing-public-key: the PEM body from `tofu output image_signing_public_key_pem`
+# (prod), the same in every overlay because images are built once and promoted.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: connect-verify-images
+  annotations:
+    policies.kyverno.io/title: Verify connect image signatures and attestations
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: signed-by-pipeline-with-provenance-and-sbom
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - connect-dev
+                - connect-stage
+                - connect-prod
+      verifyImages:
+        - imageReferences:
+            - '*.azurecr.io/connect-*'
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keys:
+                    publicKeys: |-
+                      -----BEGIN PUBLIC KEY-----
+                      REPLACE-signing-public-key
+                      -----END PUBLIC KEY-----
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          attestations:
+            - type: https://slsa.dev/provenance/v1
+              attestors:
+                - entries:
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          REPLACE-signing-public-key
+                          -----END PUBLIC KEY-----
+                        rekor:
+                          url: https://rekor.sigstore.dev
+              conditions:
+                - all:
+                    - key: '{{ buildDefinition.externalParameters.repository || '''' }}'
+                      operator: Equals
+                      value: https://dev.azure.com/dpat1411/Connect%20Answer%20AI/_git/Connect%20Answer%20AI
+            - type: https://cyclonedx.org/bom
+              attestors:
+                - entries:
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          REPLACE-signing-public-key
+                          -----END PUBLIC KEY-----
+                        rekor:
+                          url: https://rekor.sigstore.dev

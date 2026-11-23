@@ -1,0 +1,175 @@
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+a {
+  color: inherit;
+}
+
+.skip {
+  position: absolute;
+  left: var(--space-4);
+  top: -40px;
+}
+
+.skip:focus {
+  top: var(--space-3);
+  background: var(--color-card);
+  padding: var(--space-2);
+}
+
+.topbar,
+.content {
+  width: min(960px, calc(100% - 2 * var(--space-5)));
+  margin: 0 auto;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) 0;
+}
+
+.brand {
+  font-family: var(--font-serif);
+  font-size: 1.4rem;
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.nav a {
+  text-decoration: none;
+}
+
+.nav a.active {
+  text-decoration: underline;
+  text-underline-offset: 0.3rem;
+}
+
+.principal {
+  margin-left: auto;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+h1 {
+  font-family: var(--font-serif);
+  font-size: clamp(2.4rem, 5vw, 4.2rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin: 0 0 var(--space-4);
+}
+
+.eyebrow {
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lede {
+  max-width: 38rem;
+  color: var(--color-muted);
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.create-tenant {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.panel {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  padding: var(--space-5);
+}
+
+.panel h1 {
+  font-size: 2.4rem;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.tenant-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-5) 0 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.tenant-list li {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr auto;
+  gap: var(--space-3);
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-3);
+}
+
+@media (max-width: 700px) {
+  .topbar,
+  .tenant-list li {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .principal {
+    margin-left: 0;
+  }
+}
+
+/* Client workspace header: who is signed in, and the way out. */
+.principal span {
+  overflow-wrap: anywhere;
+}
+
+.signout {
+  justify-self: end;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: none;
+  color: var(--color-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.signout:hover {
+  border-color: var(--color-muted);
+}
+
+/* Shown while the session is checked, and when the API cannot be reached. */
+.gate {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  width: min(960px, calc(100% - 2 * var(--space-5)));
+  margin: 0 auto;
+  padding: var(--space-7, 4rem) 0;
+}

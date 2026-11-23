@@ -1,0 +1,51 @@
+# Base for every environment. Overlays set namespace, image digests, identities,
+# Key Vault, hosts, replicas and config. Migration Jobs live in deploy/jobs (run by the
+# pipeline before rollout), not here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: connect-answer
+    includeSelectors: false
+resources:
+  - ../config/base
+  - service-accounts.yaml
+  - secret-provider-classes.yaml
+  - network-policies.yaml
+  - ingress.yaml
+  - api/deployment.yaml
+  - api/service.yaml
+  - api/pdb.yaml
+  - api/hpa.yaml
+  - bff/deployment.yaml
+  - bff/service.yaml
+  - bff/pdb.yaml
+  - bff/hpa.yaml
+  - continuous-worker/deployment.yaml
+  - continuous-worker/pdb.yaml
+  - scheduler/deployment.yaml
+  - scheduler/pdb.yaml
+  - workflow-worker/deployment.yaml
+  - workflow-worker/pdb.yaml
+  - intelligence/deployment.yaml
+  - intelligence/service.yaml
+  - intelligence/pdb.yaml
+  - marketing-web/deployment.yaml
+  - marketing-web/service.yaml
+  - marketing-web/pdb.yaml
+  - admin-web/deployment.yaml
+  - admin-web/service.yaml
+  - admin-web/pdb.yaml
+  - main-web/deployment.yaml
+  - main-web/service.yaml
+  - main-web/pdb.yaml
+images:
+  - name: connect-api
+  - name: connect-bff
+  - name: connect-continuous-worker
+  - name: connect-scheduler
+  - name: connect-workflow-worker
+  - name: connect-intelligence
+  - name: connect-marketing-web
+  - name: connect-admin-web
+  - name: connect-main-web

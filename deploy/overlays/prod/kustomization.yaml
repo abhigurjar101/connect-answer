@@ -1,0 +1,210 @@
+# prod overlay. Argo CD application connect-prod renders this directory.
+# Image digests are bumped by the deploy pipeline (kustomize edit set image ...@sha256:...);
+# a mutable tag never reaches the cluster. REPLACE-* values come from OpenTofu outputs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: connect-prod
+resources:
+  - namespace.yaml
+  - ../../base
+components:
+  - ../../config/prod
+labels:
+  - pairs:
+      connect.answer/environment: prod
+    includeSelectors: false
+replicas:
+  - name: connect-continuous-worker
+    count: 2
+  - name: connect-workflow-worker
+    count: 2
+  - name: connect-scheduler
+    count: 1
+  - name: connect-intelligence
+    count: 0
+  - name: connect-marketing-web
+    count: 2
+  - name: connect-admin-web
+    count: 2
+  - name: connect-main-web
+    count: 2
+images:
+  - name: connect-api
+    newName: acrconnectprod.azurecr.io/connect-api
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-bff
+    newName: acrconnectprod.azurecr.io/connect-bff
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-continuous-worker
+    newName: acrconnectprod.azurecr.io/connect-continuous-worker
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-scheduler
+    newName: acrconnectprod.azurecr.io/connect-scheduler
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-workflow-worker
+    newName: acrconnectprod.azurecr.io/connect-workflow-worker
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-intelligence
+    newName: acrconnectprod.azurecr.io/connect-intelligence
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-marketing-web
+    newName: acrconnectprod.azurecr.io/connect-marketing-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-admin-web
+    newName: acrconnectprod.azurecr.io/connect-admin-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: connect-main-web
+    newName: acrconnectprod.azurecr.io/connect-main-web
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - target:
+      kind: ServiceAccount
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-prod-api-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-prod-api-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-prod-bff-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-prod-bff-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-worker
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-prod-worker-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-worker
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-prod-worker-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-intelligence
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-prod-intelligence-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-intelligence
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-prod-intelligence-client-id
+  - target:
+      kind: ServiceAccount
+      name: connect-migrate
+    patch: |
+      - op: replace
+        path: /metadata/annotations/azure.workload.identity~1client-id
+        value: REPLACE-prod-migrate-client-id
+  - target:
+      kind: SecretProviderClass
+      name: connect-migrate
+    patch: |
+      - op: replace
+        path: /spec/parameters/clientID
+        value: REPLACE-prod-migrate-client-id
+  - target:
+      kind: SecretProviderClass
+    patch: |
+      - op: replace
+        path: /spec/parameters/keyvaultName
+        value: kv-connect-prod
+      - op: replace
+        path: /spec/parameters/tenantId
+        value: REPLACE-entra-tenant-id
+  - target:
+      kind: Ingress
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: api.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: api.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-prod.vault.azure.net/certificates/connect-prod-tls
+  - target:
+      kind: Ingress
+      name: connect-main-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: app.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-prod.vault.azure.net/certificates/connect-prod-tls
+  - target:
+      kind: Ingress
+      name: connect-admin-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: admin.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: admin.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-prod.vault.azure.net/certificates/connect-prod-tls
+  - target:
+      kind: Ingress
+      name: connect-marketing-web
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: www.connectanswer.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: www.connectanswer.com
+      - op: replace
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-connect-prod.vault.azure.net/certificates/connect-prod-tls
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: connect-api
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 10
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: connect-bff
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 6

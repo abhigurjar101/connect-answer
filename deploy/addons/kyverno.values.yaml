@@ -1,0 +1,11 @@
+# Kyverno (namespace kyverno). global.image.registry (set by cluster-addons.ps1 to the
+# environment's ACR) overrides every image's registry in the chart. The connect policies
+# themselves are applied by the Argo CD application connect-policies (deploy/policies).
+admissionController:
+  replicas: 1
+backgroundController:
+  replicas: 1
+cleanupController:
+  replicas: 1
+reportsController:
+  replicas: 1

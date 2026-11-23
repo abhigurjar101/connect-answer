@@ -1,0 +1,18 @@
+# ACR Tasks definition for one image (scripts/infra/build-images.ps1). The task runs with its
+# own system-assigned identity, which the registry trusts through its firewall, and pushes
+# with that identity (AcrPush on this registry only). Values come from `az acr task run --set`.
+version: v1.1.0
+steps:
+  - build: >-
+      -t $Registry/connect-{{.Values.image}}:{{.Values.sha}}
+      -f infrastructure/docker/{{.Values.image}}.Dockerfile
+      --build-arg PYTHON_BASE={{.Values.python_base}}
+      --build-arg UV_IMAGE={{.Values.uv_image}}
+      --build-arg NODE_BASE={{.Values.node_base}}
+      --build-arg NGINX_BASE={{.Values.nginx_base}}
+      --build-arg GIT_SHA={{.Values.sha}}
+      --build-arg BUILD_TIME={{.Values.build_time}}
+      --label org.opencontainers.image.revision={{.Values.sha}}
+      .
+  - push:
+      - $Registry/connect-{{.Values.image}}:{{.Values.sha}}

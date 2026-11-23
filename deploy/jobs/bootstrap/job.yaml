@@ -1,0 +1,85 @@
+# Once per PostgreSQL server: create the platform roles and the two shared databases
+# (`connect-migrate bootstrap`). Run by hand after the first apply, before the first
+# migration; see AIDocs/09-Deployment/Runbooks/azure-dev-bring-up.md. Safe to run again: it
+# updates passwords and creates only what is missing.
+#
+# Only this Job mounts the server administrator's URL (connect-postgres-bootstrap-url). Delete
+# that Key Vault secret once the Job has succeeded.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: connect-bootstrap
+  labels:
+    app.kubernetes.io/name: connect-migrate
+    app.kubernetes.io/component: bootstrap
+    app.kubernetes.io/part-of: connect-answer
+    connect.answer/tier: backend
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: connect-migrate
+        app.kubernetes.io/component: bootstrap
+        app.kubernetes.io/part-of: connect-answer
+        connect.answer/tier: backend
+        azure.workload.identity/use: 'true'
+    spec:
+      serviceAccountName: connect-migrate
+      restartPolicy: Never
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: connect-api
+          command:
+            - connect-migrate
+          args:
+            - bootstrap
+          env:
+            - name: CONNECT_HOST_ROLE
+              value: migrate
+          envFrom:
+            - configMapRef:
+                name: connect-common-config
+            - secretRef:
+                name: connect-bootstrap-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: connect-bootstrap

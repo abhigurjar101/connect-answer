@@ -1,0 +1,1351 @@
+/* The client workspace in the manner of Azure DevOps.
+
+   What is taken from it: a slim white header with a breadcrumb; a grey side list of
+   areas, each with a coloured icon tile, where the open area shows its pages; a grey
+   canvas with flat white cards and a faint shadow; a 14px system type scale with no
+   display face; near-square corners; compact controls; tabs with an underline.
+
+   What stays ours: the logo and the purple accent, which sits where Azure DevOps has
+   its blue.
+
+   Everything is scoped under .az, the workspace frame, so the staff portal and the
+   public site are untouched. The rules restyle the shared pieces (.ad-card, .button,
+   .ws-chip and so on) inside that frame. */
+
+.az {
+  background: var(--az-canvas);
+  color: var(--az-text);
+  font-family: var(--az-font);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* The frame is a column: header, then the side list beside the page. Two classes, so
+   it wins over the staff portal's older grid whichever stylesheet loads first. */
+.az.ad-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Touch screens get 44px controls: see --az-control in @connect/design-tokens. */
+
+/* Header */
+
+.az-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: center;
+  height: 48px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--az-rule);
+  background: var(--az-surface);
+}
+
+.az-brand {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+}
+
+.az-brand img {
+  display: block;
+  width: auto;
+  height: 26px;
+}
+
+.az-crumbs ol {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--az-subtle);
+  list-style: none;
+  white-space: nowrap;
+}
+
+.az-crumbs li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.az-crumbs li + li::before {
+  content: "/";
+  margin: 0 var(--space-3);
+  color: var(--az-crumb-separator);
+}
+
+.az-crumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.az-crumbs a:hover {
+  color: var(--az-text);
+  text-decoration: underline;
+}
+
+.az-crumbs [aria-current="page"] {
+  color: var(--az-text);
+}
+
+.az-user {
+  grid-column: 3;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.az-user-email {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az-user-link {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.az-user-link:hover {
+  background: var(--az-quiet);
+}
+
+.az-user-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.az-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--az-surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.az-user button {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--az-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.az-user button:hover {
+  background: var(--az-quiet);
+}
+
+/* Side list */
+
+.az-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.az-side {
+  position: sticky;
+  top: 48px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 240px;
+  height: calc(100vh - 48px);
+  height: calc(100dvh - 48px);
+  background: var(--az-side);
+  overflow-y: auto;
+}
+
+.az-side[data-collapsed="true"] {
+  width: 48px;
+}
+
+.az-project {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--az-rule-strong);
+}
+
+.az-project strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.az-project select {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  color: var(--az-text);
+  font: 600 14px var(--az-font);
+}
+
+.az-project select:hover {
+  border-color: var(--az-input);
+}
+
+.az-project-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  color: var(--az-surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.az-side[data-collapsed="true"] .az-project strong,
+.az-side[data-collapsed="true"] .az-project select,
+.az-side[data-collapsed="true"] .az-hub > span:last-child {
+  display: none;
+}
+
+.az-hubs,
+.az-pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.az-hubs {
+  padding: var(--space-2) 0;
+}
+
+.az-hubs > li[data-open="true"] {
+  background: var(--az-side-open);
+}
+
+.az-hub {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  color: var(--az-text);
+  text-decoration: none;
+}
+
+.az-hub:hover,
+.az-pages a:hover {
+  background: var(--az-side-hover);
+}
+
+.az-hubs > li[data-open="true"] > .az-hub {
+  font-weight: 600;
+}
+
+.az-hub[aria-current="page"] {
+  background: var(--az-side-current);
+}
+
+/* Each area has its own colour, as the hubs do in Azure DevOps. */
+.az-hub-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--az-tile-blue);
+  color: var(--az-surface);
+}
+
+.az-hub-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.az-hub-icon[data-area="employees"] {
+  background: var(--color-accent);
+}
+
+.az-hub-icon[data-area="setup"] {
+  background: var(--az-tile-green);
+}
+
+.az-hub-icon[data-area="billing"] {
+  background: var(--az-tile-orange);
+}
+
+.az-pages a {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px 0 48px;
+  color: var(--az-text);
+  text-decoration: none;
+}
+
+.az-pages a.active {
+  background: var(--az-side-current);
+  font-weight: 600;
+}
+
+.az-collapse {
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  width: 48px;
+  height: 40px;
+  margin-top: auto;
+  border: 0;
+  border-top: 1px solid var(--az-rule-strong);
+  background: none;
+  color: var(--az-subtle);
+  cursor: pointer;
+}
+
+.az-collapse:hover {
+  background: var(--az-side-hover);
+  color: var(--az-text);
+}
+
+.az-collapse svg {
+  width: 16px;
+  height: 16px;
+}
+
+.az a:focus-visible,
+.az button:focus-visible,
+.az select:focus-visible,
+.az input:focus-visible,
+.az textarea:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Page */
+
+.az .az-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-5) clamp(16px, 2.4vw, 32px) var(--space-8);
+  background: var(--az-canvas);
+}
+
+.az .ws-page {
+  width: min(100%, 78rem);
+  margin: 0;
+}
+
+.az .az-main h1,
+.az .ws-main .panel h1 {
+  margin: 0;
+  font-family: var(--az-font);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.az .az-main h2,
+.az .panel h2 {
+  font-family: var(--az-font);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.az .az-main h3 {
+  font-family: var(--az-font);
+  font-size: 14px;
+}
+
+.az .ad-head {
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+
+.az .ad-sub,
+.az .ad-muted,
+.az .ws-muted,
+.az .ws-hint,
+.az .lede,
+.az .ws-main .panel > .lede {
+  max-width: 60rem;
+  margin: 2px 0 0;
+  color: var(--az-subtle);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Cards */
+
+.az .ad-card,
+.az .panel {
+  border: 0;
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+  box-shadow: var(--az-shadow);
+}
+
+.az .panel {
+  padding: var(--space-5);
+}
+
+.az .ad-card-pad {
+  padding: var(--space-4) 20px 20px;
+}
+
+.az .ad-card-head {
+  padding: var(--space-4) 20px;
+}
+
+/* Buttons: compact, near-square. Purple where Azure DevOps is blue. */
+
+.az .ws-main .button,
+.az .button {
+  min-height: var(--az-control);
+  padding: 0 20px;
+  border: 1px solid var(--color-accent);
+  border-radius: 2px;
+  background: var(--color-accent);
+  color: var(--az-surface);
+  font: 600 14px/1 var(--az-font);
+}
+
+.az .ws-main .button:hover:not(:disabled) {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
+}
+
+.az .ws-main .button-secondary {
+  border-color: transparent;
+  background: var(--az-quiet);
+  color: var(--az-text);
+}
+
+.az .ws-main .button-secondary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--az-quiet-hover);
+}
+
+.az .ws-main .button:disabled {
+  border-color: transparent;
+  background: var(--az-quiet);
+  color: var(--az-disabled-text);
+  opacity: 1;
+}
+
+.az .ws-link,
+.az .ws-back a {
+  min-height: 32px;
+  padding: 0;
+  color: var(--color-accent);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.az .ws-link:hover,
+.az .ws-back a:hover {
+  text-decoration: underline;
+}
+
+.az .ws-back {
+  margin-bottom: var(--space-2);
+}
+
+/* Pills */
+
+.az .ws-chip {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 120px;
+  background: var(--az-quiet);
+  color: var(--az-text);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.az .ws-chip[data-tone="good"],
+.az .ws-chip[data-status="completed"] {
+  background: var(--az-success-soft);
+  color: var(--az-success-text);
+}
+
+.az .ws-chip[data-tone="accent"],
+.az .ws-chip[data-status="pending"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.az .ws-chip[data-tone="quiet"],
+.az .ws-chip[data-status="coming_soon"],
+.az .ws-chip[data-status="skipped"] {
+  background: var(--az-quiet);
+  color: var(--az-subtle);
+}
+
+/* Messages */
+
+.az .ws-banner,
+.az .ws-notice {
+  padding: 10px var(--space-4);
+  border-left: 0;
+  border-radius: 2px;
+  background: var(--color-accent-soft);
+  font-size: 13px;
+}
+
+.az .error {
+  padding: 10px var(--space-4);
+  border-radius: 2px;
+  background: var(--az-danger-soft);
+  color: var(--az-danger);
+  font-size: 13px;
+}
+
+/* Forms */
+
+.az .ws-field label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.az .ws-field input,
+.az .ws-field textarea,
+.az .ws-select,
+.az .ws-search input {
+  min-height: var(--az-control);
+  padding: 6px 10px;
+  border: 1px solid var(--az-input);
+  border-radius: 2px;
+  font: 14px/1.4 var(--az-font);
+}
+
+.az .ws-field input:hover,
+.az .ws-field textarea:hover,
+.az .ws-select:hover,
+.az .ws-search input:hover {
+  border-color: var(--az-text);
+}
+
+.az .ws-select:disabled {
+  border-color: var(--az-quiet);
+  background: var(--az-disabled-fill);
+  color: var(--az-disabled-text);
+}
+
+.az .ws-field input:disabled,
+.az .ws-field textarea:disabled {
+  border-color: var(--az-quiet);
+  background: var(--az-disabled-fill);
+}
+
+.az .ws-form {
+  margin-top: var(--space-5);
+}
+
+/* Rows: the setup checklist and other lists read like a table. */
+
+.az .ws-check li {
+  gap: var(--space-3) var(--space-4);
+  padding: 10px 20px;
+  border-top: 1px solid var(--az-rule);
+}
+
+.az .ws-check li:hover {
+  background: var(--az-row-hover);
+}
+
+.az .ws-check li[data-next="true"] {
+  background: var(--az-accent-wash);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.az .ws-check h3 {
+  font-weight: 600;
+}
+
+.az .ws-check li[data-state="done"] h3,
+.az .ws-check li[data-state="skipped"] h3 {
+  color: var(--az-text);
+  font-weight: 400;
+}
+
+.az .ws-check p {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .ws-mark {
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--az-mark);
+  background: var(--az-surface);
+  color: var(--az-subtle);
+  font-size: 12px;
+}
+
+.az .ws-check li[data-state="done"] .ws-mark {
+  border-color: var(--az-success);
+  background: var(--az-success);
+  color: var(--az-surface);
+}
+
+.az .ws-check li[data-state="done"] .ws-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.az .ws-progress-row {
+  padding: 0 20px var(--space-4);
+}
+
+.az .ws-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--az-quiet-hover);
+}
+
+.az .ws-bar span {
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.az .ws-pct {
+  color: var(--az-subtle);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.az .ws-list li,
+.az .ws-rows li,
+.az .ws-table th,
+.az .ws-table td {
+  border-top-color: var(--az-rule);
+}
+
+.az .ws-list li {
+  padding: 10px 0;
+}
+
+.az .ws-table {
+  font-size: 14px;
+}
+
+.az .ws-table th {
+  color: var(--az-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.az .ws-permissions tbody th {
+  border-top-color: var(--az-rule);
+  color: var(--az-text);
+  font-size: 14px;
+}
+
+.az .ws-permissions tbody tr:hover {
+  background: var(--az-row-hover);
+}
+
+/* Set on the person, not inherited from the role: marked like Azure DevOps marks an
+   explicit permission. */
+.az .ws-permissions tbody tr[data-set="true"] {
+  background: var(--az-accent-wash);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.az .ws-level {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.az .ws-callout {
+  font-size: 13px;
+}
+
+.az .ws-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  color: var(--az-surface);
+}
+
+.az .ws-tile svg {
+  width: 17px;
+  height: 17px;
+}
+
+.az .ws-tile[data-quiet="true"] {
+  background: var(--az-tile-quiet);
+  color: var(--az-surface);
+}
+
+.az .ws-person {
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.az .ws-person strong {
+  font-size: 14px;
+}
+
+.az .ws-person span {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+/* The organization's own tile beside its name, as a project has. */
+.az-title {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.az-title-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  color: var(--az-surface);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* Tabs with an underline. */
+
+.az .sam-tabs {
+  display: flex;
+  gap: var(--space-5);
+  justify-self: stretch;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--az-rule);
+  border-radius: 0;
+  background: none;
+}
+
+.az .sam-tabs button {
+  min-height: 40px;
+  padding: 0;
+  border-radius: 0;
+  color: var(--az-subtle);
+  font: 400 14px var(--az-font);
+}
+
+.az .sam-tabs button[aria-pressed="true"] {
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+  color: var(--az-text);
+  font-weight: 600;
+}
+
+.az .ws-filter {
+  min-height: 30px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--az-quiet);
+  font-weight: 400;
+}
+
+/* AI employee cards and the checkout */
+
+.az .emp-card-head {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--az-rule);
+  background: var(--az-raised-hover);
+}
+
+.az .emp-card-body {
+  gap: var(--space-3);
+  padding: var(--space-4) 20px 20px;
+}
+
+.az .emp-card-head h2 {
+  font-size: 16px;
+}
+
+.az .emp-card-head p,
+.az .emp-note,
+.az .emp-price p,
+.az .emp-terms,
+.az .emp-item div span {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .emp-summary,
+.az .emp-points {
+  font-size: 14px;
+}
+
+.az .emp-points svg {
+  color: var(--az-success);
+}
+
+.az .emp-card-foot {
+  border-top-color: var(--az-rule);
+}
+
+.az .emp-price strong {
+  font-size: 20px;
+}
+
+.az .emp-price > span {
+  color: var(--az-subtle);
+}
+
+.az .emp-card-foot > .button {
+  width: auto;
+  justify-self: start;
+}
+
+.az .emp-gate {
+  border: 0;
+  border-radius: 2px;
+  background: var(--color-accent-soft);
+  font-size: 13px;
+}
+
+.az .emp-item,
+.az .emp-sums,
+.az .emp-sums .emp-total {
+  border-top-color: var(--az-rule);
+}
+
+.az .emp-item,
+.az .emp-sums {
+  padding-right: 20px;
+  padding-left: 20px;
+}
+
+.az .emp-sums div {
+  color: var(--az-subtle);
+  font-size: 14px;
+}
+
+.az .emp-sums .emp-total {
+  color: var(--az-text);
+  font-size: 16px;
+}
+
+.az .emp-method {
+  border-color: var(--az-rule);
+  border-radius: 2px;
+}
+
+.az .sam-facts {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .sam-facts strong {
+  color: var(--az-text);
+}
+
+.az .sam-result {
+  border: 0;
+  border-radius: var(--az-radius);
+  box-shadow: var(--az-shadow);
+}
+
+.az .sam-empty h1 {
+  font-size: 18px;
+}
+
+/* Phone: the side list becomes a strip of areas under the header. */
+@media (max-width: 760px) {
+  .az-body {
+    flex-direction: column;
+  }
+
+  .az-side,
+  .az-side[data-collapsed="true"] {
+    position: static;
+    width: auto;
+    height: auto;
+  }
+
+  .az-project,
+  .az-collapse {
+    display: none;
+  }
+
+  .az-hubs {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0;
+  }
+
+  .az-hubs > li {
+    flex: 1 1 auto;
+  }
+
+  .az-hubs > li[data-open="true"] {
+    flex-basis: 100%;
+    order: 9;
+  }
+
+  .az-hubs > li[data-open="true"] > .az-hub {
+    display: none;
+  }
+
+  .az-pages {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .az-pages a {
+    padding: 0 12px;
+  }
+
+  /* The strip of areas already says where you are. */
+  .az-user-email,
+  .az-crumbs {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+   The staff portal in the same frame. These restyle the staff pieces (admin.css):
+   who is signed in, buttons, summary tiles, pills, data tables, forms and dialogs.
+   ------------------------------------------------------------------------------ */
+
+.az-hub-icon[data-area="notifications"] {
+  background: var(--az-tile-orange);
+}
+
+.az-hub-icon[data-area="modules"] {
+  background: var(--color-accent);
+}
+
+.az-hub-icon[data-area="invitations"] {
+  background: var(--az-tile-teal);
+}
+
+.az-hub-icon[data-area="roles"] {
+  background: var(--az-tile-violet);
+}
+
+.az-hub-icon[data-area="audit"] {
+  background: var(--az-subtle);
+}
+
+.az .az-hub .ad-badge {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 120px;
+  background: var(--color-accent);
+  color: var(--az-surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.az-side[data-collapsed="true"] .ad-badge {
+  display: none;
+}
+
+/* Who is signed in, in the header. */
+.az .az-top .ad-who {
+  grid-column: 3;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .az-top .ad-who strong {
+  color: var(--az-text);
+  font-weight: 400;
+}
+
+.az .az-top .ad-who select,
+.az .az-top .ad-who button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  color: var(--az-text);
+  font: 14px var(--az-font);
+}
+
+.az .az-top .ad-who select {
+  border-color: var(--az-input);
+  background: var(--az-surface);
+}
+
+.az .az-top .ad-who button:hover {
+  background: var(--az-quiet);
+}
+
+.az .az-staff {
+  max-width: none;
+}
+
+/* Buttons */
+
+.az .ad-button {
+  min-height: var(--az-control);
+  padding: 0 20px;
+  border: 1px solid var(--color-accent);
+  border-radius: 2px;
+  background: var(--color-accent);
+  color: var(--az-surface);
+  font: 600 14px/1 var(--az-font);
+}
+
+.az .ad-button:hover:not(:disabled) {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
+}
+
+.az .ad-button-quiet {
+  border-color: transparent;
+  background: var(--az-quiet);
+  color: var(--az-text);
+}
+
+.az .ad-button-quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--az-quiet-hover);
+}
+
+.az .ad-button:disabled {
+  border-color: transparent;
+  background: var(--az-quiet);
+  color: var(--az-disabled-text);
+  opacity: 1;
+}
+
+.az .ad-link,
+.az .ad-back {
+  min-height: 32px;
+  padding: 0;
+  color: var(--color-accent);
+  font: 400 14px var(--az-font);
+  text-decoration: none;
+}
+
+.az .ad-link:hover,
+.az .ad-back:hover {
+  text-decoration: underline;
+}
+
+.az .dt td .ad-link + .ad-link {
+  margin-left: var(--space-4);
+}
+
+/* Messages */
+
+.az .ad-notice {
+  padding: 10px var(--space-4);
+  border-left: 0;
+  border-radius: 2px;
+  background: var(--color-accent-soft);
+  font-size: 13px;
+}
+
+.az .ad-error {
+  padding: 10px var(--space-4);
+  border-radius: 2px;
+  background: var(--az-danger-soft);
+  color: var(--az-danger);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* Summary tiles */
+
+.az .ad-kpis {
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.az .ad-kpi {
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+  box-shadow: var(--az-shadow);
+  font-family: var(--az-font);
+}
+
+.az .ad-kpi span,
+.az .ad-stat dt {
+  color: var(--az-subtle);
+  font-size: 12px;
+}
+
+.az .ad-kpi strong,
+.az .ad-stat dd {
+  font-family: var(--az-font);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.az .ad-kpi:hover {
+  background: var(--az-raised-hover);
+}
+
+.az .ad-kpi[aria-pressed="true"] {
+  box-shadow:
+    var(--az-shadow),
+    inset 0 -3px 0 var(--color-accent);
+}
+
+/* Pills */
+
+.az .ad-chip {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 120px;
+  background: var(--az-quiet);
+  color: var(--az-text);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.az .ad-chip[data-tone="attention"] {
+  background: var(--az-danger-soft);
+  color: var(--az-danger);
+}
+
+.az .ad-chip[data-tone="progress"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.az .ad-chip[data-tone="done"] {
+  background: var(--az-success-soft);
+  color: var(--az-success-text);
+}
+
+.az .ad-chip[data-tone="off"] {
+  background: var(--az-quiet);
+  color: var(--az-subtle);
+}
+
+/* Toolbars and fields */
+
+.az .ad-toolbar {
+  gap: var(--space-2);
+  padding: var(--space-3) 20px;
+}
+
+.az .ad-main input[type="search"],
+.az .ad-main input[type="text"],
+.az .ad-main input[type="email"],
+.az .ad-main select,
+.az .ad-dialog .ad-field input,
+.az .ad-dialog .ad-field select,
+.az .ad-dialog textarea {
+  min-height: var(--az-control);
+  padding: 6px 10px;
+  border: 1px solid var(--az-input);
+  border-radius: 2px;
+  font: 14px/1.4 var(--az-font);
+}
+
+.az .ad-field label,
+.az .ad-dialog label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.az .ad-tick {
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.az .ad-tick input,
+.az .ad-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+}
+
+/* Data tables: plain header, tight rows, a hover band. */
+
+.az .dt table {
+  font-size: 14px;
+}
+
+.az .dt th,
+.az .dt td {
+  padding: 9px 20px;
+  border-top: 1px solid var(--az-rule);
+}
+
+.az .dt th {
+  background: var(--az-surface);
+  color: var(--az-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.az .dt tbody tr:hover {
+  background: var(--az-row-hover);
+}
+
+.az .dt td strong {
+  font-weight: 600;
+}
+
+.az .dt td strong a,
+.az .dt td a {
+  color: var(--az-text);
+  text-decoration: none;
+}
+
+.az .dt td a:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.az .dt-sort {
+  min-height: 0;
+  margin: 0;
+}
+
+.az .dt-note {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .dt-foot {
+  padding: 8px 20px;
+  border-top: 1px solid var(--az-rule);
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .dt-pager select,
+.az .dt-pager button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  font: 14px var(--az-font);
+}
+
+.az .dt-pager select {
+  border-color: var(--az-input);
+  background: var(--az-surface);
+}
+
+.az .dt-pager button:hover:not(:disabled) {
+  background: var(--az-quiet);
+}
+
+.az .dt-pager button[aria-current="page"] {
+  border-color: transparent;
+  background: var(--color-accent);
+  color: var(--az-surface);
+}
+
+.az .ad-matrix th[scope="row"] {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.az .ad-roles {
+  padding: var(--space-4) 20px 20px;
+}
+
+.az .ad-roles dd,
+.az .ad-facts dt {
+  color: var(--az-subtle);
+  font-size: 13px;
+}
+
+.az .ad-facts {
+  font-size: 14px;
+}
+
+.az .ad-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--az-quiet-hover);
+}
+
+.az .ad-progress span {
+  background: var(--color-accent);
+}
+
+.az .ad-detail {
+  gap: var(--space-4);
+}
+
+.az .ad-aside {
+  top: 64px;
+}
+
+/* Dialogs: a panel with square corners and a deeper shadow. */
+
+.az .ad-dialog {
+  border: 0;
+  border-radius: var(--az-radius);
+  box-shadow:
+    0 25.6px 57.6px rgb(0 0 0 / 0.22),
+    0 4.8px 14.4px rgb(0 0 0 / 0.18);
+  font-family: var(--az-font);
+  font-size: 14px;
+}
+
+.az .ad-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.az .ad-dialog h2 {
+  font-family: var(--az-font);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .az .az-top .ad-who strong,
+  .az .az-top .ad-who > span,
+  .az .az-top .ad-who label {
+    display: none;
+  }
+}

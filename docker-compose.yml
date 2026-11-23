@@ -1,0 +1,309 @@
+# Local development stack (15 §3, ADR-005, ADR-011, ADR-013).
+#
+#   docker compose up -d                              # backing services only
+#   docker compose --profile hydra up -d              # + Ory Hydra for real sign-in
+#   docker compose --profile full up -d --build       # + every backend host and the web apps
+#   COMPOSE_PROFILES=intelligence,clamav docker compose up -d
+#
+# Default services: PostgreSQL 18 + pgvector, Valkey, Mailpit, MinIO (S3 portability) and
+# Azurite (Azure Blob, the production object store). Nothing here is a production setting;
+# the passwords below are local-only and are never used anywhere else.
+#
+# Host ports: api 8000, bff 8010, intelligence 8020, marketing-web 8100, main-web 8101,
+# admin-web 8102, Hydra 4444 (public) / 4445 (admin), Mailpit UI 8025, MinIO 9000/9001,
+# Azurite 10000, Valkey 6379, PostgreSQL 5432, RabbitMQ 5672/15672, ClamAV 3310.
+
+name: connect
+
+x-backend-env: &backend-env
+  CONNECT_ENV: local
+  CONNECT_LOG_LEVEL: INFO
+  CONNECT_CONTROL_PLANE_DATABASE_URL: postgresql://connect:connect@postgres:5432/connect_control_plane
+  CONNECT_PLATFORM_DATABASE_URL: postgresql://connect:connect@postgres:5432/connect_platform
+  CONNECT_TENANT_CLUSTER_DIRECT_URL: postgresql://connect:connect@postgres:5432/postgres
+  # No PgBouncer locally: the pooled URL is the direct one.
+  CONNECT_TENANT_CLUSTER_POOLED_URL: postgresql://connect:connect@postgres:5432/postgres
+  CONNECT_CACHE_URL: redis://valkey:6379/0
+  CONNECT_OBJECT_STORE: azure_blob
+  CONNECT_AZURE_BLOB_ACCOUNT_URL: http://azurite:10000/devstoreaccount1
+  # Azurite's published development account. Read by the local Azure Blob adapter only.
+  CONNECT_AZURE_BLOB_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+  CONNECT_S3_ENDPOINT_URL: http://minio:9000
+  CONNECT_S3_BUCKET: connect
+  CONNECT_S3_REGION: us-east-1
+  CONNECT_SECRET_STORE: local
+  CONNECT_SMTP_HOST: mailpit
+  CONNECT_SMTP_PORT: "1025"
+  CONNECT_CORS_ORIGINS: http://localhost:8100,http://localhost:8101,http://localhost:8102,http://localhost:5173
+  CONNECT_HTTP_PORT: "8080"
+  CONNECT_HEALTH_PORT: "8081"
+
+x-backend: &backend
+  env_file:
+    - path: .env
+      required: false
+  environment: *backend-env
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+    azurite:
+      condition: service_started
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg18-trixie
+    environment:
+      POSTGRES_USER: connect
+      POSTGRES_PASSWORD: connect
+      POSTGRES_DB: connect
+    ports:
+      - "5432:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker; mount the parent.
+      - postgres_data:/var/lib/postgresql
+      - ./infrastructure/docker/postgres/00-local-databases.sql:/docker-entrypoint-initdb.d/00-local-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U connect -d connect"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:9.0-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  minio:
+    # S3-compatible store for the S3 adapter (AWS portability, ADR-011). MinIO stopped
+    # publishing community images in 2025; this is the last published release. Swap it for
+    # any S3-compatible image if the tag disappears.
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: connect
+      MINIO_ROOT_PASSWORD: connect-local-only
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  azurite:
+    # Azure Blob emulator: the production object store's local stand-in (ADR-011).
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--location", "/data", "--loose", "--skipApiVersionCheck"]
+    ports:
+      - "10000:10000"
+    volumes:
+      - azurite_data:/data
+
+  # Profile: rabbitmq. Optional (ADR-005): only when a trigger for a broker is met.
+  rabbitmq:
+    image: rabbitmq:4.2-management-alpine
+    profiles: ["rabbitmq"]
+    environment:
+      RABBITMQ_DEFAULT_USER: connect
+      RABBITMQ_DEFAULT_PASS: connect-local-only
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Profile: clamav. Upload scanning (scan-before-download stays in the caller, ADR-011).
+  clamav:
+    image: clamav/clamav:1.4
+    profiles: ["clamav", "full"]
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+
+  # Profile: hydra. Ory Hydra with its own database (`hydra` on the local server).
+  # Login, consent and logout screens are served by the BFF on localhost:8010 (D6, D9).
+  hydra-migrate:
+    image: oryd/hydra:v26.2.0
+    profiles: ["hydra", "full"]
+    command: ["migrate", "sql", "up", "--read-from-env", "--yes"]
+    environment:
+      DSN: postgres://connect:connect@postgres:5432/hydra?sslmode=disable&max_conns=20&max_idle_conns=4
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  hydra:
+    image: oryd/hydra:v26.2.0
+    profiles: ["hydra", "full"]
+    command: ["serve", "all", "--dev"]
+    environment:
+      DSN: postgres://connect:connect@postgres:5432/hydra?sslmode=disable&max_conns=20&max_idle_conns=4
+      URLS_SELF_ISSUER: http://localhost:4444/
+      URLS_SELF_PUBLIC: http://localhost:4444/
+      URLS_LOGIN: ${HYDRA_URLS_LOGIN:-http://localhost:8010/bff/hydra/login}
+      URLS_CONSENT: ${HYDRA_URLS_CONSENT:-http://localhost:8010/bff/hydra/consent}
+      URLS_LOGOUT: ${HYDRA_URLS_LOGOUT:-http://localhost:8010/bff/hydra/logout}
+      URLS_POST_LOGOUT_REDIRECT: ${HYDRA_URLS_POST_LOGOUT_REDIRECT:-http://localhost:8101/}
+      URLS_ERROR: ${HYDRA_URLS_ERROR:-http://localhost:8010/bff/hydra/error}
+      # Local-only value; Azure reads Hydra's system secret from Key Vault.
+      SECRETS_SYSTEM: ${HYDRA_SECRETS_SYSTEM:-local-hydra-system-secret-change-me}
+      OIDC_SUBJECT_IDENTIFIERS_SUPPORTED_TYPES: public
+      STRATEGIES_ACCESS_TOKEN: jwt
+      TTL_ACCESS_TOKEN: 15m
+      LOG_LEVEL: info
+      LOG_LEAK_SENSITIVE_VALUES: "false"
+    ports:
+      - "4444:4444"
+      - "4445:4445"
+    depends_on:
+      hydra-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Profile: intelligence (also in full). Cluster-internal OCR/ML host.
+  intelligence:
+    <<: *backend
+    profiles: ["intelligence", "full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/intelligence.Dockerfile
+    image: connect-intelligence:local
+    ports:
+      - "8020:8080"
+
+  # Profile: full. Every backend host and the three web apps.
+  migrate:
+    <<: *backend
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: connect-api:local
+    command: ["sh", "-c", "connect-migrate control-plane && connect-migrate platform && connect-migrate fleet"]
+    restart: "no"
+
+  api:
+    <<: *backend
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: connect-api:local
+    ports:
+      - "8000:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  bff:
+    <<: *backend
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/bff.Dockerfile
+    image: connect-bff:local
+    ports:
+      - "8010:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  continuous-worker:
+    <<: *backend
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/continuous-worker.Dockerfile
+    image: connect-continuous-worker:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *backend
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/scheduler.Dockerfile
+    image: connect-scheduler:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  workflow-worker:
+    <<: *backend
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/workflow-worker.Dockerfile
+    image: connect-workflow-worker:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  marketing-web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/marketing-web.Dockerfile
+    image: connect-marketing-web:local
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "8100:8080"
+
+  main-web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/main-web.Dockerfile
+    image: connect-main-web:local
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "8101:8080"
+
+  admin-web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/admin-web.Dockerfile
+    image: connect-admin-web:local
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "8102:8080"
+
+volumes:
+  postgres_data:
+  minio_data:
+  azurite_data:
+  clamav_data:

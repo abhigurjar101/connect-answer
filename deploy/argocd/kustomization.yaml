@@ -1,0 +1,9 @@
+# Bootstrap: kubectl apply -k deploy/argocd (once per cluster, by a platform admin).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - project.yaml
+  - connect-policies.yaml
+  - connect-dev.yaml
+  - connect-stage.yaml
+  - connect-prod.yaml

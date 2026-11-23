@@ -1,0 +1,88 @@
+# Control-plane then platform migrations, run by the deploy pipeline BEFORE the host
+# rollout (22 §3.1). The pipeline sets the namespace, a unique name suffix and the api
+# image digest being released, applies it and waits for completion.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: connect-migrate-platform
+  labels:
+    app.kubernetes.io/name: connect-migrate
+    app.kubernetes.io/component: migrate-platform
+    app.kubernetes.io/part-of: connect-answer
+    connect.answer/tier: backend
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: connect-migrate
+        app.kubernetes.io/component: migrate-platform
+        app.kubernetes.io/part-of: connect-answer
+        connect.answer/tier: backend
+        azure.workload.identity/use: 'true'
+    spec:
+      serviceAccountName: connect-migrate
+      restartPolicy: Never
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: connect-api
+          command:
+            - sh
+            - -c
+          args:
+            - connect-migrate control-plane && connect-migrate platform
+          env:
+            - name: CONNECT_HOST_ROLE
+              value: migrate
+            - name: CONNECT_WORKER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          envFrom:
+            - configMapRef:
+                name: connect-common-config
+            - configMapRef:
+                name: connect-migrate-config
+            - secretRef:
+                name: connect-migrate-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: '1'
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets-store
+              mountPath: /mnt/secrets-store
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: connect-migrate

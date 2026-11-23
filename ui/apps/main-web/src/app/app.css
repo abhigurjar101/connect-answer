@@ -1,0 +1,16 @@
+/* main-web styles, in the order the single app loaded them: the public site base and the
+   account pages, the app shell and kit, the AI employee pages, then the shared tokens,
+   controls and base rules last. Tailwind adds layered utilities only (no preflight), so
+   it never restyles the existing screens. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@connect/design-tokens/tailwind.css";
+
+@import "@connect/ui-web/site.css";
+@import "../features/auth/auth.css";
+@import "@connect/ui-web/shell.css";
+@import "../features/employees/employees.css";
+@import "../features/sam/sam.css";
+@import "@connect/ui-web/styles.css";
+
+@source "../../../../packages/ui-web/src";

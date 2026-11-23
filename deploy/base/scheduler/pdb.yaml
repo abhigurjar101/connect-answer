@@ -1,0 +1,10 @@
+# connect-scheduler: PodDisruptionBudget (22 §3.2).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: connect-scheduler
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: connect-scheduler
+  maxUnavailable: 1

@@ -1,0 +1,23 @@
+# Kyverno admission policies (deploy/policies). Synced before any workload application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: connect-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-10'
+spec:
+  project: connect
+  source:
+    repoURL: https://dev.azure.com/dpat1411/Connect%20Answer%20AI/_git/Connect%20Answer%20AI
+    targetRevision: main
+    path: deploy/policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

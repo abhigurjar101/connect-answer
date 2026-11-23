@@ -1,0 +1,13 @@
+/* marketing-web styles, in the order the single app loaded them: the public site base,
+   the home pages, the website chat, then the shared tokens, controls and base rules
+   last. Tailwind adds layered utilities only (no preflight). */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@connect/design-tokens/tailwind.css";
+
+@import "@connect/ui-web/site.css";
+@import "../features/home/home.css";
+@import "../features/concierge/concierge.css";
+@import "@connect/ui-web/styles.css";
+
+@source "../../../../packages/ui-web/src";
