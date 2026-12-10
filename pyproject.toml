@@ -2226,230 +2226,6 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Scribe domain stays free of frameworks"
-type = "forbidden"
-source_modules = ["connect.modules.scribe.domain"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "pydantic",
-    "httpx",
-    "connect.hosts",
-    "connect.integrations",
-    "connect.platform.persistence",
-    "connect.modules.scribe.application",
-    "connect.modules.scribe.infrastructure",
-    "connect.modules.scribe.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Scribe application stays free of delivery and storage"
-type = "forbidden"
-source_modules = ["connect.modules.scribe.application"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "httpx",
-    "connect.hosts",
-    "connect.platform.persistence",
-    "connect.modules.scribe.infrastructure",
-    "connect.modules.scribe.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Scribe infrastructure does not import the HTTP layer"
-type = "forbidden"
-source_modules = ["connect.modules.scribe.infrastructure"]
-forbidden_modules = [
-    "fastapi",
-    "connect.modules.scribe.api",
-    "connect.hosts",
-]
-
-[[tool.importlinter.contracts]]
-name = "Scribe imports no other module"
-type = "forbidden"
-source_modules = ["connect.modules.scribe"]
-forbidden_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-]
-
-[[tool.importlinter.contracts]]
-name = "No other module reaches into scribe"
-type = "forbidden"
-source_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-]
-forbidden_modules = [
-    "connect.modules.scribe",
-]
-
-[[tool.importlinter.contracts]]
-name = "Acquisition domain stays free of frameworks"
-type = "forbidden"
-source_modules = ["connect.modules.acquisition.domain"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "pydantic",
-    "httpx",
-    "connect.hosts",
-    "connect.integrations",
-    "connect.platform.persistence",
-    "connect.modules.acquisition.application",
-    "connect.modules.acquisition.infrastructure",
-    "connect.modules.acquisition.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Acquisition application stays free of delivery and storage"
-type = "forbidden"
-source_modules = ["connect.modules.acquisition.application"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "httpx",
-    "connect.hosts",
-    "connect.platform.persistence",
-    "connect.modules.acquisition.infrastructure",
-    "connect.modules.acquisition.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Acquisition infrastructure does not import the HTTP layer"
-type = "forbidden"
-source_modules = ["connect.modules.acquisition.infrastructure"]
-forbidden_modules = [
-    "fastapi",
-    "connect.modules.acquisition.api",
-    "connect.hosts",
-]
-
-[[tool.importlinter.contracts]]
-name = "Acquisition imports no other module"
-type = "forbidden"
-source_modules = ["connect.modules.acquisition"]
-forbidden_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-    "connect.modules.portal",
-    "connect.modules.chat",
-    "connect.modules.scribe",
-]
-
-[[tool.importlinter.contracts]]
-name = "No other module reaches into acquisition"
-type = "forbidden"
-source_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-    "connect.modules.portal",
-    "connect.modules.chat",
-    "connect.modules.scribe",
-]
-forbidden_modules = [
-    "connect.modules.acquisition",
-]
-
-[[tool.importlinter.contracts]]
 name = "Portal domain stays free of frameworks"
 type = "forbidden"
 source_modules = ["connect.modules.portal.domain"]
@@ -2521,7 +2297,6 @@ forbidden_modules = [
     "connect.modules.reporting",
     "connect.modules.integrations",
     "connect.modules.loader",
-    "connect.modules.scribe",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2554,7 +2329,6 @@ source_modules = [
     "connect.modules.reporting",
     "connect.modules.integrations",
     "connect.modules.loader",
-    "connect.modules.scribe",
 ]
 forbidden_modules = [
     "connect.modules.portal",
@@ -2632,7 +2406,6 @@ forbidden_modules = [
     "connect.modules.reporting",
     "connect.modules.integrations",
     "connect.modules.loader",
-    "connect.modules.scribe",
     "connect.modules.portal",
 ]
 
@@ -2666,126 +2439,10 @@ source_modules = [
     "connect.modules.reporting",
     "connect.modules.integrations",
     "connect.modules.loader",
-    "connect.modules.scribe",
     "connect.modules.portal",
 ]
 forbidden_modules = [
     "connect.modules.chat",
-]
-
-[[tool.importlinter.contracts]]
-name = "Intelligence domain stays free of frameworks"
-type = "forbidden"
-source_modules = ["connect.modules.intelligence.domain"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "pydantic",
-    "httpx",
-    "connect.hosts",
-    "connect.integrations",
-    "connect.platform.persistence",
-    "connect.modules.intelligence.application",
-    "connect.modules.intelligence.infrastructure",
-    "connect.modules.intelligence.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Intelligence application stays free of delivery and storage"
-type = "forbidden"
-source_modules = ["connect.modules.intelligence.application"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "httpx",
-    "connect.hosts",
-    "connect.platform.persistence",
-    "connect.modules.intelligence.infrastructure",
-    "connect.modules.intelligence.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Intelligence infrastructure does not import the HTTP layer"
-type = "forbidden"
-source_modules = ["connect.modules.intelligence.infrastructure"]
-forbidden_modules = [
-    "fastapi",
-    "connect.modules.intelligence.api",
-    "connect.hosts",
-]
-
-[[tool.importlinter.contracts]]
-name = "Intelligence imports no other module"
-type = "forbidden"
-source_modules = ["connect.modules.intelligence"]
-forbidden_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-    "connect.modules.scribe",
-    "connect.modules.portal",
-    "connect.modules.chat",
-]
-
-[[tool.importlinter.contracts]]
-name = "No other module reaches into intelligence"
-type = "forbidden"
-source_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-    "connect.modules.scribe",
-    "connect.modules.portal",
-    "connect.modules.chat",
-]
-forbidden_modules = [
-    "connect.modules.intelligence",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3033,7 +2690,6 @@ forbidden_modules = [
     "connect.modules.reporting",
     "connect.modules.integrations",
     "connect.modules.loader",
-    "connect.modules.scribe",
     "connect.modules.portal",
     "connect.modules.chat",
 ]
@@ -3068,7 +2724,6 @@ source_modules = [
     "connect.modules.reporting",
     "connect.modules.integrations",
     "connect.modules.loader",
-    "connect.modules.scribe",
     "connect.modules.portal",
     "connect.modules.chat",
 ]
@@ -3076,123 +2731,3 @@ forbidden_modules = [
     "connect.modules.knowledge",
 ]
 
-[[tool.importlinter.contracts]]
-name = "Employees domain stays free of frameworks"
-type = "forbidden"
-source_modules = ["connect.modules.employees.domain"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "pydantic",
-    "httpx",
-    "connect.hosts",
-    "connect.integrations",
-    "connect.platform.persistence",
-    "connect.modules.employees.application",
-    "connect.modules.employees.infrastructure",
-    "connect.modules.employees.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Employees application stays free of delivery and storage"
-type = "forbidden"
-source_modules = ["connect.modules.employees.application"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "httpx",
-    "connect.hosts",
-    "connect.platform.persistence",
-    "connect.modules.employees.infrastructure",
-    "connect.modules.employees.api",
-]
-
-[[tool.importlinter.contracts]]
-name = "Employees infrastructure does not import the HTTP layer"
-type = "forbidden"
-source_modules = ["connect.modules.employees.infrastructure"]
-forbidden_modules = [
-    "fastapi",
-    "connect.modules.employees.api",
-    "connect.hosts",
-]
-
-[[tool.importlinter.contracts]]
-name = "Employees imports no other module"
-type = "forbidden"
-source_modules = ["connect.modules.employees"]
-forbidden_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-    "connect.modules.scribe",
-    "connect.modules.portal",
-    "connect.modules.chat",
-    "connect.modules.knowledge",
-    "connect.modules.intelligence",
-    "connect.modules.acquisition",
-]
-
-[[tool.importlinter.contracts]]
-name = "No other module reaches into employees"
-type = "forbidden"
-source_modules = [
-    "connect.modules.tenants",
-    "connect.modules.identity",
-    "connect.modules.concierge",
-    "connect.modules.plans",
-    "connect.modules.outreach",
-    "connect.modules.intake",
-    "connect.modules.reference",
-    "connect.modules.directory",
-    "connect.modules.coverage",
-    "connect.modules.contacts",
-    "connect.modules.documents",
-    "connect.modules.orders",
-    "connect.modules.workqueue",
-    "connect.modules.messaging",
-    "connect.modules.rules",
-    "connect.modules.workflows",
-    "connect.modules.scheduling",
-    "connect.modules.inventory",
-    "connect.modules.billing",
-    "connect.modules.resupply",
-    "connect.modules.compliance",
-    "connect.modules.crm",
-    "connect.modules.payables",
-    "connect.modules.reporting",
-    "connect.modules.integrations",
-    "connect.modules.loader",
-    "connect.modules.scribe",
-    "connect.modules.portal",
-    "connect.modules.chat",
-    "connect.modules.knowledge",
-    "connect.modules.intelligence",
-    "connect.modules.acquisition",
-]
-forbidden_modules = [
-    "connect.modules.employees",
-]
