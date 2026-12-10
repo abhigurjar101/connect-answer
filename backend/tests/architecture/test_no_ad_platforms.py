@@ -8,7 +8,6 @@ source, the UI apps and packages, and the dependency lists.
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 from pathlib import Path
@@ -79,15 +78,3 @@ def test_no_ad_platform_package_is_a_dependency() -> None:
         for key in ("dependencies", "devDependencies", "peerDependencies"):
             names.extend(data.get(key, {}))
     assert [n for n in names if AD_PACKAGES.search(n.lower())] == []
-
-
-def _class(tree: ast.Module, name: str) -> ast.ClassDef:
-    return next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name)
-
-
-def _methods(node: ast.ClassDef) -> set[str]:
-    return {
-        n.name
-        for n in node.body
-        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and not n.name.startswith("_")
-    }

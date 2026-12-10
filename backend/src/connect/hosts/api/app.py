@@ -248,7 +248,6 @@ from connect.modules.reporting.api.routes import router as reporting_router
 from connect.modules.resupply.api.employee_routes import router as resupply_employee_router
 from connect.modules.resupply.api.public_routes import public_router as resupply_public_router
 from connect.modules.resupply.api.routes import router as resupply_router
-from connect.modules.rules.api.bench_routes import router as rules_bench_router
 from connect.modules.rules.api.check_routes import router as rules_checks_router
 from connect.modules.rules.api.list_routes import router as rules_lists_router
 from connect.modules.rules.api.routes import router as rules_router
@@ -559,7 +558,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rules_router, prefix="/api/v1")
     app.include_router(rules_checks_router, prefix="/api/v1")
     app.include_router(rules_runs_router, prefix="/api/v1")
-    app.include_router(rules_bench_router, prefix="/api/v1")
     app.include_router(workflows_router, prefix="/api/v1")
     app.include_router(workflow_runs_router, prefix="/api/v1")
     app.include_router(scheduling_router, prefix="/api/v1")

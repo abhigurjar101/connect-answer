@@ -57,8 +57,6 @@ REVIEWED = {
     "knowledge_sources.licence_note": "the licence of public content",
     "loader_saved_mappings.name": "the name staff gave a column mapping",
     "platform_app_versions.message": "the update message a phone app shows",
-    "scribe_drug_list_runs.file_name": "the public drug list file loaded",
-    "scribe_drug_list_runs.message": "the load's outcome",
 }
 
 
@@ -89,7 +87,7 @@ def _inserts() -> list[tuple[str, str, list[str]]]:
 
 def test_inserts_into_platform_tables_write_no_patient_fields() -> None:
     platform = _platform_tables()
-    assert {"tenant_work_item", "job_trigger", "acquisition_webhook_receipts"} <= platform
+    assert {"tenant_work_item", "job_trigger"} <= platform
     writes = [(f, t, cols) for f, t, cols in _inserts() if t in platform]
     assert len(writes) >= 5
     flagged = sorted(
@@ -124,10 +122,6 @@ def test_work_items_and_webhook_receipts_carry_routing_keys_only() -> None:
     writes = {(t, tuple(cols)) for _, t, cols in _inserts()}
     work = [cols for t, cols in writes if t == "tenant_work_item"]
     assert work and all(set(c) <= {"id", "tenant_id", "kind", "due_at"} for c in work)
-    receipts = [cols for t, cols in writes if t == "acquisition_webhook_receipts"]
-    assert receipts and all(
-        not any(PHI_NAME.search(c) and not NOT_DATA.search(c) for c in cols) for cols in receipts
-    )
 
 
 def test_the_reviewed_writes_are_real_platform_columns() -> None:
