@@ -39,3 +39,115 @@
 .az .button {
   border-radius: 8px;
 }
+
+/* ---- Our own structure: a deep blue side rail, one icon colour, pill states ---------------- */
+.az {
+  --az-font: "Public Sans", "Segoe UI Variable Text", system-ui, -apple-system, Arial, sans-serif;
+  --az-canvas: #eef3f9;
+  --rail: #0d2a4d;
+  --rail-hover: rgb(255 255 255 / 0.08);
+  --rail-current: rgb(255 255 255 / 0.16);
+  --rail-text: #e6eefa;
+}
+
+.az-top {
+  background: var(--az-surface);
+  border-bottom: 0;
+  box-shadow: 0 1px 0 var(--az-rule), 0 6px 18px rgb(13 42 77 / 0.05);
+}
+
+.az-crumbs li + li::before {
+  content: "›";
+}
+
+.az-side {
+  margin: 0;
+  background: var(--rail);
+  border-right: 0;
+  color: var(--rail-text);
+}
+
+.az-project {
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+
+.az-project strong,
+.az-project select {
+  color: #fff;
+}
+
+.az-project-tile,
+.az-title-tile {
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3d8bf0, #0b5cad);
+}
+
+.az-hubs {
+  padding: 12px 10px;
+}
+
+.az-hubs > li[data-open="true"] {
+  background: none;
+}
+
+.az-hub {
+  height: 42px;
+  border-radius: 10px;
+  color: var(--rail-text);
+}
+
+.az-hub:hover,
+.az-pages a:hover {
+  background: var(--rail-hover);
+}
+
+.az-hub[aria-current="page"],
+.az-pages a.active {
+  background: var(--rail-current);
+  color: #fff;
+}
+
+.az-hub-icon,
+.az-hub-icon[data-area] {
+  width: 22px;
+  height: 22px;
+  background: none;
+  color: #8cc0f5;
+}
+
+.az-hub-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.az-pages a {
+  border-radius: 10px;
+  color: var(--rail-text);
+}
+
+.az-collapse {
+  color: var(--rail-text);
+}
+
+.az .ad-card,
+.az .panel {
+  border: 1px solid var(--az-rule);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(13 42 77 / 0.04);
+}
+
+.az .ws-chip {
+  border-radius: 999px;
+}
+
+.az .button {
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.az .ws-main .panel h1,
+.az .az-main h1 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
