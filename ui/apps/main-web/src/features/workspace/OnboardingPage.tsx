@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import { useToast } from "@connect/ui-web";
 
 import { messageOf } from "../../lib/api";
-import { EmployeeIcon } from "../employees/EmployeeIcon";
 import { fetchOnboarding, requestGoLive, skipSection, type Onboarding, type Section } from "./api";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { Loading } from "./Loading";
@@ -150,10 +149,6 @@ export function OnboardingPage() {
           <Link className="button" to={sectionPath[next.key] ?? "/app/setup"}>
             {data.completed === 0 ? "Start setup" : "Continue setup"}
           </Link>
-        ) : finished ? (
-          <Link className="button" to="/app/employees">
-            View AI employees
-          </Link>
         ) : null}
       </div>
 
@@ -168,7 +163,7 @@ export function OnboardingPage() {
                 <p className="ad-muted">
                   {finished
                     ? "Everything is done. You can change any of it at any time."
-                    : "Finish these to hire an AI employee. Your progress is saved as you go."}
+                    : "Finish these to get set up. Your progress is saved as you go."}
                 </p>
               </div>
             </div>
@@ -273,25 +268,6 @@ export function OnboardingPage() {
         </div>
 
         <aside className="ws-stack">
-          <section className="ad-card ad-card-pad ws-side-card" aria-labelledby="team-title">
-            <h2 id="team-title">AI employees</h2>
-            <p className="ad-muted">
-              {finished
-                ? "Your setup is done. Hire your first AI employee."
-                : "Available to hire once your setup is done."}
-            </p>
-            <div className="ws-person">
-              <EmployeeIcon who="outbound_sales" />
-              <div>
-                <strong>Sam</strong>
-                <span>Outbound Sales</span>
-              </div>
-            </div>
-            <Link className={finished ? "button" : "button button-secondary"} to="/app/employees">
-              View AI employees
-            </Link>
-          </section>
-
           {inSetup && canManage ? (
             <section className="ad-card ad-card-pad ws-side-card" aria-labelledby="golive-title">
               <h2 id="golive-title">Go live</h2>

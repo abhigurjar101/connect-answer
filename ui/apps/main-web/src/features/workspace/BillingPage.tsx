@@ -201,8 +201,7 @@ export function BillingPage() {
     <section className="panel">
       <h1>Billing</h1>
       <p className="lede">
-        Your plan, the card we charge each month, and your invoices. AI employees you hire are
-        charged separately, each on the day you hired it.
+        Your plan, the card we charge each month, and your invoices.
       </p>
 
       {data === null ? (
