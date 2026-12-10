@@ -48,8 +48,6 @@ connect-load = "connect.hosts.load.main:main"
 connect-bff = "connect.hosts.bff.app:main"
 connect-continuous-worker = "connect.hosts.continuous_worker.main:main"
 connect-workflow-worker = "connect.hosts.workflow_worker.main:main"
-connect-intelligence = "connect.hosts.intelligence.app:main"
-connect-intelligence-replay = "connect.hosts.intelligence.replay:main"
 connect-hl7-listener = "connect.hosts.hl7_listener.main:main"
 
 [build-system]

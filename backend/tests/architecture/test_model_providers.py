@@ -53,7 +53,6 @@ PATIENT_DATA_HOSTS = {
     "hosts/ai_agents.py": "ai_agents",
     "hosts/copilot.py": "copilot",
     "hosts/compliance.py": "compliance",
-    "hosts/scribe.py": "scribe",
     "hosts/orderdesk.py": "orders",
 }
 

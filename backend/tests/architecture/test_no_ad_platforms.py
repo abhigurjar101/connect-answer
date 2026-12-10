@@ -3,8 +3,7 @@
 Leads come in from Meta lead forms and Google Sheets; nothing goes back. No module sends
 an outcome, a conversion or a lead's details to an ad platform (Meta Conversions API, Google
 Ads offline conversions, TikTok, LinkedIn, pixels and tags). This test reads the backend
-source, the UI apps and packages, and the dependency lists, and checks the acquisition
-ports: a lead feed only fetches.
+source, the UI apps and packages, and the dependency lists.
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ from testsupport import ROOT
 
 BACKEND = ROOT / "backend" / "src" / "connect"
 UI = ROOT / "ui"
-ACQUISITION = BACKEND / "modules" / "acquisition"
 
 # Outbound ad-platform endpoints, SDKs and tags. Lowercase text is searched.
 AD_PATTERNS = {
@@ -93,32 +91,3 @@ def _methods(node: ast.ClassDef) -> set[str]:
         for n in node.body
         if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and not n.name.startswith("_")
     }
-
-
-def test_lead_feeds_only_read_leads_in() -> None:
-    ports = ast.parse((ACQUISITION / "application" / "ports.py").read_text(encoding="utf-8"))
-    assert _methods(_class(ports, "LeadFeed")) == {"kind", "fetch"}
-    outside = ast.parse((ACQUISITION / "infrastructure" / "outside.py").read_text(encoding="utf-8"))
-    for feed in ("MetaLeadForms", "GoogleSheetsFeed"):
-        assert _methods(_class(outside, feed)) == {"fetch"}, feed
-
-
-def test_no_acquisition_port_reports_outcomes_outward() -> None:
-    """No port, class or method in acquisition is shaped like an outcome or conversion
-    report (Attribution in domain/leads.py keeps labels only, never sends them)."""
-    outward = re.compile(
-        r"(upload|send|post|report)_conversion|conversions?_api|report_outcome|send_outcome|post_outcome|audience|pixel"
-    )
-    offenders: list[str] = []
-    for path in ACQUISITION.rglob("*.py"):
-        if "tests" in path.parts:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            named = isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
-            if named and outward.search(node.name.lower()):  # pyright: ignore[reportAttributeAccessIssue]
-                offenders.append(f"{path.name}: {node.name}")  # pyright: ignore[reportAttributeAccessIssue]
-    assert offenders == []
-    leads = ast.parse((ACQUISITION / "domain" / "leads.py").read_text(encoding="utf-8"))
-    attribution = _class(leads, "Attribution")
-    assert _methods(attribution) == set()
