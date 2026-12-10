@@ -1,0 +1,184 @@
+/* The classic patient pages. Every rule is under .ca-classic and starts with .pt-. */
+
+.ca-classic .pt-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.ca-classic .pt-filter-row > .cc-field {
+  flex: 1 1 150px;
+  min-width: 140px;
+}
+
+.ca-classic .pt-filter-more {
+  border-top: 1px solid var(--cc-border);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.ca-classic .pt-nodata {
+  padding: 32px;
+  text-align: center;
+  color: var(--cc-muted);
+}
+
+.ca-classic .pt-result {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .pt-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  background: var(--cc-alice);
+  padding: 4px 8px;
+}
+
+.ca-classic .pt-result-icon {
+  color: var(--cc-icon);
+}
+
+.ca-classic .pt-status {
+  border-radius: 10px;
+  padding: 1px 8px;
+  background: var(--cc-success);
+  color: var(--cc-white);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ca-classic .pt-status-off {
+  background: var(--cc-error);
+}
+
+.ca-classic .pt-info {
+  padding: 6px 8px;
+}
+
+.ca-classic .pt-order-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.ca-classic .pt-orders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0 0 18px;
+}
+
+.ca-classic .pt-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border-left: 3px solid var(--cc-icon);
+  padding: 2px 8px;
+}
+
+.ca-classic .pt-muted {
+  color: var(--cc-muted);
+  margin: 4px 0;
+}
+
+.ca-classic .pt-section {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .pt-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cc-blue);
+  font-weight: 700;
+  font-size: 14px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .pt-section-head .pt-space {
+  flex: 1;
+}
+
+.ca-classic .pt-alert-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--cc-warning);
+  background: #fff8e6;
+  color: var(--cc-warning);
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  border-radius: var(--cc-radius);
+  font-weight: 600;
+}
+
+.ca-classic .pt-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--cc-border);
+}
+
+.ca-classic .pt-timeline li {
+  position: relative;
+  padding: 4px 0 8px 12px;
+}
+
+.ca-classic .pt-timeline li::before {
+  content: "";
+  position: absolute;
+  left: -19px;
+  top: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cc-icon);
+}
+
+.ca-classic .pt-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .pt-totals > div {
+  background: var(--cc-card);
+  border-radius: var(--cc-radius);
+  padding: 6px 12px;
+}
+
+.ca-classic .pt-totals b {
+  display: block;
+  font-size: 16px;
+  color: var(--cc-blue);
+}
+
+.ca-classic .pt-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-classic .pt-table th,
+.ca-classic .pt-table td {
+  border: 1px solid var(--cc-grid-border);
+  padding: 4px 6px;
+  text-align: left;
+}
+
+.ca-classic .pt-table th {
+  background: var(--cc-grid-head);
+}

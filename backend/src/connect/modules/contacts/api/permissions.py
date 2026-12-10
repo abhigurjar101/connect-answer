@@ -1,0 +1,22 @@
+"""What each contacts route asks of the person (the tenant permission catalog, D35)."""
+
+from connect.platform.auth.permissions import needs
+from connect.platform.security.catalog import (
+    CONTACTS_CHANGE,
+    CONTACTS_MERGE,
+    CONTACTS_OUTBOUND_CHANGE,
+    CONTACTS_PATIENT_PROFILE_CHANGE,
+    CONTACTS_PATIENT_PROFILE_SEE,
+    CONTACTS_SEE,
+    CONTACTS_SETTINGS_CHANGE,
+    Level,
+)
+
+SEE = needs(CONTACTS_SEE, Level.READ)
+CHANGE = needs(CONTACTS_CHANGE, Level.WRITE)
+MERGE = needs(CONTACTS_MERGE, Level.WRITE)
+SEE_PROFILE = needs(CONTACTS_PATIENT_PROFILE_SEE, Level.READ)
+CHANGE_PROFILE = needs(CONTACTS_PATIENT_PROFILE_CHANGE, Level.WRITE)
+SEE_SETTINGS = needs(CONTACTS_SETTINGS_CHANGE, Level.READ)
+CHANGE_SETTINGS = needs(CONTACTS_SETTINGS_CHANGE, Level.WRITE)
+CHANGE_OUTBOUND = needs(CONTACTS_OUTBOUND_CHANGE, Level.WRITE)

@@ -13,11 +13,15 @@ from uuid import UUID
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.modules.tenants.application.custom_roles import Roles
 from connect.modules.tenants.application.people import People
 from connect.modules.tenants.application.permissions import PersonPermissions
 from connect.modules.tenants.application.setup import Actor, OrganizationSetup
+from connect.modules.tenants.application.setup_ports import HealthcareSetupSource
+from connect.modules.tenants.application.staff_profiles import StaffProfiles
 from connect.modules.tenants.infrastructure.module_repository import SqlModuleStore
 from connect.modules.tenants.infrastructure.permission_repository import SqlPermissionStore
+from connect.modules.tenants.infrastructure.role_repository import SqlRoleStore
 from connect.modules.tenants.infrastructure.setup_repository import (
     SqlBranchStore,
     SqlInvitationStore,
@@ -26,6 +30,7 @@ from connect.modules.tenants.infrastructure.setup_repository import (
     SqlSkipStore,
     SqlTenantLifecycle,
 )
+from connect.modules.tenants.infrastructure.staff_profile_repository import SqlStaffProfileStore
 from connect.platform.auth.dependencies import get_principal, get_request_settings
 from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import PermissionDeniedError, ServiceUnavailableError
@@ -38,6 +43,7 @@ from connect.platform.tenancy.context import apply_session_context, role_enforce
 from connect.platform.tenancy.directory import ModuleAccess, PeopleDirectory
 
 PeopleDirectoryFactory = Callable[[AsyncSession], PeopleDirectory]
+HealthcareSetupFactory = Callable[[AsyncSession], HealthcareSetupSource]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +51,10 @@ class TenantRuntime:
     """Built once per process by the host."""
 
     people_directory: PeopleDirectoryFactory
+    # What the other modules hold of a medical organization's setup (order types,
+    # doctors, payers, fee schedules, code catalogs), on the tenant's session. None:
+    # Healthcare Core readiness shows nothing set up.
+    healthcare_setup: HealthcareSetupFactory | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +65,8 @@ class SetupHandlers:
     people: People
     permissions: PersonPermissions
     modules: ModuleAccess
+    roles: Roles
+    staff_profiles: StaffProfiles
 
 
 def build_setup_handlers(
@@ -64,6 +76,7 @@ def build_setup_handlers(
     actor: Actor,
     tenant_id: UUID,
     directory: PeopleDirectory,
+    healthcare: HealthcareSetupFactory | None = None,
 ) -> SetupHandlers:
     # People and their invitations live in the organization's own database (D30); so do
     # the invitation emails it queues. Setup's notices to staff stay on the control plane.
@@ -72,17 +85,21 @@ def build_setup_handlers(
     outbox = SqlOutbox(session)
     # Changes to who belongs and what they may do go in the organization's audit log.
     audit = SqlAuditLog(tenant_session)
+    roles = SqlRoleStore(tenant_session)
+    branches = SqlBranchStore(tenant_session)
     return SetupHandlers(
         actor=actor,
         tenant_id=tenant_id,
         setup=OrganizationSetup(
             tenants=SqlTenantLifecycle(session),
             profiles=SqlProfileStore(tenant_session),
-            branches=SqlBranchStore(tenant_session),
+            branches=branches,
             skips=SqlSkipStore(tenant_session),
             members=members,
             invitations=invitations,
             outbox=outbox,
+            links=branches,
+            healthcare=healthcare(tenant_session) if healthcare else None,
         ),
         people=People(
             members=members,
@@ -90,11 +107,16 @@ def build_setup_handlers(
             directory=directory,
             outbox=SqlOutbox(tenant_session),
             audit=audit,
+            roles=roles,
         ),
         permissions=PersonPermissions(
             members=members, permissions=SqlPermissionStore(tenant_session), audit=audit
         ),
         modules=SqlModuleStore(session),
+        roles=Roles(roles=roles, audit=audit),
+        staff_profiles=StaffProfiles(
+            profiles=SqlStaffProfileStore(tenant_session), members=members, directory=directory
+        ),
     )
 
 
@@ -137,6 +159,7 @@ async def get_setup_handlers(
                 actor=actor,
                 tenant_id=tenant_id,
                 directory=runtime.people_directory(tenant_session),
+                healthcare=runtime.healthcare_setup,
             )
             await tenant_session.commit()
         await session.commit()

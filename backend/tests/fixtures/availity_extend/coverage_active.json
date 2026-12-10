@@ -1,0 +1,139 @@
+{
+ "identifier": "SBX-COV-0001",
+ "customerIdentifier": "25918",
+ "controlNumber": "75206414553",
+ "status": "Complete",
+ "statusCode": "4",
+ "createdDate": "2026-12-08T14:29:25.000+0000",
+ "updatedDate": "2026-12-08T14:29:25.000+0000",
+ "expirationDate": "2026-12-09T14:29:25.000+0000",
+ "asOfDate": "2026-12-08'}}",
+ "requestedServiceTypes": [
+  {
+   "code": "30",
+   "value": "Health Benefit Plan Coverage"
+  }
+ ],
+ "subscriber": {
+  "firstName": "Michael",
+  "lastName": "Smith",
+  "memberIdentifier": "MBR1001"
+ },
+ "patient": {
+  "firstName": "Michael",
+  "lastName": "Smith",
+  "subscriberRelationship": "Self",
+  "subscriberRelationshipCode": "18",
+  "gender": "Male",
+  "genderCode": "M",
+  "birthDate": "1985-03-12",
+  "isUpdateYourRecordsRequired": false,
+  "address": {
+   "line1": "456 Medical Center Dr",
+   "city": "LakeLand",
+   "state": "Florida",
+   "stateCode": "FL",
+   "zipCode": "32205"
+  }
+ },
+ "payer": {
+  "payerIdentifier": "EGCH01",
+  "name": "Evergreen Choice Health",
+  "payerResponseName": "Evergreen Choice Health",
+  "payerResponseIdentifier": "953123499",
+  "isThirdPartyAdministrator": false
+ },
+ "requestingProvider": {
+  "type": "Institutional",
+  "typeCode": "H",
+  "role": "Attending",
+  "roleCode": "AT",
+  "lastName": "Availity Clinic",
+  "npi": "2154879631",
+  "placeOfService": "Office",
+  "placeOfServiceCode": "11"
+ },
+ "plans": [
+  {
+   "status": "Active Coverage",
+   "statusCode": "1",
+   "planName": "Evergreen Choice Health POS II (PPO)",
+   "groupNumber": "GRP-SAMPLE-001",
+   "groupName": "Northwind Technologies Employee Benefits Plan",
+   "eligibilityStartDate": "2022-01-01T00:00:00.000+0000",
+   "coverageStartDate": "2022-01-01T00:00:00.000+0000",
+   "coverageEndDate": "9999-12-31T00:00:00.000+0000",
+   "insuranceType": "Point of Service (POS)",
+   "insuranceTypeCode": "PS",
+   "description": "Open Access MC",
+   "benefits": [
+    {
+     "name": "Health Benefit Plan Coverage",
+     "type": "30",
+     "status": "Active Coverage",
+     "statusCode": "1",
+     "amounts": {
+      "coPayment": {
+       "inNetwork": [
+        {
+         "amount": "40.00",
+         "units": "USD",
+         "amountTimePeriod": "Visit",
+         "amountTimePeriodCode": "27",
+         "level": "Individual",
+         "levelCode": "IND",
+         "authorizationRequired": false,
+         "placeOfService": "Office",
+         "placeOfServiceCode": "11"
+        }
+       ]
+      },
+      "outOfPocket": {
+       "inNetwork": [
+        {
+         "amount": "2100.00",
+         "units": "USD",
+         "amountTimePeriod": "Year to Date",
+         "amountTimePeriodCode": "24",
+         "remaining": "2900.00",
+         "remainingTimePeriod": "Remaining",
+         "remainingTimePeriodCode": "29",
+         "total": "5000.00",
+         "totalTimePeriod": "Calendar Year",
+         "totalTimePeriodCode": "23",
+         "level": "Individual",
+         "levelCode": "IND",
+         "authorizationRequired": false,
+         "placeOfService": "Office",
+         "placeOfServiceCode": "11"
+        }
+       ]
+      },
+      "deductibles": {
+       "inNetwork": [
+        {
+         "amount": "1500.00",
+         "units": "USD",
+         "amountTimePeriod": "Year to Date",
+         "amountTimePeriodCode": "24",
+         "remaining": "0.00",
+         "remainingTimePeriod": "Remaining",
+         "remainingTimePeriodCode": "29",
+         "total": "1500.00",
+         "totalTimePeriod": "Calendar Year",
+         "totalTimePeriodCode": "23",
+         "level": "Individual",
+         "levelCode": "IND",
+         "authorizationRequired": false,
+         "placeOfService": "Office",
+         "placeOfServiceCode": "11"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "hasHRAInformation": false
+}

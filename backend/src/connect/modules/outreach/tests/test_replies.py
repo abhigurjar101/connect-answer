@@ -2,15 +2,22 @@
 """Replies: what each one means, what it does to the lead, and the Hot leads list."""
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
+from structlog.testing import capture_logs
 
 from connect.integrations.ports import InboxMessage, MailboxAuthError, ReadDenied
 from connect.modules.outreach.domain.replies import classify, lead_status_after
 from connect.modules.outreach.domain.template import clean_template
 from connect.modules.outreach.tests.fakes import OWNER, TENANT, World
 from connect.modules.outreach.tests.test_sending import _ready
-from connect.platform.common.errors import ConflictError, NotFoundError, ValidationError
+from connect.platform.common.errors import (
+    ConflictError,
+    NotFoundError,
+    ServiceUnavailableError,
+    ValidationError,
+)
 
 
 def _kind(snippet: str, *, subject: str = "Re: Quick question", sender: str = "lee@acme.test"):  # type: ignore[no-untyped-def]
@@ -175,6 +182,43 @@ async def test_a_broken_connection_asks_for_a_new_sign_in() -> None:
     world.google.read_error = MailboxAuthError("Connect again.")
     await world.reader.check(TENANT)
     assert world.mailboxes.rows[TENANT].state == "needs_reconnect"
+
+
+def _sent_folder_fails(world: World, error: Exception) -> None:
+    real = world.google.inbox_since
+
+    def reading(**kwargs: Any) -> list[InboxMessage]:
+        if kwargs.get("folder") == "sent":
+            raise error
+        return real(**kwargs)
+
+    world.google.inbox_since = reading  # type: ignore[method-assign]
+
+
+async def test_a_sent_folder_that_cannot_be_reached_leaves_the_check_to_do_again() -> None:
+    world = await _sent_world()
+    before = world.mailboxes.rows[TENANT].replies_checked_at
+    _sent_folder_fails(world, ServiceUnavailableError("Google could not be reached."))
+    # The background pass hears of it, and the window is read again next time.
+    with pytest.raises(ServiceUnavailableError):
+        await world.reader.check(TENANT)
+    assert world.mailboxes.rows[TENANT].replies_checked_at == before
+
+
+async def test_a_sent_folder_that_may_not_be_read_is_logged_and_the_check_goes_on() -> None:
+    world = await _sent_world()
+    _reply(world, 0, "Thanks for reaching out, but we are fine.")
+    _sent_folder_fails(world, MailboxAuthError("The sent folder may not be read."))
+    with capture_logs() as logs:
+        result = await world.reader.check(TENANT)
+    assert result.found == 1
+    assert world.mailboxes.rows[TENANT].replies_checked_at is not None
+    assert {
+        "event": "outreach.team_replies_unread",
+        "tenant_id": str(TENANT),
+        "error": "MailboxAuthError",
+        "log_level": "warning",
+    } in logs
 
 
 async def test_no_check_before_anything_was_sent() -> None:

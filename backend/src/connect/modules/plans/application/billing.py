@@ -25,6 +25,7 @@ from connect.modules.plans.domain.billing import (
     format_money,
     validate_plan,
 )
+from connect.modules.plans.domain.employees import CATALOG, Employee, find_employee
 from connect.platform.common.errors import (
     ConflictError,
     NotFoundError,
@@ -54,6 +55,18 @@ class Account:
     tenant: TenantLabel
     subscription: Subscription | None
     card: Card | None
+
+
+@dataclass(frozen=True, slots=True)
+class SwitchedEmployee:
+    """An AI employee Connect Answer switches on for a client, and whether it is on."""
+
+    employee: Employee
+    subscription: Subscription | None
+
+    @property
+    def on(self) -> bool:
+        return self.subscription is not None and self.subscription.gives_access
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,6 +302,77 @@ class BillingDesk:
             now=now,
         )
         return updated
+
+    # AI employees switched on for a client
+
+    async def employees(self, actor: BillingActor, tenant_id: UUID) -> list[SwitchedEmployee]:
+        """The AI employees that are switched on from here, for one organization."""
+        actor.require("billing.read")
+        await self._tenant(tenant_id)
+        held = {item.item: item for item in await self._subscriptions.employees(tenant_id)}
+        return [
+            SwitchedEmployee(employee=employee, subscription=held.get(employee.key))
+            for employee in CATALOG
+            if employee.by_admin
+        ]
+
+    async def switch_employee(
+        self, actor: BillingActor, tenant_id: UUID, key: str, *, on: bool, reason: str
+    ) -> list[SwitchedEmployee]:
+        """Switch an AI employee on or off for one organization. Nothing is charged here:
+        what the client pays for it is agreed with that client outside this system."""
+        actor.require("billing.manage")
+        why = clean_reason(reason)
+        tenant = await self._tenant(tenant_id)
+        employee = find_employee(key)
+        if employee is None or not employee.by_admin:
+            raise NotFoundError("AI employee not found")
+        if not employee.available:
+            raise ConflictError(f"{employee.name} is not ready yet")
+        current = await self._subscriptions.get(tenant_id, employee.key)
+        is_on = current is not None and current.gives_access
+        if is_on == on:
+            raise ConflictError(
+                f"{employee.name} is already switched {'on' if on else 'off'} for this organization"
+            )
+        now = self._clock()
+        if on:
+            plan = await self._plans.by_key(employee.key)
+            if plan is None or plan.kind != "employee":
+                raise ConflictError(f"{employee.name} has no plan row; run the migrations")
+            await self._subscriptions.save(
+                Subscription(
+                    tenant_id=tenant_id,
+                    plan_id=plan.id,
+                    plan_name=f"{employee.name} ({employee.role})",
+                    status="active",
+                    # Fixed at zero, so the monthly run moves it on without an invoice.
+                    monthly_price_cents=0,
+                    started_at=now,
+                    trial_ends_at=None,
+                    next_charge_at=now,
+                    retry_at=None,
+                    failed_attempts=0,
+                    last_attempt_at=None,
+                    canceled_at=None,
+                    item=employee.key,
+                ),
+                now=now,
+            )
+        else:
+            assert current is not None
+            await self._subscriptions.save(
+                replace(current, status="canceled", canceled_at=now, retry_at=None), now=now
+            )
+        await self._record(
+            actor,
+            action="employee.switched_on" if on else "employee.switched_off",
+            tenant_id=tenant_id,
+            subject=f"{tenant.name} ({tenant.code}): {employee.name}",
+            reason=why,
+            now=now,
+        )
+        return await self.employees(actor, tenant_id)
 
     # Invoices
 

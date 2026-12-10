@@ -7,6 +7,8 @@ their own administrator checks; this is the first gate.
 from connect.platform.auth.permissions import needs
 from connect.platform.security.catalog import (
     SALES_AGENT_BRAIN,
+    SALES_AGENT_CAMPAIGNS,
+    SALES_AGENT_CAMPAIGNS_APPROVE,
     SALES_AGENT_EMAILS,
     SALES_AGENT_LEADS,
     SALES_AGENT_MAILBOX,
@@ -33,3 +35,6 @@ SEE_REPLIES = needs(SALES_AGENT_REPLIES, Level.READ)
 CHANGE_REPLIES = needs(SALES_AGENT_REPLIES, Level.WRITE)
 SEE_REPORTS = needs(SALES_AGENT_REPORTS, Level.READ)
 CHANGE_REPORTS = needs(SALES_AGENT_REPORTS, Level.WRITE)
+SEE_CAMPAIGNS = needs(SALES_AGENT_CAMPAIGNS, Level.READ)
+CHANGE_CAMPAIGNS = needs(SALES_AGENT_CAMPAIGNS, Level.WRITE)
+APPROVE_CAMPAIGNS = needs(SALES_AGENT_CAMPAIGNS_APPROVE, Level.WRITE)

@@ -1,0 +1,91 @@
+{
+ "userMessage": "Your request was invalid.",
+ "developerMessage": "The request was invalid. See the 'errors' property for details.",
+ "reasonCode": 0,
+ "statusCode": 400,
+ "errors": [
+  {
+   "field": "patient.conditionCode",
+   "errorMessage": "Enter a valid Patient Condition.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "procedures.serviceQuantity",
+   "errorMessage": "Enter a valid Procedure Service Quantity. Quantity cannot exceed 9999999.99.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "procedures.serviceQuantityTypeCode",
+   "errorMessage": "Enter a valid Procedure Service Quantity Type.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "renderingProviders",
+   "errorMessage": "Enter at least one Service Provider and one Facility.",
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "requestingProvider.addressLine1",
+   "errorMessage": "Enter a valid mailing address from 2 to 55 characters in length.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "requestingProvider.city",
+   "errorMessage": "Enter a valid city name from 2 to 30 characters in length.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "requestingProvider.specialtyCode",
+   "errorMessage": "Enter a valid Requesting Provider Specialty.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "requestingProvider.stateCode",
+   "errorMessage": "This field is required.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "requestingProvider.submitterId",
+   "errorMessage": "Enter a valid Submitter ID.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "requestingProvider.zipCode",
+   "errorMessage": "Enter a valid ZIP code containing five numeric digits. The four-digit extension is optional and must also be numeric.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "serviceLevelCode",
+   "errorMessage": "Enter a valid Level Of Service.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "toDate",
+   "errorMessage": "Enter a valid date. The date cannot be prior to the From Date, prior to 12 months in the past and after 24 months from now.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  }
+ ]
+}

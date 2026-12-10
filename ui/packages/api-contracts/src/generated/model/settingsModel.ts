@@ -46,4 +46,6 @@ export interface SettingsModel {
   /** @maxItems 10 */
   report_emails?: string[];
   weekly_report?: boolean;
+  /** @maxItems 7 */
+  send_days?: number[];
 }

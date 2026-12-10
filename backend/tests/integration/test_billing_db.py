@@ -104,7 +104,21 @@ async def _save_card(
 async def test_the_placeholder_plans_exist(app_session: AsyncSession) -> None:
     await _as_staff(app_session)
     plans = await SqlPlanStore(app_session).list()
-    assert [item.key for item in plans] == ["starter", "business", "enterprise", "outbound_sales"]
+    assert [item.key for item in plans] == [
+        "starter",
+        "business",
+        "enterprise",
+        "outbound_sales",
+        "intake",
+        "eligibility",
+        "acquisition",
+        "resupply",
+        "scribe",
+        "insurance_agent",
+        "appointment_agent",
+        "communication_agent",
+        "summary_agent",
+    ]
     assert all(item.active for item in plans)
 
 

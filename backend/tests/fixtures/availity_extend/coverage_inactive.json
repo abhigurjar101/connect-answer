@@ -1,0 +1,133 @@
+{
+ "identifier": "SBX-COV-0002",
+ "customerIdentifier": "25918",
+ "controlNumber": "75206414554",
+ "status": "Complete",
+ "statusCode": "4",
+ "createdDate": "2026-12-08T14:29:28.000+0000",
+ "updatedDate": "2026-12-08T14:29:28.000+0000",
+ "expirationDate": "2026-12-09T14:29:28.000+0000",
+ "asOfDate": "2026-12-08'}}",
+ "requestedServiceTypes": [
+  {
+   "code": "30",
+   "value": "Health Benefit Plan Coverage"
+  }
+ ],
+ "subscriber": {
+  "firstName": "Sarah",
+  "middleName": "L",
+  "lastName": "Johnson",
+  "memberIdentifier": "MBR1002"
+ },
+ "patient": {
+  "firstName": "Sarah",
+  "middleName": "L",
+  "lastName": "Johnson",
+  "subscriberRelationship": "Self",
+  "subscriberRelationshipCode": "18",
+  "gender": "Female",
+  "genderCode": "F",
+  "birthDate": "1985-03-12",
+  "isUpdateYourRecordsRequired": true,
+  "address": {
+   "line1": "789 Elm Street",
+   "city": "Orlando",
+   "state": "Florida",
+   "stateCode": "FL",
+   "zipCode": "32801"
+  }
+ },
+ "payer": {
+  "payerIdentifier": "BPHP01",
+  "name": "BluePeak Health Plan",
+  "payerResponseName": "BluePeak Health Plan",
+  "payerResponseIdentifier": "953123500",
+  "isThirdPartyAdministrator": false
+ },
+ "requestingProvider": {
+  "type": "Institutional",
+  "typeCode": "H",
+  "role": "Attending",
+  "roleCode": "AT",
+  "lastName": "Availity Clinic",
+  "npi": "2154879631",
+  "placeOfService": "Office",
+  "placeOfServiceCode": "11"
+ },
+ "plans": [
+  {
+   "status": "Inactive",
+   "statusCode": "6",
+   "groupNumber": "GRP-TERMED-001",
+   "groupName": "BluePeak Standard Benefits",
+   "coverageStartDate": "2019-01-01T00:00:00.000+0000",
+   "coverageEndDate": "2026-06-30T00:00:00.000+0000",
+   "insuranceType": "Preferred Provider Organization (PPO)",
+   "insuranceTypeCode": "PR",
+   "description": "BluePeak Standard PPO - Terminated",
+   "benefits": [
+    {
+     "type": "30",
+     "name": "Health Benefit Plan Coverage",
+     "status": "Inactive",
+     "statusCode": "6",
+     "statusDetails": {
+      "inNetwork": [
+       {
+        "status": "Inactive",
+        "statusCode": "6",
+        "insuranceType": "Preferred Provider Organization (PPO)",
+        "insuranceTypeCode": "PR",
+        "description": "BluePeak Standard PPO - Terminated",
+        "coverageStartDate": "2019-01-01T00:00:00.000+0000",
+        "coverageEndDate": "2026-06-30T00:00:00.000+0000"
+       }
+      ]
+     }
+    },
+    {
+     "type": "98",
+     "name": "Professional (Physician) Visit - Office",
+     "status": "Inactive",
+     "statusCode": "6",
+     "amounts": {
+      "coPayment": {
+       "inNetwork": [
+        {
+         "amount": "40.00",
+         "units": "USD",
+         "amountTimePeriod": "Visit",
+         "amountTimePeriodCode": "27",
+         "level": "Individual",
+         "levelCode": "IND",
+         "insuranceType": "Preferred Provider Organization (PPO)",
+         "insuranceTypeCode": "PR",
+         "placeOfService": "Office",
+         "placeOfServiceCode": "11"
+        }
+       ]
+      },
+      "deductibles": {
+       "inNetwork": [
+        {
+         "amount": "2000.00",
+         "units": "USD",
+         "remaining": "0.00",
+         "total": "2000.00",
+         "amountTimePeriod": "Calendar Year",
+         "amountTimePeriodCode": "23",
+         "level": "Individual",
+         "levelCode": "IND",
+         "insuranceType": "Preferred Provider Organization (PPO)",
+         "insuranceTypeCode": "PR"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "hasHRAInformation": false
+}

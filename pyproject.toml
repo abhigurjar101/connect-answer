@@ -3,7 +3,9 @@ name = "connect-answer-ai"
 version = "0.1.0"
 description = "Connect Answer AI workspace"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "playwright>=1.49",
+]
 
 [tool.uv]
 package = false
@@ -266,6 +268,2184 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Intake domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.intake.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.intake.application",
+    "connect.modules.intake.infrastructure",
+    "connect.modules.intake.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Intake application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.intake.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.intake.infrastructure",
+    "connect.modules.intake.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Intake infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.intake.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.intake.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Intake does not import other modules"
+type = "forbidden"
+source_modules = ["connect.modules.intake"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reference domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.reference.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.reference.application",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reference application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.reference.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reference infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.reference.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.reference.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reference does not import other modules"
+type = "forbidden"
+source_modules = ["connect.modules.reference"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into reference storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Directory domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.directory.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.directory.application",
+    "connect.modules.directory.infrastructure",
+    "connect.modules.directory.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Directory application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.directory.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.directory.infrastructure",
+    "connect.modules.directory.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Directory infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.directory.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.directory.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Directory imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.directory"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into directory storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.directory.infrastructure",
+    "connect.modules.directory.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Coverage domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.coverage.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.coverage.application",
+    "connect.modules.coverage.infrastructure",
+    "connect.modules.coverage.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Coverage application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.coverage.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.coverage.infrastructure",
+    "connect.modules.coverage.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Coverage infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.coverage.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.coverage.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Coverage imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.coverage"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into coverage storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.coverage.infrastructure",
+    "connect.modules.coverage.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Contacts domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.contacts.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.contacts.application",
+    "connect.modules.contacts.infrastructure",
+    "connect.modules.contacts.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Contacts application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.contacts.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.contacts.infrastructure",
+    "connect.modules.contacts.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Contacts infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.contacts.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.contacts.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Contacts imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.contacts"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into contacts storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.contacts.infrastructure",
+    "connect.modules.contacts.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Documents domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.documents.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.documents.application",
+    "connect.modules.documents.infrastructure",
+    "connect.modules.documents.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Documents application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.documents.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.documents.infrastructure",
+    "connect.modules.documents.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Documents infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.documents.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.documents.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Documents imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.documents"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into documents storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.documents.infrastructure",
+    "connect.modules.documents.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Orders domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.orders.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.orders.application",
+    "connect.modules.orders.infrastructure",
+    "connect.modules.orders.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Orders application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.orders.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.orders.infrastructure",
+    "connect.modules.orders.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Orders infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.orders.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.orders.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Orders imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.orders"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into orders storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.orders.infrastructure",
+    "connect.modules.orders.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workqueue domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.workqueue.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.workqueue.application",
+    "connect.modules.workqueue.infrastructure",
+    "connect.modules.workqueue.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workqueue application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.workqueue.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.workqueue.infrastructure",
+    "connect.modules.workqueue.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workqueue infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.workqueue.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.workqueue.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workqueue imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.workqueue"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into workqueue storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.workqueue.infrastructure",
+    "connect.modules.workqueue.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Messaging domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.messaging.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.messaging.application",
+    "connect.modules.messaging.infrastructure",
+    "connect.modules.messaging.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Messaging application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.messaging.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.messaging.infrastructure",
+    "connect.modules.messaging.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Messaging infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.messaging.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.messaging.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Messaging imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.messaging"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into messaging storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.messaging.infrastructure",
+    "connect.modules.messaging.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rules domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.rules.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.rules.application",
+    "connect.modules.rules.infrastructure",
+    "connect.modules.rules.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rules application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.rules.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.rules.infrastructure",
+    "connect.modules.rules.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rules infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.rules.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.rules.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Rules imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.rules"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into rules storage or routes"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.rules.infrastructure",
+    "connect.modules.rules.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workflows domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.workflows.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.workflows.application",
+    "connect.modules.workflows.infrastructure",
+    "connect.modules.workflows.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workflows application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.workflows.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.workflows.infrastructure",
+    "connect.modules.workflows.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workflows infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.workflows.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.workflows.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Workflows imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.workflows"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into workflows"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.workflows",
+]
+
+[[tool.importlinter.contracts]]
+name = "Scheduling domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.scheduling.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.scheduling.application",
+    "connect.modules.scheduling.infrastructure",
+    "connect.modules.scheduling.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Scheduling application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.scheduling.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.scheduling.infrastructure",
+    "connect.modules.scheduling.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Scheduling infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.scheduling.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.scheduling.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Scheduling imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.scheduling"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.inventory",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into scheduling"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.scheduling",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inventory domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.inventory.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.inventory.application",
+    "connect.modules.inventory.infrastructure",
+    "connect.modules.inventory.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inventory application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.inventory.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.inventory.infrastructure",
+    "connect.modules.inventory.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inventory infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.inventory.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.inventory.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inventory imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.inventory"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into inventory"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+]
+forbidden_modules = [
+    "connect.modules.inventory",
+]
+
+[[tool.importlinter.contracts]]
+name = "Billing domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.billing.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.billing.application",
+    "connect.modules.billing.infrastructure",
+    "connect.modules.billing.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Billing application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.billing.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.billing.infrastructure",
+    "connect.modules.billing.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Billing infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.billing.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.billing.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Billing imports no other module but reference types"
+type = "forbidden"
+source_modules = ["connect.modules.billing"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.reference.infrastructure",
+    "connect.modules.reference.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into billing"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+]
+forbidden_modules = [
+    "connect.modules.billing",
+]
+
+[[tool.importlinter.contracts]]
+name = "Resupply domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.resupply.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.resupply.application",
+    "connect.modules.resupply.infrastructure",
+    "connect.modules.resupply.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Resupply application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.resupply.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.resupply.infrastructure",
+    "connect.modules.resupply.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Resupply infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.resupply.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.resupply.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Resupply imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.resupply"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.compliance",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into resupply"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.compliance",
+]
+forbidden_modules = [
+    "connect.modules.resupply",
+]
+
+[[tool.importlinter.contracts]]
+name = "Compliance domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.compliance.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.compliance.application",
+    "connect.modules.compliance.infrastructure",
+    "connect.modules.compliance.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Compliance application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.compliance.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.compliance.infrastructure",
+    "connect.modules.compliance.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Compliance infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.compliance.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.compliance.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Compliance imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.compliance"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into compliance"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+]
+forbidden_modules = [
+    "connect.modules.compliance",
+]
+
+[[tool.importlinter.contracts]]
+name = "CRM domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.crm.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.crm.application",
+    "connect.modules.crm.infrastructure",
+    "connect.modules.crm.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "CRM application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.crm.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.crm.infrastructure",
+    "connect.modules.crm.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "CRM infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.crm.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.crm.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "CRM imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.crm"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into crm"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+]
+forbidden_modules = [
+    "connect.modules.crm",
+]
+
+[[tool.importlinter.contracts]]
+name = "Payables domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.payables.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.payables.application",
+    "connect.modules.payables.infrastructure",
+    "connect.modules.payables.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Payables application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.payables.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.payables.infrastructure",
+    "connect.modules.payables.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Payables infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.payables.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.payables.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Payables imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.payables"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into payables"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+]
+forbidden_modules = [
+    "connect.modules.payables",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reporting domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.reporting.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.reporting.application",
+    "connect.modules.reporting.infrastructure",
+    "connect.modules.reporting.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reporting application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.reporting.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.reporting.infrastructure",
+    "connect.modules.reporting.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reporting infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.reporting.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.reporting.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reporting imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.reporting"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into reporting"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+]
+forbidden_modules = [
+    "connect.modules.reporting",
+]
+
+[[tool.importlinter.contracts]]
+name = "Integrations domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.integrations.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.integrations.application",
+    "connect.modules.integrations.infrastructure",
+    "connect.modules.integrations.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Integrations application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.integrations.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.integrations.infrastructure",
+    "connect.modules.integrations.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Integrations infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.integrations.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.integrations.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Integrations imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.integrations"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into integrations"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+]
+forbidden_modules = [
+    "connect.modules.integrations",
+]
+
+[[tool.importlinter.contracts]]
+name = "Loader domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.loader.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.loader.application",
+    "connect.modules.loader.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "Loader application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.loader.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.loader.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "Loader infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.loader.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Loader imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.loader"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into loader"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+]
+forbidden_modules = [
+    "connect.modules.loader",
+]
+
+[[tool.importlinter.contracts]]
+name = "Portal domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.portal.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.portal.application",
+    "connect.modules.portal.infrastructure",
+    "connect.modules.portal.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Portal application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.portal.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.portal.infrastructure",
+    "connect.modules.portal.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Portal infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.portal.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.portal.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Portal imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.portal"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into portal"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+]
+forbidden_modules = [
+    "connect.modules.portal",
+]
+
+[[tool.importlinter.contracts]]
+name = "Chat domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.chat.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.chat.application",
+    "connect.modules.chat.infrastructure",
+    "connect.modules.chat.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Chat application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.chat.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.modules.chat.infrastructure",
+    "connect.modules.chat.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Chat infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.chat.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.chat.api",
+    "connect.hosts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Chat imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.chat"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+    "connect.modules.portal",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into chat"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+    "connect.modules.portal",
+]
+forbidden_modules = [
+    "connect.modules.chat",
+]
+
+[[tool.importlinter.contracts]]
 name = "Identity domain stays free of frameworks"
 type = "forbidden"
 source_modules = ["connect.modules.identity.domain"]
@@ -318,10 +2498,236 @@ type = "forbidden"
 source_modules = ["connect.modules"]
 forbidden_modules = [
     "connect.integrations.telephony",
+    "connect.integrations.shipping",
+    "connect.integrations.clearinghouse",
+    "connect.integrations.usage",
+    "connect.integrations.partners",
+    "connect.integrations.hl7",
     "connect.integrations.email",
     "connect.integrations.storage",
     "connect.integrations.payments",
     "connect.integrations.external_services",
     "connect.integrations.llm",
+    "connect.integrations.speech",
     "anthropic",
 ]
+
+[[tool.importlinter.contracts]]
+name = "AI usage meter domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.ai.metering.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "connect.platform.persistence",
+    "connect.ai.metering.application",
+    "connect.ai.metering.infrastructure",
+    "connect.ai.metering.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "AI usage meter application stays free of delivery, storage and vendors"
+type = "forbidden"
+source_modules = ["connect.ai.metering.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "connect.platform.persistence",
+    "connect.integrations.llm",
+    "anthropic",
+    "connect.ai.metering.infrastructure",
+    "connect.ai.metering.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Copilot domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.ai.copilot.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "connect.platform.persistence",
+    "connect.integrations",
+    "connect.ai.copilot.application",
+    "connect.ai.copilot.infrastructure",
+    "connect.ai.copilot.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Copilot application stays free of delivery, storage and vendors"
+type = "forbidden"
+source_modules = ["connect.ai.copilot.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "connect.platform.persistence",
+    "connect.integrations.llm",
+    "anthropic",
+    "connect.ai.copilot.infrastructure",
+    "connect.ai.copilot.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Copilot imports no module and no host"
+type = "forbidden"
+source_modules = ["connect.ai.copilot"]
+forbidden_modules = ["connect.hosts", "connect.modules"]
+
+[[tool.importlinter.contracts]]
+name = "AI usage meter imports no module and no host"
+type = "forbidden"
+source_modules = ["connect.ai.metering"]
+forbidden_modules = ["connect.hosts", "connect.modules"]
+
+[[tool.importlinter.contracts]]
+name = "AI agents domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.ai.agents.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "connect.platform.persistence",
+    "connect.integrations",
+    "connect.ai.agents.application",
+    "connect.ai.agents.infrastructure",
+    "connect.ai.agents.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "AI agents application stays free of delivery, storage and vendors"
+type = "forbidden"
+source_modules = ["connect.ai.agents.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "connect.platform.persistence",
+    "connect.integrations.llm",
+    "anthropic",
+    "connect.ai.agents.infrastructure",
+    "connect.ai.agents.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "AI agents import no module and no host"
+type = "forbidden"
+source_modules = ["connect.ai.agents"]
+forbidden_modules = ["connect.hosts", "connect.modules"]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.knowledge.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.knowledge.application",
+    "connect.modules.knowledge.infrastructure",
+    "connect.modules.knowledge.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.knowledge.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.platform.persistence",
+    "connect.integrations.vectors",
+    "connect.modules.knowledge.infrastructure",
+    "connect.modules.knowledge.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.knowledge.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.knowledge.api",
+    "connect.hosts",
+    "connect.integrations.vectors",
+]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.knowledge"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+    "connect.modules.portal",
+    "connect.modules.chat",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into knowledge"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+    "connect.modules.portal",
+    "connect.modules.chat",
+]
+forbidden_modules = [
+    "connect.modules.knowledge",
+]
+

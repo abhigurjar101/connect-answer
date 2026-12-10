@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from connect.modules.outreach.api.dependencies import ClientSales, get_paid_sales
 from connect.modules.outreach.api.permissions import CHANGE_REPLIES, SEE_REPLIES
 from connect.modules.outreach.application.replies import CheckResult
+from connect.modules.outreach.domain.conversation import parse_summary
 from connect.modules.outreach.domain.replies import REPLY_KINDS, Handoff, Reply
 from connect.platform.common.errors import PermissionDeniedError
 
@@ -81,6 +82,19 @@ class LogReplyBody(BaseModel):
     kind: str = Field(max_length=30)
 
 
+class HandoffSummaryModel(BaseModel):
+    """Sam's summary for whoever takes the lead over: who, where, what they said (quoted
+    from the reply), and a suggested next step."""
+
+    who: str
+    org: str
+    said: str
+    quotes: list[str]
+    next_step: str
+    kind: str
+    confidence: float
+
+
 class HandoffResponse(BaseModel):
     id: UUID
     lead_id: UUID
@@ -97,9 +111,12 @@ class HandoffResponse(BaseModel):
     team_replied_at: datetime | None = None
     reminded_at: datetime | None = None
     notified_at: datetime | None = None
+    # Sam's summary with evidence (t_0065), or None.
+    summary: HandoffSummaryModel | None = None
 
     @classmethod
     def of(cls, handoff: Handoff) -> HandoffResponse:
+        found = parse_summary(handoff.summary)
         return cls(
             id=handoff.id,
             lead_id=handoff.lead_id,
@@ -114,6 +131,17 @@ class HandoffResponse(BaseModel):
             team_replied_at=handoff.team_replied_at,
             reminded_at=handoff.reminded_at,
             notified_at=handoff.notified_at,
+            summary=None
+            if found is None
+            else HandoffSummaryModel(
+                who=found.who,
+                org=found.org,
+                said=found.said,
+                quotes=list(found.quotes),
+                next_step=found.next_step,
+                kind=found.kind,
+                confidence=found.confidence,
+            ),
         )
 
 
@@ -163,6 +191,10 @@ async def list_handoffs(
 async def update_handoff(handoff_id: UUID, body: HandoffBody, client: Client) -> HandoffResponse:
     return HandoffResponse.of(
         await client.replies.update_handoff(
-            client.tenant_id, handoff_id, action=body.action, meeting_at=body.meeting_at
+            client.tenant_id,
+            handoff_id,
+            action=body.action,
+            meeting_at=body.meeting_at,
+            by=client.actor.user_id,
         )
     )

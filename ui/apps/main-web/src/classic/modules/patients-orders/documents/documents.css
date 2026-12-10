@@ -1,0 +1,137 @@
+/* Document Management: the patient picker, the file list beside the viewer. */
+
+.ca-classic .po-picker {
+  position: relative;
+}
+
+.ca-classic .po-suggest {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.ca-classic .po-suggest li {
+  padding: 0 8px;
+}
+
+.ca-classic .po-suggest button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 6px 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ca-classic .po-suggest button:hover {
+  background: var(--cc-alice);
+}
+
+.ca-classic .po-split.po-doc-split {
+  grid-template-columns: minmax(0, 41fr) minmax(0, 59fr);
+}
+
+.ca-classic .po-doc-preview {
+  position: relative;
+  border: 1px solid var(--cc-border);
+  min-height: 480px;
+  padding: 8px;
+}
+
+.ca-classic .po-doc-preview iframe {
+  width: 100%;
+  height: calc(100vh - 260px);
+  min-height: 460px;
+  border: 0;
+}
+
+.ca-classic .po-doc-preview img {
+  max-width: 100%;
+}
+
+.ca-classic .po-doc-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: var(--cc-white);
+}
+
+.ca-classic .po-steps {
+  display: flex;
+  gap: 0;
+  margin-bottom: 12px;
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  padding: 12px;
+}
+
+.ca-classic .po-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  color: var(--cc-muted);
+  font-weight: 600;
+}
+
+.ca-classic .po-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.38);
+  color: var(--cc-white);
+  font-size: 12px;
+}
+
+.ca-classic .po-step[data-active] {
+  color: var(--cc-text);
+}
+
+.ca-classic .po-step[data-active] .po-step-dot,
+.ca-classic .po-step[data-done] .po-step-dot {
+  background: var(--cc-blue);
+}
+
+.ca-classic .po-reg {
+  display: grid;
+  grid-template-columns: minmax(220px, 21%) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .ca-classic .po-reg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .po-reg-side {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  padding: 12px;
+}
+
+.ca-classic .po-reg-side h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+.ca-classic .po-reg-side .po-reg-sub {
+  color: var(--cc-blue);
+  font-weight: 700;
+  margin: 12px 0 4px;
+}

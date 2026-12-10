@@ -166,8 +166,73 @@ def test_scheduler_registers_periodic_jobs() -> None:
         "read-replies",
         "send-summaries",
         "run-crawls",
+        "advance-intake",
+        "refresh-medicare-lcds",
+        "refresh-hcpcs-codes",
+        "refresh-icd10-codes",
+        "check-knowledge-sources",
+        "screen-provider-exclusions",
+        "sample-intake-audits",
+        "summarise-intake-quality",
+        "run-eligibility-checks",
+        "recheck-eligibility",
+        "refresh-eligibility-payers",
+        "watch-paperwork",
+        "run-timed-moves",
+        "watch-appointments",
+        "watch-stock",
+        "track-shipments",
+        "run-order-auto-moves",
+        "raise-rental-charges",
+        "submit-claims",
+        "poll-claim-status",
+        "fetch-remittances",
+        "fetch-response-files",
+        "request-claim-status",
+        "raise-plan-instalments",
+        "charge-saved-cards",
+        "release-span-holds",
+        "run-statement-cycles",
+        "send-balance-reminders",
+        "raise-late-fees",
+        "run-resupply",
+        "fetch-usage",
+        "evaluate-compliance",
+        "compliance-upkeep",
+        "read-compliance-reports",
+        "receive-partner-feeds",
+        "send-partner-feeds",
+        "check-mailboxes",
+        "read-lead-mail",
+        "prune-integration-log",
+        "find-quiet-accounts",
+        "send-birthday-greetings",
+        "review-record-retention",
+        "send-due-messages",
+        "send-chat-notices",
         "weekly-reports",
+        "expire-needs-you-items",
+        "remind-due-tasks",
+        "keep-report-trends",
+        "run-scheduled-checks",
+        "clear-loader-batches",
+        "run-loader-batches",
+        "archive-change-trail",
         "purge-outbox",
         "purge-sessions",
         "purge-unverified-signups",
     }
+
+
+def test_a_logged_exception_names_its_type_and_cause_but_not_its_message() -> None:
+    from connect.platform.observability.logging import _error_type_processor  # pyright: ignore[reportPrivateUsage]
+
+    try:
+        try:
+            raise OSError("host=db password=hunter2")
+        except OSError as inner:
+            raise RuntimeError("patient Jane Fake") from inner
+    except RuntimeError:
+        line = _error_type_processor(None, "error", {"event": "x", "exc_info": True})  # type: ignore[arg-type]
+    assert line == {"event": "x", "error_type": "RuntimeError", "error_cause": "OSError"}
+    assert _error_type_processor(None, "info", {"event": "y"}) == {"event": "y"}  # type: ignore[arg-type]

@@ -46,7 +46,9 @@ _CONTROL_TABLES = (
 )
 _PLATFORM_TABLES = (
     "messaging_inbox, messaging_outbox, concierge_leads, concierge_voice_calls, "
-    "tenant_work_item, job_fire, job_trigger, job_tenant_binding, job_definition, dead_letter"
+    "tenant_work_item, job_fire, job_trigger, job_tenant_binding, job_definition, dead_letter, "
+    "ai_usage_call, ai_usage_limit, knowledge_passages, knowledge_changes, knowledge_items, "
+    "knowledge_releases"
 )
 
 

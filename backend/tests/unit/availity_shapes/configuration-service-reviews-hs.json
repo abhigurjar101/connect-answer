@@ -1,0 +1,1828 @@
+{
+ "totalCount": 1,
+ "count": 1,
+ "offset": 0,
+ "limit": 50,
+ "links": {
+  "self": {
+   "href": "https://api.availity.com/v1/configurations?type=service-reviews&subtypeId=HS&payerId=BCBSF"
+  }
+ },
+ "configurations": [
+  {
+   "type": "service-reviews",
+   "subtypeId": "HS",
+   "subtypeValue": "Health Services Review",
+   "payerId": "BCBSF",
+   "payerName": "FLORIDA BLUE",
+   "elements": {
+    "requestTypeCode": {
+     "type": "Enumeration",
+     "label": "Request Type",
+     "order": 0,
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Enter a valid Request Type.",
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "HS",
+       "value": "Health Services Review"
+      }
+     ]
+    },
+    "requestingProvider": {
+     "type": "Object",
+     "order": 1,
+     "elements": {
+      "lastName": {
+       "type": "Text",
+       "label": "Requesting Provider Last Name",
+       "order": 0,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+       "maxLength": 60
+      },
+      "firstName": {
+       "type": "Text",
+       "label": "Requesting Provider First Name",
+       "order": 1,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,35}$",
+       "maxLength": 35
+      },
+      "middleName": {
+       "type": "Unsupported",
+       "label": "Requesting Provider Middle Name",
+       "order": 2,
+       "allowed": false,
+       "required": false
+      },
+      "suffix": {
+       "type": "Unsupported",
+       "label": "Requesting Provider Suffix",
+       "order": 3,
+       "allowed": false,
+       "required": false
+      },
+      "npi": {
+       "type": "Text",
+       "label": "Requesting Provider NPI",
+       "order": 4,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Requesting Provider National Provider Identifier (NPI) containing 10 numeric digits and beginning with a 1, 2, 3, or 4.",
+       "pattern": "^[1-4][0-9]{9}$",
+       "maxLength": 10
+      },
+      "taxId": {
+       "type": "Unsupported",
+       "label": "Requesting Provider Tax ID",
+       "order": 5,
+       "allowed": false,
+       "required": false
+      },
+      "payerAssignedProviderId": {
+       "type": "Text",
+       "label": "Requesting Provider Payer Assigned Provider ID",
+       "order": 6,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Requesting Provider Payer Assigned Provider ID. You can enter up to six characters using only numbers and letters. If available, use the Lookup and Find a Provider buttons if you do not know the ID. For additional information, click the blue question mark next to the field.",
+       "pattern": "^[a-zA-Z0-9]{1,6}$",
+       "maxLength": 6
+      },
+      "submitterId": {
+       "type": "Text",
+       "label": "Submitter ID",
+       "order": 7,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Submitter ID.",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,50}$",
+       "maxLength": 50
+      },
+      "specialtyCode": {
+       "type": "Collection",
+       "label": "Requesting Provider Specialty",
+       "order": 8,
+       "settings": {
+        "codeSetId": "GENALLPRV03"
+       },
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Requesting Provider Specialty.",
+       "values": {
+        "href": "null?list=GENALLPRV03"
+       }
+      },
+      "addressLine1": {
+       "type": "Text",
+       "label": "Requesting Provider Address Line 1",
+       "order": 9,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid mailing address from 2 to 55 characters in length.",
+       "pattern": "^[a-zA-Z0-9\\s!\"&'()+,\\-./;?=%@\\[\\]_{}\\\\|#$]{2,55}$",
+       "maxLength": 55
+      },
+      "addressLine2": {
+       "type": "Text",
+       "label": "Requesting Provider Address Line 2",
+       "order": 10,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid mailing address from 2 to 55 characters in length.",
+       "pattern": "^[a-zA-Z0-9\\s!\"&'()+,\\-./;?=%@\\[\\]_{}\\\\|#$]{2,55}$",
+       "maxLength": 55
+      },
+      "city": {
+       "type": "Text",
+       "label": "Requesting Provider City",
+       "order": 11,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid city name from 2 to 30 characters in length.",
+       "pattern": "^[a-zA-Z0-9\\s!\"&'()+,\\-./;?=%@\\[\\]_{}\\\\|#$]{2,30}$",
+       "maxLength": 30
+      },
+      "stateCode": {
+       "type": "Enumeration",
+       "label": "Requesting Provider State",
+       "order": 12,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "This field is required.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "FL",
+         "value": "Florida"
+        },
+        {
+         "code": "GA",
+         "value": "Georgia"
+        },
+        {
+         "code": "NY",
+         "value": "New York"
+        },
+        {
+         "code": "TX",
+         "value": "Texas"
+        },
+        {
+         "code": "VA",
+         "value": "Virginia"
+        }
+       ]
+      },
+      "zipCode": {
+       "type": "Text",
+       "label": "Requesting Provider ZIP Code",
+       "order": 13,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid ZIP code containing five numeric digits. The four-digit extension is optional and must also be numeric.",
+       "pattern": "^[0-9]{5}((?!0000)[0-9]{4})?$",
+       "maxLength": 9
+      },
+      "contactName": {
+       "type": "Text",
+       "label": "Requesting Provider Contact Name",
+       "order": 14,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+       "maxLength": 60
+      },
+      "phone": {
+       "type": "Text",
+       "label": "Requesting Provider Contact Phone",
+       "order": 15,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid phone number containing 10 numeric digits including area code.",
+       "pattern": "^[0-9]{10}$",
+       "maxLength": 10
+      },
+      "extension": {
+       "type": "Text",
+       "label": "Requesting Provider Contact Extension",
+       "order": 16,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid phone extension containing up to eight numeric digits. This field is optional.",
+       "pattern": "^[0-9]{1,8}$",
+       "maxLength": 8
+      },
+      "fax": {
+       "type": "Text",
+       "label": "Requesting Provider Contact Fax",
+       "order": 17,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid fax number containing 10 numeric digits including area code.",
+       "pattern": "^[0-9]{10}$",
+       "maxLength": 10
+      },
+      "emailAddress": {
+       "type": "Unsupported",
+       "label": "Requesting Provider Contact E-mail",
+       "order": 18,
+       "allowed": false,
+       "required": false
+      },
+      "url": {
+       "type": "Unsupported",
+       "label": "Requesting Provider Contact URL",
+       "order": 19,
+       "allowed": false,
+       "required": false
+      },
+      "roleCode": {
+       "type": "Enumeration",
+       "label": "Provider Type",
+       "order": 20,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Requesting Provider Type",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "FA",
+         "value": "Facility"
+        },
+        {
+         "code": "1P",
+         "value": "Provider"
+        }
+       ]
+      }
+     },
+     "allowed": true,
+     "required": true
+    },
+    "subscriber": {
+     "type": "Object",
+     "order": 2,
+     "elements": {
+      "lastName": {
+       "type": "Text",
+       "label": "Subscriber Last Name",
+       "order": 0,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "requiredWhen": {
+        "patient.subscriberRelationshipCode": {
+         "containedIn": [
+          "01",
+          "19",
+          "G8"
+         ]
+        }
+       },
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+       "maxLength": 60
+      },
+      "firstName": {
+       "type": "Text",
+       "label": "Subscriber First Name",
+       "order": 1,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "requiredWhen": {
+        "patient.subscriberRelationshipCode": {
+         "containedIn": [
+          "01",
+          "19",
+          "G8"
+         ]
+        }
+       },
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,35}$",
+       "maxLength": 35
+      },
+      "middleName": {
+       "type": "Unsupported",
+       "label": "Subscriber Middle Name",
+       "order": 2,
+       "allowed": false,
+       "required": false
+      },
+      "suffix": {
+       "type": "Unsupported",
+       "label": "Subscriber Suffix",
+       "order": 3,
+       "allowed": false,
+       "required": false
+      },
+      "memberId": {
+       "type": "Text",
+       "label": "Subscriber Member ID",
+       "order": 4,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a patient ID that meets one of these criteria: 1) Begins with three character alpha-numeric prefix (no zeros or ones) followed by a maximum of 14 alpha-numeric characters. 2) Begins with R followed by 8 numbers. 3) Begins with H followed by 8 or 10 numbers.",
+       "pattern": "^((?:(?:[A-Za-z2-9]{2}[A-Za-z])|(?:[A-Za-z2-9][A-Za-z][A-Za-z2-9])|(?:[A-QS-Za-qs-z][A-Za-z2-9]{2}))[A-Za-z0-9]{1,14})$|^((R|r)[0-9]{8})$|^((H|h)[0-9]{8})$|^((H|h)[0-9]{10})$",
+       "maxLength": 17
+      }
+     },
+     "allowed": true,
+     "required": true
+    },
+    "patient": {
+     "type": "Object",
+     "order": 3,
+     "elements": {
+      "lastName": {
+       "type": "Text",
+       "label": "Patient Last Name",
+       "order": 0,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+       "maxLength": 60
+      },
+      "firstName": {
+       "type": "Text",
+       "label": "Patient First Name",
+       "order": 1,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,35}$",
+       "maxLength": 35
+      },
+      "middleName": {
+       "type": "Unsupported",
+       "label": "Patient Middle Name",
+       "order": 2,
+       "allowed": false,
+       "required": false
+      },
+      "suffix": {
+       "type": "Unsupported",
+       "label": "Patient Suffix",
+       "order": 3,
+       "allowed": false,
+       "required": false
+      },
+      "birthDate": {
+       "type": "Date",
+       "label": "Patient Date of Birth",
+       "order": 4,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid date that is not in the future.",
+       "min": "1870-01-01T05:00:00.000+00:00",
+       "max": "2026-11-29T04:59:59.999+00:00"
+      },
+      "genderCode": {
+       "type": "Enumeration",
+       "label": "Patient Gender",
+       "order": 5,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Patient Gender.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "F",
+         "value": "Female"
+        },
+        {
+         "code": "M",
+         "value": "Male"
+        },
+        {
+         "code": "U",
+         "value": "Unknown"
+        }
+       ]
+      },
+      "subscriberRelationshipCode": {
+       "type": "Enumeration",
+       "label": "Patient's Relationship to Subscriber",
+       "order": 6,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Relationship to Subscriber.",
+       "defaultValue": {
+        "code": "18",
+        "value": "Self"
+       },
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "18",
+         "value": "Self"
+        },
+        {
+         "code": "01",
+         "value": "Spouse"
+        },
+        {
+         "code": "19",
+         "value": "Child"
+        },
+        {
+         "code": "G8",
+         "value": "Other Relationship"
+        }
+       ]
+      },
+      "conditionCode": {
+       "type": "Enumeration",
+       "label": "Condition",
+       "order": 7,
+       "allowed": false,
+       "required": false,
+       "errorMessage": "Enter a valid Patient Condition.",
+       "allowedWhen": {
+        "serviceTypeCode": {
+         "containedIn": [
+          "12",
+          "18",
+          "11",
+          "56",
+          "42",
+          "44",
+          "74",
+          "AG",
+          "A9",
+          "AD",
+          "AE",
+          "PT"
+         ]
+        }
+       },
+       "requiredWhen": {
+        "serviceTypeCode": {
+         "containedIn": [
+          "12",
+          "18",
+          "11",
+          "42",
+          "44",
+          "74",
+          "AG",
+          "A9",
+          "AD",
+          "AE",
+          "PT"
+         ]
+        }
+       },
+       "mode": "DropDown",
+       "valuesWhen": {
+        "serviceTypeCode": [
+         {
+          "equalTo": "56",
+          "values": [
+           {
+            "code": "01",
+            "value": "Patient was admitted to a hospital"
+           },
+           {
+            "code": "02",
+            "value": "Patient was bed confined before the ambulance service"
+           },
+           {
+            "code": "03",
+            "value": "Patient was bed confined after the ambulance service"
+           },
+           {
+            "code": "04",
+            "value": "Patient was moved by stretcher"
+           }
+          ]
+         },
+         {
+          "containedIn": [
+           "12",
+           "18",
+           "11"
+          ],
+          "values": [
+           {
+            "code": "01",
+            "value": "Patient was admitted to a hospital"
+           },
+           {
+            "code": "02",
+            "value": "Patient was bed confined before the ambulance service"
+           },
+           {
+            "code": "03",
+            "value": "Patient was bed confined after the ambulance service"
+           },
+           {
+            "code": "04",
+            "value": "Patient was moved by stretcher"
+           },
+           {
+            "code": "25",
+            "value": "Item has been prescribed as part of a planned regimen of treatment in patient home"
+           }
+          ]
+         },
+         {
+          "containedIn": [
+           "42",
+           "44",
+           "74",
+           "AG"
+          ],
+          "values": [
+           {
+            "code": "02",
+            "value": "Patient was bed confined before the ambulance service"
+           },
+           {
+            "code": "03",
+            "value": "Patient was bed confined after the ambulance service"
+           },
+           {
+            "code": "04",
+            "value": "Patient was moved by stretcher"
+           },
+           {
+            "code": "05",
+            "value": "Patient was unconscious or in shock"
+           },
+           {
+            "code": "25",
+            "value": "Item has been prescribed as part of a planned regimen of treatment in patient home"
+           }
+          ]
+         },
+         {
+          "containedIn": [
+           "A9",
+           "AD",
+           "AE",
+           "PT"
+          ],
+          "values": [
+           {
+            "code": "10",
+            "value": "Patient is ambulatory"
+           },
+           {
+            "code": "13",
+            "value": "Patient is Confined to a Room or an Area Without Bathroom Facilities"
+           },
+           {
+            "code": "19",
+            "value": "Patient can operate controls"
+           },
+           {
+            "code": "21",
+            "value": "Patient owns equipment"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "prognosisCode": {
+       "type": "Enumeration",
+       "label": "Prognosis",
+       "order": 8,
+       "allowed": false,
+       "required": false,
+       "errorMessage": "Enter a valid Prognosis.",
+       "allowedWhen": {
+        "serviceTypeCode": {
+         "containedIn": [
+          "42",
+          "44",
+          "74"
+         ]
+        }
+       },
+       "requiredWhen": {
+        "serviceTypeCode": {
+         "containedIn": [
+          "42",
+          "44",
+          "74"
+         ]
+        }
+       },
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "6",
+         "value": "Excellent"
+        },
+        {
+         "code": "3",
+         "value": "Fair"
+        },
+        {
+         "code": "4",
+         "value": "Good"
+        },
+        {
+         "code": "2",
+         "value": "Guarded"
+        },
+        {
+         "code": "7",
+         "value": "Less than 6 Months to Live"
+        },
+        {
+         "code": "1",
+         "value": "Poor"
+        },
+        {
+         "code": "8",
+         "value": "Terminal"
+        },
+        {
+         "code": "5",
+         "value": "Very Good"
+        }
+       ]
+      },
+      "medicareCoverage": {
+       "type": "Boolean",
+       "label": "Medicare Coverage",
+       "order": 9,
+       "allowed": false,
+       "required": false,
+       "errorMessage": "Enter a valid Medicare Coverage.",
+       "allowedWhen": {
+        "serviceTypeCode": {
+         "containedIn": [
+          "42",
+          "44",
+          "74"
+         ]
+        }
+       },
+       "requiredWhen": {
+        "serviceTypeCode": {
+         "containedIn": [
+          "42",
+          "44",
+          "74"
+         ]
+        }
+       }
+      }
+     },
+     "allowed": true,
+     "required": true
+    },
+    "serviceTypeCode": {
+     "type": "Enumeration",
+     "label": "Service Type",
+     "order": 4,
+     "settings": {
+      "codeSetId": "278UM03BFO"
+     },
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Enter a valid Service Type.",
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "33",
+       "value": "Chiropractic"
+      },
+      {
+       "code": "12",
+       "value": "Durable Medical Equipment Purchase"
+      },
+      {
+       "code": "18",
+       "value": "Durable Medical Equipment Rental"
+      },
+      {
+       "code": "42",
+       "value": "Home Health Care"
+      }
+     ]
+    },
+    "additionalServiceTypes": {
+     "type": "Unsupported",
+     "label": "Additional Service Types",
+     "order": 5,
+     "allowed": false,
+     "required": false
+    },
+    "placeOfServiceCode": {
+     "type": "Enumeration",
+     "label": "Place of Service",
+     "order": 6,
+     "settings": {
+      "codeSetId": "278UM042BFB"
+     },
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a valid Place of Service.",
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "42",
+       "value": "Ambulance  Air or Water"
+      },
+      {
+       "code": "41",
+       "value": "Ambulance  Land"
+      },
+      {
+       "code": "24",
+       "value": "Ambulatory Surgical Center"
+      },
+      {
+       "code": "25",
+       "value": "Birthing Center"
+      },
+      {
+       "code": "62",
+       "value": "Comprehensive Outpatient Rehabilitation Facility"
+      },
+      {
+       "code": "23",
+       "value": "Emergency Room - Hospital"
+      },
+      {
+       "code": "65",
+       "value": "End Stage Renal Disease Treatment Facility"
+      },
+      {
+       "code": "50",
+       "value": "Federally Qualified Health Center"
+      },
+      {
+       "code": "12",
+       "value": "Home"
+      },
+      {
+       "code": "34",
+       "value": "Hospice"
+      },
+      {
+       "code": "49",
+       "value": "Independent Clinic"
+      },
+      {
+       "code": "81",
+       "value": "Independent Laboratory"
+      },
+      {
+       "code": "57",
+       "value": "Non-resident Substance Abuse Treatment Facility"
+      },
+      {
+       "code": "19",
+       "value": "Off Campus-Outpatient Hospital"
+      },
+      {
+       "code": "11",
+       "value": "Office"
+      },
+      {
+       "code": "22",
+       "value": "On Campus-Outpatient Hospital"
+      },
+      {
+       "code": "01",
+       "value": "Pharmacy"
+      },
+      {
+       "code": "72",
+       "value": "Rural Health Clinic"
+      },
+      {
+       "code": "71",
+       "value": "State or Local Public Health Clinic"
+      },
+      {
+       "code": "20",
+       "value": "Urgent Care Facility"
+      },
+      {
+       "code": "17",
+       "value": "Walk-in Retail Health Clinic"
+      }
+     ]
+    },
+    "fromDate": {
+     "type": "Date",
+     "label": "From Date",
+     "order": 7,
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Enter a valid date. The date cannot be prior to 12 months in the past and after 12 months from now.",
+     "min": "2025-11-28T05:00:00.000+00:00",
+     "max": "2027-11-29T04:59:59.999+00:00"
+    },
+    "toDate": {
+     "type": "Date",
+     "label": "To Date",
+     "order": 8,
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Enter a valid date. The date cannot be prior to the From Date, prior to 12 months in the past and after 24 months from now.",
+     "min": "2025-11-28T05:00:00.000+00:00",
+     "max": "2028-11-29T04:59:59.999+00:00"
+    },
+    "quantity": {
+     "type": "Text",
+     "label": "Quantity",
+     "order": 9,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a valid Quantity. Quantity cannot exceed 9999999.99.",
+     "pattern": "^(0|[1-9][0-9]{0,6})?(\\.[0-9]{1,2})?$",
+     "maxLength": 15
+    },
+    "quantityTypeCode": {
+     "type": "Enumeration",
+     "label": "Quantity Type",
+     "order": 10,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a valid Quantity Type.",
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "DY",
+       "value": "Days"
+      },
+      {
+       "code": "FL",
+       "value": "Units"
+      },
+      {
+       "code": "HS",
+       "value": "Hours"
+      },
+      {
+       "code": "MN",
+       "value": "Month"
+      },
+      {
+       "code": "VS",
+       "value": "Visits"
+      }
+     ]
+    },
+    "transportTypeCode": {
+     "type": "Enumeration",
+     "label": "Transport Type",
+     "order": 14,
+     "allowed": false,
+     "required": false,
+     "errorMessage": "Enter a valid Transport Type.",
+     "allowedWhen": {
+      "serviceTypeCode": {
+       "equalTo": "56"
+      }
+     },
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "I",
+       "value": "Initial Trip"
+      },
+      {
+       "code": "R",
+       "value": "Return Trip"
+      },
+      {
+       "code": "X",
+       "value": "Round Trip"
+      },
+      {
+       "code": "T",
+       "value": "Transfer Trip"
+      }
+     ]
+    },
+    "transportDistance": {
+     "type": "Text",
+     "label": "Transport Distance",
+     "order": 15,
+     "allowed": false,
+     "required": false,
+     "errorMessage": "Enter a valid Transport Distance.",
+     "allowedWhen": {
+      "serviceTypeCode": {
+       "equalTo": "56"
+      }
+     },
+     "pattern": "\\d{0,4}(\\.\\d{0,2})?",
+     "maxLength": 7
+    },
+    "transportPurpose": {
+     "type": "Text",
+     "label": "Transport Purpose",
+     "order": 16,
+     "allowed": false,
+     "required": false,
+     "errorMessage": "Enter a valid Transport Purpose.",
+     "allowedWhen": {
+      "transportTypeCode": {
+       "containedIn": [
+        "I",
+        "R",
+        "T"
+       ]
+      }
+     },
+     "requiredWhen": {
+      "transportTypeCode": {
+       "containedIn": [
+        "I",
+        "R",
+        "T"
+       ]
+      }
+     },
+     "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,80}$",
+     "maxLength": 80
+    },
+    "oxygenFlowRate": {
+     "type": "Unsupported",
+     "label": "Oxygen Flow Rate",
+     "order": 23,
+     "allowed": false,
+     "required": false
+    },
+    "homeHealthStartDate": {
+     "type": "Date",
+     "label": "Home Health Start Date",
+     "order": 28,
+     "allowed": false,
+     "required": false,
+     "errorMessage": "Enter a valid date. The date cannot be prior to 01/01/2002 and after 18 months from now.",
+     "allowedWhen": {
+      "serviceTypeCode": {
+       "containedIn": [
+        "42",
+        "44",
+        "74"
+       ]
+      }
+     },
+     "requiredWhen": {
+      "serviceTypeCode": {
+       "containedIn": [
+        "42",
+        "44",
+        "74"
+       ]
+      }
+     },
+     "min": "2002-01-01T05:00:00.000+00:00",
+     "max": "2028-05-29T03:59:59.999+00:00"
+    },
+    "homeHealthCertificationPeriodStartDate": {
+     "type": "Date",
+     "label": "Home Health Certification Period Start Date",
+     "order": 29,
+     "allowed": false,
+     "required": false,
+     "errorMessage": "Enter a valid date. The date cannot be prior to 01/01/2002 and after 18 months from now.",
+     "allowedWhen": {
+      "serviceTypeCode": {
+       "containedIn": [
+        "42",
+        "44",
+        "74"
+       ]
+      }
+     },
+     "min": "2002-01-01T05:00:00.000+00:00",
+     "max": "2028-05-29T03:59:59.999+00:00"
+    },
+    "homeHealthCertificationPeriodEndDate": {
+     "type": "Date",
+     "label": "Home Health Certification Period End Date",
+     "order": 30,
+     "allowed": false,
+     "required": false,
+     "errorMessage": "Enter a valid date. The date cannot be prior to 01/01/2002 and after 18 months from now.",
+     "allowedWhen": {
+      "serviceTypeCode": {
+       "containedIn": [
+        "42",
+        "44",
+        "74"
+       ]
+      }
+     },
+     "min": "2002-01-01T05:00:00.000+00:00",
+     "max": "2028-05-29T03:59:59.999+00:00"
+    },
+    "providerNotes": {
+     "type": "Unsupported",
+     "label": "Provider Notes",
+     "order": 31,
+     "allowed": false,
+     "required": false
+    },
+    "diagnoses": {
+     "type": "ObjectArray",
+     "label": "Diagnoses",
+     "order": 32,
+     "elements": {
+      "qualifierCode": {
+       "type": "Enumeration",
+       "label": "Diagnosis Qualifier",
+       "order": 0,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Diagnosis Qualifier.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "BF",
+         "value": "International Classification of Diseases Clinical Modification (ICD-9-CM) Diagnosis"
+        },
+        {
+         "code": "ABF",
+         "value": "International Classification of Diseases Clinical Modification (ICD-10-CM) Diagnosis"
+        },
+        {
+         "code": "ABK",
+         "value": "International Classification of Diseases Clinical Modification (ICD-10-CM) Principal Diagnosis"
+        }
+       ]
+      },
+      "code": {
+       "type": "Collection",
+       "label": "Diagnosis Code",
+       "order": 1,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Diagnosis Code.",
+       "valuesWhen": {
+        "qualifierCode": [
+         {
+          "equalTo": "BF",
+          "values": {
+           "href": "null?list=ICD9CMD&activeOnly=false",
+           "validationOnly": true
+          }
+         },
+         {
+          "containedIn": [
+           "ABK",
+           "ABF"
+          ],
+          "values": {
+           "href": "null?list=ICD10CMD&activeOnly=false",
+           "validationOnly": true
+          }
+         }
+        ]
+       }
+      },
+      "date": {
+       "type": "Date",
+       "label": "Diagnosis Date",
+       "order": 2,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Diagnosis Date.",
+       "defaultValue": "2026-11-29T02:02:14.830+00:00",
+       "min": "2002-01-01T05:00:00.000+00:00",
+       "max": "2026-11-29T04:59:59.999+00:00"
+      }
+     },
+     "errorMessage": "Enter between 1 and 12 Diagnoses.",
+     "maxRepeats": 12,
+     "allowed": true,
+     "objectTypes": {
+      "diagnosis": {
+       "label": "Diagnosis",
+       "maxInstances": 12,
+       "required": true
+      }
+     }
+    },
+    "renderingProviders": {
+     "type": "ObjectArray",
+     "label": "Rendering Providers",
+     "order": 33,
+     "elements": {
+      "submitterId": {
+       "type": "Unsupported",
+       "label": "Submitter ID",
+       "order": 0,
+       "allowed": false,
+       "required": false
+      },
+      "roleCode": {
+       "type": "Enumeration",
+       "label": "Rendering Provider Role",
+       "order": 1,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Rendering Provider Role.",
+       "defaultValue": {
+        "code": "71",
+        "value": "Attending Physician"
+       },
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "71",
+         "value": "Attending Physician"
+        },
+        {
+         "code": "72",
+         "value": "Operating Physician"
+        },
+        {
+         "code": "73",
+         "value": "Other Physician"
+        },
+        {
+         "code": "77",
+         "value": "Service Location"
+        },
+        {
+         "code": "AAJ",
+         "value": "Admitting Services"
+        },
+        {
+         "code": "DD",
+         "value": "Assistant Surgeon"
+        },
+        {
+         "code": "DK",
+         "value": "Ordering Physician"
+        },
+        {
+         "code": "P3",
+         "value": "Primary Care Provider"
+        },
+        {
+         "code": "QB",
+         "value": "Purchase Service Provider"
+        },
+        {
+         "code": "QV",
+         "value": "Group Practice"
+        },
+        {
+         "code": "SJ",
+         "value": "Service Provider"
+        },
+        {
+         "code": "FA",
+         "value": "Facility"
+        },
+        {
+         "code": "G3",
+         "value": "Clinic"
+        }
+       ]
+      },
+      "lastName": {
+       "type": "Text",
+       "label": "Rendering Provider Last Name",
+       "order": 2,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+       "maxLength": 60
+      },
+      "firstName": {
+       "type": "Text",
+       "label": "Rendering Provider First Name",
+       "order": 3,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "notAllowedWhen": {
+        "roleCode": {
+         "containedIn": [
+          "FA",
+          "G3"
+         ]
+        }
+       },
+       "requiredWhen": {
+        "roleCode": {
+         "containedIn": [
+          "71",
+          "72",
+          "73",
+          "DD",
+          "DK",
+          "P3",
+          "SJ",
+          "DN"
+         ]
+        }
+       },
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,35}$",
+       "maxLength": 35
+      },
+      "middleName": {
+       "type": "Unsupported",
+       "label": "Rendering Provider Middle Name",
+       "order": 4,
+       "allowed": false,
+       "required": false
+      },
+      "suffix": {
+       "type": "Unsupported",
+       "label": "Rendering Provider Suffix",
+       "order": 5,
+       "allowed": false,
+       "required": false
+      },
+      "npi": {
+       "type": "Text",
+       "label": "Rendering Provider NPI",
+       "order": 6,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Rendering Provider National Provider Identifier (NPI) containing 10 numeric digits and beginning with a 1, 2, 3, or 4.",
+       "pattern": "^[1-4][0-9]{9}$",
+       "maxLength": 10
+      },
+      "taxId": {
+       "type": "Unsupported",
+       "label": "Rendering Provider Tax ID",
+       "order": 7,
+       "allowed": false,
+       "required": false
+      },
+      "payerAssignedProviderId": {
+       "type": "Text",
+       "label": "Rendering Provider Payer Assigned Provider ID",
+       "order": 8,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Rendering Provider Payer Assigned Provider ID. You can enter up to six characters using only numbers and letters. If available, use the Lookup and Find a Provider buttons if you do not know the ID. For additional information, click the blue question mark next to the field.",
+       "pattern": "^[a-zA-Z0-9]{1,6}$",
+       "maxLength": 6
+      },
+      "specialtyCode": {
+       "type": "Collection",
+       "label": "Rendering Provider Specialty",
+       "order": 9,
+       "settings": {
+        "codeSetId": "GENALLPRV03"
+       },
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Rendering Provider Specialty.",
+       "notAllowedWhen": {
+        "roleCode": {
+         "containedIn": [
+          "QB",
+          "QV"
+         ]
+        }
+       },
+       "requiredWhen": {
+        "roleCode": {
+         "containedIn": [
+          "71",
+          "72",
+          "73",
+          "DD",
+          "DK",
+          "P3",
+          "SJ",
+          "77",
+          "AAJ",
+          "DN",
+          "FA",
+          "G3"
+         ]
+        }
+       },
+       "values": {
+        "href": "null?list=GENALLPRV03"
+       }
+      },
+      "addressLine1": {
+       "type": "Text",
+       "label": "Rendering Provider Address Line 1",
+       "order": 10,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid mailing address from 2 to 55 characters in length.",
+       "pattern": "^[a-zA-Z0-9\\s!\"&'()+,\\-./;?=%@\\[\\]_{}\\\\|#$]{2,55}$",
+       "maxLength": 55
+      },
+      "addressLine2": {
+       "type": "Text",
+       "label": "Rendering Provider Address Line 2",
+       "order": 11,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid mailing address from 2 to 55 characters in length.",
+       "pattern": "^[a-zA-Z0-9\\s!\"&'()+,\\-./;?=%@\\[\\]_{}\\\\|#$]{2,55}$",
+       "maxLength": 55
+      },
+      "city": {
+       "type": "Text",
+       "label": "Rendering Provider City",
+       "order": 12,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid city name from 2 to 30 characters in length.",
+       "pattern": "^[a-zA-Z0-9\\s!\"&'()+,\\-./;?=%@\\[\\]_{}\\\\|#$]{2,30}$",
+       "maxLength": 30
+      },
+      "stateCode": {
+       "type": "Enumeration",
+       "label": "Rendering Provider State",
+       "order": 13,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "This field is required.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "FL",
+         "value": "Florida"
+        },
+        {
+         "code": "GA",
+         "value": "Georgia"
+        },
+        {
+         "code": "NY",
+         "value": "New York"
+        },
+        {
+         "code": "TX",
+         "value": "Texas"
+        },
+        {
+         "code": "VA",
+         "value": "Virginia"
+        }
+       ]
+      },
+      "zipCode": {
+       "type": "Text",
+       "label": "Rendering Provider ZIP Code",
+       "order": 14,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid ZIP code containing five numeric digits. The four-digit extension is optional and must also be numeric.",
+       "pattern": "^[0-9]{5}((?!0000)[0-9]{4})?$",
+       "maxLength": 9
+      },
+      "contactName": {
+       "type": "Text",
+       "label": "Rendering Provider Contact Name",
+       "order": 15,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+       "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+       "maxLength": 60
+      },
+      "phone": {
+       "type": "Text",
+       "label": "Rendering Provider Contact Phone",
+       "order": 16,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid phone number containing 10 numeric digits including area code.",
+       "pattern": "^[0-9]{10}$",
+       "maxLength": 10
+      },
+      "extension": {
+       "type": "Text",
+       "label": "Rendering Provider Contact Extension",
+       "order": 17,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid phone extension containing up to eight numeric digits. This field is optional.",
+       "pattern": "^[0-9]{1,8}$",
+       "maxLength": 8
+      },
+      "fax": {
+       "type": "Text",
+       "label": "Rendering Provider Contact Fax",
+       "order": 18,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid fax number containing 10 numeric digits including area code.",
+       "pattern": "^[0-9]{10}$",
+       "maxLength": 10
+      },
+      "emailAddress": {
+       "type": "Unsupported",
+       "label": "Rendering Provider Contact E-Mail",
+       "order": 19,
+       "allowed": false,
+       "required": false
+      },
+      "url": {
+       "type": "Unsupported",
+       "label": "Rendering Provider Contact URL",
+       "order": 20,
+       "allowed": false,
+       "required": false
+      }
+     },
+     "errorMessage": "Enter between 2 and 14 Rendering Providers.",
+     "maxRepeats": 14,
+     "allowed": true,
+     "objectTypes": {
+      "serviceProvider": {
+       "label": "Service Provider",
+       "maxInstances": 13,
+       "required": true,
+       "fieldValues": {
+        "roleCode": {
+         "containedIn": [
+          "71",
+          "72",
+          "73",
+          "77",
+          "AAJ",
+          "DD",
+          "DK",
+          "P3",
+          "QB",
+          "QV",
+          "SJ",
+          "DN"
+         ]
+        }
+       }
+      },
+      "facility": {
+       "label": "Facility",
+       "maxInstances": 13,
+       "required": false,
+       "fieldValues": {
+        "roleCode": {
+         "containedIn": [
+          "FA",
+          "G3"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "procedures": {
+     "type": "ObjectArray",
+     "label": "Procedures",
+     "order": 35,
+     "elements": {
+      "qualifierCode": {
+       "type": "Enumeration",
+       "label": "Procedure Qualifier",
+       "order": 0,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Procedure Qualifier.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "HC",
+         "value": "Health Care Financing Administration Common Procedural Coding System (HCPCS) Codes"
+        },
+        {
+         "code": "N4",
+         "value": "National Drug Code in 5-4-2 Format"
+        }
+       ]
+      },
+      "code": {
+       "type": "Collection",
+       "label": "Procedure Code",
+       "order": 1,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Procedure Code.",
+       "valuesWhen": {
+        "qualifierCode": [
+         {
+          "equalTo": "HC",
+          "values": {
+           "href": "null?list=HCCPT",
+           "validationOnly": true
+          }
+         },
+         {
+          "equalTo": "N4",
+          "values": {
+           "href": "null?list=NDC",
+           "validationOnly": true
+          }
+         }
+        ]
+       }
+      },
+      "revenueCode": {
+       "type": "Unsupported",
+       "label": "Revenue Code",
+       "order": 2,
+       "allowed": false,
+       "required": false
+      },
+      "modifierCode1": {
+       "type": "Collection",
+       "label": "Modifier",
+       "order": 3,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Modifier.",
+       "values": {
+        "href": "null?list=HCPCSM,CPTM",
+        "validationOnly": true
+       }
+      },
+      "modifierCode2": {
+       "type": "Unsupported",
+       "label": "Modifier 2",
+       "order": 4,
+       "allowed": false,
+       "required": false
+      },
+      "modifierCode3": {
+       "type": "Unsupported",
+       "label": "Modifier 3",
+       "order": 5,
+       "allowed": false,
+       "required": false
+      },
+      "modifierCode4": {
+       "type": "Unsupported",
+       "label": "Modifier 4",
+       "order": 6,
+       "allowed": false,
+       "required": false
+      },
+      "description": {
+       "type": "Text",
+       "label": "Procedure Description",
+       "order": 7,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Procedure Description.",
+       "pattern": ".*",
+       "maxLength": 256
+      },
+      "fromDate": {
+       "type": "Date",
+       "label": "Procedure From Date",
+       "order": 8,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid date. The date cannot be prior to 12 months in the past and after 12 months from now.",
+       "min": "2025-11-28T05:00:00.000+00:00",
+       "max": "2027-11-29T04:59:59.999+00:00"
+      },
+      "toDate": {
+       "type": "Date",
+       "label": "Procedure To Date",
+       "order": 9,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid date. The date cannot be prior to 01/01/2002 and after 18 months from now.",
+       "min": "2025-11-28T05:00:00.000+00:00",
+       "max": "2028-05-29T03:59:59.999+00:00"
+      },
+      "serviceQuantity": {
+       "type": "Text",
+       "label": "Procedure Service Quantity",
+       "order": 10,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Procedure Service Quantity. Quantity cannot exceed 9999999.99.",
+       "pattern": "^(0|[1-9][0-9]{0,6})?(\\.[0-9]{1,2})?$",
+       "maxLength": 15
+      },
+      "serviceQuantityTypeCode": {
+       "type": "Enumeration",
+       "label": "Procedure Service Quantity Type",
+       "order": 11,
+       "allowed": true,
+       "required": true,
+       "errorMessage": "Enter a valid Procedure Service Quantity Type.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "FL",
+         "value": "Units"
+        },
+        {
+         "code": "DY",
+         "value": "Milliliters"
+        },
+        {
+         "code": "HS",
+         "value": "Milligrams"
+        },
+        {
+         "code": "VS",
+         "value": "Visits"
+        }
+       ],
+       "valuesWhen": {
+        "serviceTypeCode": [
+         {
+          "containedIn": [
+           "AE",
+           "PT",
+           "AD",
+           "AF"
+          ],
+          "values": [
+           {
+            "code": "VS",
+            "value": "Visits"
+           }
+          ]
+         },
+         {
+          "containedIn": [
+           "12",
+           "18",
+           "84",
+           "85",
+           "AJ",
+           "GY",
+           "79",
+           "71"
+          ],
+          "values": [
+           {
+            "code": "FL",
+            "value": "Units"
+           },
+           {
+            "code": "DY",
+            "value": "Milliliters"
+           },
+           {
+            "code": "HS",
+            "value": "Milligrams"
+           },
+           {
+            "code": "VS",
+            "value": "Visits"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      "timePeriodQuantity": {
+       "type": "Text",
+       "label": "Time Period Quantity",
+       "order": 12,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Time Period Quantity.",
+       "pattern": "^[0-9]{1,15}$",
+       "maxLength": 15
+      },
+      "timePeriodQuantityQualifier": {
+       "type": "Enumeration",
+       "label": "Time Period Quantity Qualifier",
+       "order": 13,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Procedure Service Quantity Type.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "6",
+         "value": "Hours"
+        },
+        {
+         "code": "7",
+         "value": "Days"
+        },
+        {
+         "code": "21",
+         "value": "Years"
+        },
+        {
+         "code": "27",
+         "value": "Visits"
+        },
+        {
+         "code": "34",
+         "value": "Months"
+        },
+        {
+         "code": "35",
+         "value": "Weeks"
+        }
+       ]
+      },
+      "timeframeFrequency": {
+       "type": "Text",
+       "label": "Timeframe Frequency",
+       "order": 14,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Timeframe Frequency.",
+       "pattern": "^[0-9]{1,15}$",
+       "maxLength": 15
+      },
+      "timeframeFrequencyQualifier": {
+       "type": "Enumeration",
+       "label": "Timeframe Frequency Qualifier",
+       "order": 15,
+       "allowed": true,
+       "required": false,
+       "errorMessage": "Enter a valid Timeframe Frequency Qualifier.",
+       "mode": "DropDown",
+       "values": [
+        {
+         "code": "DA",
+         "value": "Days"
+        },
+        {
+         "code": "MO",
+         "value": "Months"
+        },
+        {
+         "code": "WK",
+         "value": "Weeks"
+        }
+       ]
+      }
+     },
+     "errorMessage": "Enter between 1 and 16 Procedure Codes.",
+     "maxRepeats": 50,
+     "allowed": true,
+     "objectTypes": {
+      "procedure": {
+       "label": "Procedure",
+       "maxInstances": 50,
+       "required": true
+      }
+     }
+    },
+    "supplementalInformation": {
+     "type": "Object",
+     "order": 36,
+     "elements": {
+      "subServiceType": {
+       "type": "Unsupported",
+       "label": "Sub Service Type",
+       "order": 0,
+       "allowed": false,
+       "required": false
+      }
+     },
+     "allowed": true,
+     "required": true
+    },
+    "serviceLevelCode": {
+     "type": "Enumeration",
+     "label": "Level Of Service",
+     "order": 37,
+     "settings": {
+      "codeSetId": "278UM06"
+     },
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Enter a valid Level Of Service.",
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "E",
+       "value": "Elective"
+      },
+      {
+       "code": "03",
+       "value": "Emergency"
+      },
+      {
+       "code": "U",
+       "value": "Urgent"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

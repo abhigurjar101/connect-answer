@@ -21,7 +21,6 @@ def _url() -> str:
     return load_settings().control_plane_migration_url
 
 
-
 def run_migrations_offline() -> None:
     context.configure(
         url=_url(),

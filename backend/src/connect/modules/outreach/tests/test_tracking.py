@@ -21,7 +21,7 @@ from connect.modules.outreach.domain.report import ReportRow, csv_text, safe_cel
 from connect.modules.outreach.domain.tracking import html_version, looks_automatic, safe_target
 from connect.modules.outreach.tests.fakes import API, NOW, TENANT, World
 from connect.modules.outreach.tests.test_sending import _ready
-from connect.platform.common.errors import ConflictError
+from connect.platform.common.errors import ConflictError, ServiceUnavailableError
 from connect.platform.security.secrets import SecretBox, generate_key
 
 
@@ -301,6 +301,18 @@ async def test_the_summary_goes_to_the_mailbox_after_the_working_day_once() -> N
     assert message["To"] == "pat@mailbox.example.test"
     assert "Emails sent: 1" in _text(summary)
     assert world.agents.rows[TENANT].settings.summary_sent_on is not None
+
+
+async def test_a_due_summary_the_provider_cannot_take_fails_the_pass_and_goes_next_time() -> None:
+    world = await _sent_world(summary="daily")
+    world.advance(hours=8)  # 18:00
+    world.google.send_errors = [ServiceUnavailableError("Google could not be reached.")]
+    # The background pass hears of it (the organization then counts as failed) ...
+    with pytest.raises(ServiceUnavailableError):
+        await world.summary.send(TENANT, only_if_due=True)
+    # ... and the summary is not marked sent, so the next pass sends it.
+    assert world.agents.rows[TENANT].settings.summary_sent_on is None
+    assert await world.summary.send(TENANT, only_if_due=True) is True
 
 
 async def test_the_weekly_summary_waits_for_monday() -> None:

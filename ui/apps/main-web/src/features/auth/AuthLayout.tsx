@@ -7,7 +7,6 @@ import panelImage from "./assets/hero.jpg";
 
 const points = [
   "Orders, scheduling, and billing on one record",
-  "AI employees that hand off to a person when the work calls for one",
   "For DME, medical providers and other businesses",
 ];
 

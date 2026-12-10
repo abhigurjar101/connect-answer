@@ -19,7 +19,6 @@ def _url() -> str:
     raise RuntimeError("the tenant line needs sqlalchemy.url set by the runner")
 
 
-
 def run_migrations_offline() -> None:
     context.configure(
         url=_url(),

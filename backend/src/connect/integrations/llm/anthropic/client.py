@@ -16,6 +16,7 @@ from connect.integrations.ports import (
     LlmToolResult,
     LlmToolSpec,
     LlmTurnEnd,
+    LlmUsage,
 )
 from connect.platform.common.errors import IntegrationNotConfigured
 
@@ -29,6 +30,27 @@ def _arguments(value: object) -> dict[str, object]:
     if isinstance(value, dict):
         return {str(key): item for key, item in value.items()}
     return {}
+
+
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def _usage(message: Any, asked: str) -> LlmUsage | None:
+    """The turn's tokens. Anthropic counts cache reads and writes apart from the rest of
+    the input; the port counts every input token, with the cache reads as `cached`."""
+    usage = getattr(message, "usage", None)
+    if usage is None:
+        return None
+    cached = _count(getattr(usage, "cache_read_input_tokens", 0))
+    written = _count(getattr(usage, "cache_creation_input_tokens", 0))
+    model = getattr(message, "model", None)
+    return LlmUsage(
+        model=model if isinstance(model, str) and model else asked,
+        input_tokens=_count(getattr(usage, "input_tokens", 0)) + cached + written,
+        output_tokens=_count(getattr(usage, "output_tokens", 0)),
+        cached_tokens=cached,
+    )
 
 
 def _replayable(content: Sequence[Any]) -> list[Any]:
@@ -91,12 +113,13 @@ class AnthropicConversation:
         except anthropic.APIError as exc:
             raise LlmError("API request failed") from exc
 
+        usage = _usage(message, self._model)
         if message.stop_reason == "refusal":
-            yield LlmTurnEnd(stop_reason="refusal")
+            yield LlmTurnEnd(stop_reason="refusal", usage=usage)
             return
         if message.stop_reason == "max_tokens":
             # A truncated tool input parses as a partial object. It is not run.
-            yield LlmTurnEnd(stop_reason="truncated")
+            yield LlmTurnEnd(stop_reason="truncated", usage=usage)
             return
         content = _replayable(message.content)
         calls = tuple(
@@ -105,10 +128,10 @@ class AnthropicConversation:
             if block.type == "tool_use"
         )
         if message.stop_reason != "tool_use" or not calls:
-            yield LlmTurnEnd(stop_reason="end")
+            yield LlmTurnEnd(stop_reason="end", usage=usage)
             return
         self._messages.append({"role": "assistant", "content": content})
-        yield LlmTurnEnd(stop_reason="tool_use", tool_calls=calls)
+        yield LlmTurnEnd(stop_reason="tool_use", tool_calls=calls, usage=usage)
 
     def add_tool_results(self, results: Sequence[LlmToolResult]) -> None:
         self._messages.append(
@@ -143,6 +166,9 @@ class AnthropicLanguageModel:
     ) -> LlmConversation:
         if self._client is None or not self._model:
             raise IntegrationNotConfigured("Anthropic is not configured")
+        if any(item.images for item in messages):
+            # Pictures here may be patient documents, which go only to our own Azure model.
+            raise LlmError("this model is not given images")
         return AnthropicConversation(
             client=self._client,
             model=self._model,

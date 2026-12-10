@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from connect.modules.outreach.application.ports import StoredMailbox
-from connect.modules.outreach.domain.agent import Mode, SalesAgent, Settings, Summary
+from connect.modules.outreach.domain.agent import (
+    DEFAULT_SEND_DAYS,
+    Mode,
+    SalesAgent,
+    Settings,
+    Summary,
+)
 from connect.modules.outreach.domain.brain import Fact, FactKind, Source, SourceKind
 from connect.modules.outreach.domain.crawl import (
     Crawl,
@@ -32,6 +38,7 @@ from connect.modules.outreach.domain.replies import (
     ReplyKind,
 )
 from connect.modules.outreach.domain.report import ReportRow, Totals
+from connect.modules.outreach.domain.retry import Tries
 from connect.modules.outreach.domain.sending import Send, SendStatus
 from connect.modules.outreach.domain.template import EmailTemplate
 from connect.modules.outreach.domain.tracking import Event
@@ -50,6 +57,8 @@ from connect.modules.outreach.infrastructure.models import (
     SalesBrainPageRow,
     SalesBrainSourceRow,
     SalesBusinessProfileRow,
+    SalesDomainBlockRow,
+    SalesEnrolmentRow,
     SalesEventRow,
     SalesFollowUpRow,
     SalesGroupMemberRow,
@@ -57,9 +66,11 @@ from connect.modules.outreach.infrastructure.models import (
     SalesHandoffRow,
     SalesLeadRow,
     SalesMailboxRow,
+    SalesOrgRow,
     SalesReplyRow,
     SalesReportRow,
     SalesSendRow,
+    SalesSendTriesRow,
     SalesStyleRow,
     SalesTemplateRow,
 )
@@ -100,8 +111,14 @@ def _agent(row: SalesAgentRow) -> SalesAgent:
             notify_emails=_split(row.notify_emails),
             report_emails=_split(row.report_emails),
             weekly_report=row.weekly_report,
+            send_days=_days(row.send_days),
         ),
     )
+
+
+def lead_of(row: SalesLeadRow) -> Lead:
+    """A lead as stored. Also used by the campaign store."""
+    return _lead(row)
 
 
 def _lead(row: SalesLeadRow) -> Lead:
@@ -123,11 +140,21 @@ def _lead(row: SalesLeadRow) -> Lead:
         notes=row.notes,
         guessed=_split(row.guessed),
         template_id=row.template_id,
+        certainty=row.certainty,
+        backup_of=row.backup_of,
+        org_id=row.org_id,
+        moved=row.moved,
     )
 
 
 def _split(value: str) -> tuple[str, ...]:
     return tuple(part for part in value.split(",") if part)
+
+
+def _days(value: str) -> tuple[int, ...]:
+    days = tuple(sorted({int(part) for part in _split(value) if part.isdigit()}))
+    # The column's check keeps it to 0..6 and never empty; Monday to Friday if it were.
+    return days or DEFAULT_SEND_DAYS
 
 
 class SqlAgentStore:
@@ -170,6 +197,7 @@ class SqlAgentStore:
             "notify_emails": ",".join(settings.notify_emails),
             "report_emails": ",".join(settings.report_emails),
             "weekly_report": settings.weekly_report,
+            "send_days": ",".join(str(day) for day in settings.send_days),
             "updated_at": now,
         }
         await self._session.execute(
@@ -260,6 +288,10 @@ class SqlLeadStore:
                         "notes": lead.notes,
                         "guessed": ",".join(lead.guessed),
                         "template_id": lead.template_id,
+                        "certainty": lead.certainty,
+                        "backup_of": lead.backup_of,
+                        "org_id": lead.org_id,
+                        "moved": lead.moved,
                         "updated_at": lead.created_at,
                     }
                     for lead in leads
@@ -942,7 +974,82 @@ def _send(row: SalesSendRow) -> Send:
         finished_at=row.finished_at,
         thread_id=row.thread_id,
         template_id=row.template_id,
+        header_id=row.header_id,
+        campaign_id=row.campaign_id,
+        enrolment_id=row.enrolment_id,
+        step=row.step,
+        rfc_id=row.rfc_id,
+        mailbox_id=row.mailbox_id,
+        variant=row.variant,
     )
+
+
+def send_of(row: SalesSendRow) -> Send:
+    """A send row as the domain sees it."""
+    return _send(row)
+
+
+def _tries(row: SalesSendTriesRow) -> Tries:
+    return Tries(
+        tenant_id=row.tenant_id,
+        lead_id=row.lead_id,
+        touch=row.touch,
+        tries=row.tries,
+        last_error=row.last_error,
+        next_try_at=row.next_try_at,
+        stopped=row.stopped,
+    )
+
+
+def _may_try(touch: int, now: datetime | None) -> ColumnElement[bool]:
+    """True for a lead Sam still tries for this step: it has not stopped trying, and, when
+    `now` is given, the wait after the last failed try is over."""
+    held: ColumnElement[bool] = SalesSendTriesRow.stopped.is_(True)
+    if now is not None:
+        held = or_(held, SalesSendTriesRow.next_try_at > now)
+    return ~(
+        select(SalesSendTriesRow.lead_id)
+        .where(
+            SalesSendTriesRow.tenant_id == SalesLeadRow.tenant_id,
+            SalesSendTriesRow.lead_id == SalesLeadRow.id,
+            SalesSendTriesRow.touch == touch,
+            held,
+        )
+        .exists()
+    )
+
+
+def _not_in_a_campaign() -> ColumnElement[bool]:
+    """True for a lead in no campaign at all. Campaigns own their people: the default
+    sequence never writes to someone staged, held or running in one. With no campaigns
+    this is always true, so organizations that never use them send exactly as before."""
+    return ~(
+        select(SalesEnrolmentRow.id)
+        .where(
+            SalesEnrolmentRow.tenant_id == SalesLeadRow.tenant_id,
+            SalesEnrolmentRow.lead_id == SalesLeadRow.id,
+        )
+        .exists()
+    )
+
+
+def _not_blocked() -> ColumnElement[bool]:
+    """True unless the lead's organization or email domain is marked do not contact
+    (t_0064). With nothing marked this is always true, so sending is as before."""
+    org = (
+        select(SalesOrgRow.id)
+        .where(SalesOrgRow.id == SalesLeadRow.org_id, SalesOrgRow.do_not_contact.is_(True))
+        .exists()
+    )
+    domain = (
+        select(SalesDomainBlockRow.domain)
+        .where(
+            SalesDomainBlockRow.tenant_id == SalesLeadRow.tenant_id,
+            SalesDomainBlockRow.domain == func.split_part(SalesLeadRow.email, "@", 2),
+        )
+        .exists()
+    )
+    return and_(~org, ~domain)
 
 
 def _no_real_email(touch: int) -> ColumnElement[bool]:
@@ -983,6 +1090,13 @@ class SqlSendStore:
                     finished_at=None,
                     thread_id="",
                     template_id=send.template_id,
+                    header_id=send.header_id,
+                    campaign_id=send.campaign_id,
+                    enrolment_id=send.enrolment_id,
+                    step=send.step,
+                    rfc_id=send.rfc_id,
+                    mailbox_id=send.mailbox_id,
+                    variant=send.variant,
                 )
                 # The database allows one real first email per lead. A second try inserts
                 # nothing and returns no row. `rowcount` cannot be trusted here: this driver
@@ -1022,21 +1136,47 @@ class SqlSendStore:
             .where(
                 SalesSendRow.tenant_id == tenant_id,
                 SalesSendRow.is_test.is_(False),
-                SalesSendRow.status.in_(("sending", "sent")),
+                SalesSendRow.status.in_(("sending", "sent", "unknown")),
                 SalesSendRow.created_at >= start,
                 SalesSendRow.created_at < end,
             )
         )
         return int(await self._session.scalar(statement) or 0)
 
+    async def real_from(
+        self, tenant_id: UUID, start: datetime, end: datetime, mailbox_id: UUID | None
+    ) -> int:
+        statement = (
+            select(func.count())
+            .select_from(SalesSendRow)
+            .where(
+                SalesSendRow.tenant_id == tenant_id,
+                SalesSendRow.is_test.is_(False),
+                SalesSendRow.status.in_(("sending", "sent", "unknown")),
+                SalesSendRow.created_at >= start,
+                SalesSendRow.created_at < end,
+                SalesSendRow.mailbox_id.is_(None)
+                if mailbox_id is None
+                else SalesSendRow.mailbox_id == mailbox_id,
+            )
+        )
+        return int(await self._session.scalar(statement) or 0)
+
     @staticmethod
     def _audience(
-        tenant_id: UUID, group_id: UUID | None, lead_ids: list[UUID] | None
+        tenant_id: UUID,
+        group_id: UUID | None,
+        lead_ids: list[UUID] | None,
+        now: datetime | None,
     ) -> list[ColumnElement[bool]]:
         found: list[ColumnElement[bool]] = [
             SalesLeadRow.tenant_id == tenant_id,
             SalesLeadRow.status == "active",
             _no_real_email(1),
+            _may_try(1, now),
+            _not_in_a_campaign(),
+            SalesLeadRow.backup_of.is_(None),
+            _not_blocked(),
         ]
         if group_id is not None:
             found.append(
@@ -1058,10 +1198,11 @@ class SqlSendStore:
         limit: int,
         group_id: UUID | None = None,
         lead_ids: list[UUID] | None = None,
+        now: datetime | None = None,
     ) -> list[Lead]:
         rows = await self._session.scalars(
             select(SalesLeadRow)
-            .where(*self._audience(tenant_id, group_id, lead_ids))
+            .where(*self._audience(tenant_id, group_id, lead_ids, now))
             .order_by(SalesLeadRow.created_at, SalesLeadRow.email)
             .limit(limit)
             .execution_options(populate_existing=True)
@@ -1074,11 +1215,12 @@ class SqlSendStore:
         *,
         group_id: UUID | None = None,
         lead_ids: list[UUID] | None = None,
+        now: datetime | None = None,
     ) -> int:
         statement = (
             select(func.count())
             .select_from(SalesLeadRow)
-            .where(*self._audience(tenant_id, group_id, lead_ids))
+            .where(*self._audience(tenant_id, group_id, lead_ids, now))
         )
         return int(await self._session.scalar(statement) or 0)
 
@@ -1097,17 +1239,31 @@ class SqlSendStore:
             .exists()
         )
 
+    def _due(
+        self, tenant_id: UUID, touch: int, sent_before: datetime, now: datetime | None
+    ) -> list[ColumnElement[bool]]:
+        return [
+            SalesLeadRow.tenant_id == tenant_id,
+            SalesLeadRow.status == "active",
+            self._previous_went(touch, sent_before),
+            _no_real_email(touch),
+            _may_try(touch, now),
+            _not_in_a_campaign(),
+            _not_blocked(),
+        ]
+
     async def due_follow_ups(
-        self, tenant_id: UUID, touch: int, *, sent_before: datetime, limit: int
+        self,
+        tenant_id: UUID,
+        touch: int,
+        *,
+        sent_before: datetime,
+        limit: int,
+        now: datetime | None = None,
     ) -> list[Lead]:
         rows = await self._session.scalars(
             select(SalesLeadRow)
-            .where(
-                SalesLeadRow.tenant_id == tenant_id,
-                SalesLeadRow.status == "active",
-                self._previous_went(touch, sent_before),
-                _no_real_email(touch),
-            )
+            .where(*self._due(tenant_id, touch, sent_before, now))
             .order_by(SalesLeadRow.created_at, SalesLeadRow.email)
             .limit(limit)
             .execution_options(populate_existing=True)
@@ -1115,19 +1271,134 @@ class SqlSendStore:
         return [_lead(row) for row in rows]
 
     async def count_due_follow_ups(
-        self, tenant_id: UUID, touch: int, *, sent_before: datetime
+        self, tenant_id: UUID, touch: int, *, sent_before: datetime, now: datetime | None = None
     ) -> int:
         statement = (
             select(func.count())
             .select_from(SalesLeadRow)
-            .where(
-                SalesLeadRow.tenant_id == tenant_id,
-                SalesLeadRow.status == "active",
-                self._previous_went(touch, sent_before),
-                _no_real_email(touch),
-            )
+            .where(*self._due(tenant_id, touch, sent_before, now))
         )
         return int(await self._session.scalar(statement) or 0)
+
+    # Stuck sends
+
+    async def mark_unknown(self, tenant_id: UUID, *, started_before: datetime) -> int:
+        marked = await self._session.scalars(
+            update(SalesSendRow)
+            .where(
+                SalesSendRow.tenant_id == tenant_id,
+                SalesSendRow.status == "sending",
+                SalesSendRow.created_at < started_before,
+            )
+            .values(status="unknown", checked_at=None)
+            .returning(SalesSendRow.id)
+        )
+        return len(list(marked))
+
+    async def unknown(
+        self, tenant_id: UUID, *, checked_before: datetime, limit: int
+    ) -> builtins.list[Send]:
+        rows = await self._session.scalars(
+            select(SalesSendRow)
+            .where(
+                SalesSendRow.tenant_id == tenant_id,
+                SalesSendRow.status == "unknown",
+                or_(
+                    SalesSendRow.checked_at.is_(None),
+                    SalesSendRow.checked_at < checked_before,
+                ),
+            )
+            .order_by(SalesSendRow.created_at, SalesSendRow.id)
+            .limit(limit)
+            .execution_options(populate_existing=True)
+        )
+        return [_send(row) for row in rows]
+
+    async def mark_checked(self, send_id: UUID, *, now: datetime) -> None:
+        await self._session.execute(
+            update(SalesSendRow)
+            .where(SalesSendRow.id == send_id, SalesSendRow.status == "unknown")
+            .values(checked_at=now)
+        )
+
+    async def resolve(
+        self,
+        send_id: UUID,
+        *,
+        status: SendStatus,
+        message_id: str,
+        thread_id: str,
+        error: str,
+        finished_at: datetime,
+    ) -> bool:
+        settled = await self._session.scalars(
+            update(SalesSendRow)
+            .where(SalesSendRow.id == send_id, SalesSendRow.status == "unknown")
+            .values(
+                status=status,
+                provider_message_id=message_id,
+                thread_id=thread_id,
+                error=error[:500],
+                finished_at=finished_at,
+            )
+            .returning(SalesSendRow.id)
+        )
+        return settled.first() is not None
+
+    # Failed tries
+
+    async def tries(self, tenant_id: UUID, lead_id: UUID, touch: int) -> Tries | None:
+        row = await self._session.scalar(
+            select(SalesSendTriesRow)
+            .where(
+                SalesSendTriesRow.tenant_id == tenant_id,
+                SalesSendTriesRow.lead_id == lead_id,
+                SalesSendTriesRow.touch == touch,
+            )
+            .execution_options(populate_existing=True)
+        )
+        return None if row is None else _tries(row)
+
+    async def save_tries(self, tries: Tries, *, now: datetime) -> None:
+        values = {
+            "tries": tries.tries,
+            "last_error": tries.last_error[:500],
+            "next_try_at": tries.next_try_at,
+            "stopped": tries.stopped,
+            "updated_at": now,
+        }
+        await self._session.execute(
+            insert(SalesSendTriesRow)
+            .values(tenant_id=tries.tenant_id, lead_id=tries.lead_id, touch=tries.touch, **values)
+            .on_conflict_do_update(
+                index_elements=[
+                    SalesSendTriesRow.tenant_id,
+                    SalesSendTriesRow.lead_id,
+                    SalesSendTriesRow.touch,
+                ],
+                set_=values,
+            )
+        )
+
+    async def stopped_reasons(
+        self, tenant_id: UUID, lead_ids: builtins.list[UUID]
+    ) -> dict[UUID, str]:
+        if not lead_ids:
+            return {}
+        rows = await self._session.scalars(
+            select(SalesSendTriesRow)
+            .where(
+                SalesSendTriesRow.tenant_id == tenant_id,
+                SalesSendTriesRow.lead_id.in_(lead_ids),
+                SalesSendTriesRow.stopped.is_(True),
+            )
+            .order_by(SalesSendTriesRow.touch)
+            .execution_options(populate_existing=True)
+        )
+        found: dict[UUID, str] = {}
+        for row in rows:
+            found.setdefault(row.lead_id, _tries(row).reason)
+        return found
 
     async def recent(self, tenant_id: UUID, *, limit: int) -> list[Send]:
         rows = await self._session.scalars(
@@ -1203,6 +1474,8 @@ def _reply(row: SalesReplyRow, lead: SalesLeadRow | None = None) -> Reply:
         lead_email="" if lead is None else lead.email,
         lead_name=name,
         is_test=row.is_test,
+        header_id=row.header_id,
+        mailbox_id=row.mailbox_id,
     )
 
 
@@ -1227,6 +1500,8 @@ class SqlReplyStore:
                     received_at=reply.received_at,
                     created_at=reply.created_at,
                     is_test=reply.is_test,
+                    header_id=reply.header_id[:300],
+                    mailbox_id=reply.mailbox_id,
                 )
                 # One row per message, so looking at the inbox twice never counts a reply twice.
                 .on_conflict_do_nothing()
@@ -1271,6 +1546,7 @@ def _handoff(row: SalesHandoffRow, lead: SalesLeadRow, said: str = "") -> Handof
         team_replied_at=row.team_replied_at,
         reminded_at=row.reminded_at,
         notified_at=row.notified_at,
+        summary=row.summary,
     )
 
 

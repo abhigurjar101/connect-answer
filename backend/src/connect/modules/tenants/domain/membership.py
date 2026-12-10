@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -11,7 +12,17 @@ from connect.modules.tenants.domain.tenant import TenantId
 from connect.platform.common.errors import ValidationError
 from connect.platform.common.ids import new_id
 
-MembershipRole = Literal["owner", "admin", "member"]
+SystemRole = Literal["owner", "admin", "member"]
+# A system role, or one the organization made itself (`custom_` and ten hex digits).
+MembershipRole = str
+
+SYSTEM_ROLES: tuple[SystemRole, ...] = ("owner", "admin", "member")
+CUSTOM_ROLE_PREFIX = "custom_"
+_CUSTOM = re.compile(r"^custom_[0-9a-f]{10}$")
+
+
+def is_custom_role(role: str) -> bool:
+    return bool(_CUSTOM.fullmatch(role))
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,10 +52,7 @@ class Membership:
 
 
 def parse_role(role: str) -> MembershipRole:
-    if role == "owner":
-        return "owner"
-    if role == "admin":
-        return "admin"
-    if role == "member":
-        return "member"
-    raise ValidationError("role must be owner, admin, or member")
+    """A well-formed role code. Whether a custom role exists is asked of the roles store."""
+    if role in SYSTEM_ROLES or is_custom_role(role):
+        return role
+    raise ValidationError("role must be owner, admin, member, or one of your own roles")

@@ -4,10 +4,12 @@
  * Connect Answer AI
  * OpenAPI spec version: 0.1.0
  */
+import type { StaffProfileModel } from './staffProfileModel';
 
 export interface InviteBody {
   /** @maxLength 254 */
   email: string;
-  /** @maxLength 20 */
+  /** @maxLength 32 */
   role: string;
+  profile?: StaffProfileModel | null;
 }

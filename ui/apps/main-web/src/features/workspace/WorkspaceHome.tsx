@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 import { messageOf } from "../../lib/api";
-import { EmployeesPage } from "../employees/EmployeesPage";
 import { fetchOnboarding } from "./api";
 import { Loading } from "./Loading";
 import { OnboardingPage } from "./OnboardingPage";
@@ -9,7 +8,7 @@ import { useWorkspace } from "../../app/WorkspaceContext";
 
 /**
  * The first screen of the workspace. While the organization still has setup steps to
- * do, it is the setup page. Once they are done, it is the list of AI employees.
+ * do, it is the setup page.
  */
 export function WorkspaceHome() {
   const { tenant } = useWorkspace();
@@ -41,5 +40,5 @@ export function WorkspaceHome() {
       </section>
     );
   }
-  return done ? <EmployeesPage /> : <OnboardingPage />;
+  return <OnboardingPage />;
 }

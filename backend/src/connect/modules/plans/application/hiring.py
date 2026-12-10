@@ -32,6 +32,7 @@ from connect.platform.common.errors import (
 from connect.platform.common.time import utcnow
 
 SETUP_FIRST = "finish your organization setup first"
+BY_ADMIN = "Connect Answer switches this AI employee on for you. Contact us."
 UNCERTAIN = (
     "We could not confirm the payment. You will not be charged twice. Our team will "
     "check it and contact you."
@@ -49,7 +50,12 @@ class Offer:
 
     @property
     def can_hire(self) -> bool:
-        return self.employee.available and self.plan is not None and not self.hired
+        return (
+            self.employee.available
+            and not self.employee.by_admin
+            and self.plan is not None
+            and not self.hired
+        )
 
     @property
     def hired(self) -> bool:
@@ -100,6 +106,7 @@ class EmployeeDesk:
                     subscription=hired.get(employee.key),
                 )
                 for employee in CATALOG
+                if employee.kind == "employee"
             ],
             card=await self._cards.get(tenant_id),
             setup_complete=setup_complete,
@@ -132,6 +139,8 @@ class EmployeeDesk:
         employee = find_employee(key)
         if employee is None:
             raise NotFoundError("AI employee not found")
+        if employee.by_admin:
+            raise ConflictError(BY_ADMIN)
         plan = await self._plan(employee.key)
         if not employee.available or plan is None:
             raise ConflictError(f"{employee.name} cannot be hired yet")
@@ -193,6 +202,9 @@ class EmployeeDesk:
         """Stop paying for an AI employee. Access ends now and nothing is refunded."""
         if not administrator:
             raise PermissionDeniedError("only a tenant administrator can cancel an AI employee")
+        employee = find_employee(key)
+        if employee is not None and employee.by_admin:
+            raise ConflictError(BY_ADMIN)
         current = await self._subscriptions.get(tenant_id, key)
         if current is None or current.status == "canceled":
             raise ConflictError("this AI employee is not hired")

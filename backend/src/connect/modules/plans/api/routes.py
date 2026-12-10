@@ -18,7 +18,7 @@ from connect.modules.plans.api.dependencies import (
     get_client_employees,
     get_staff_billing,
 )
-from connect.modules.plans.application.billing import Account, InvoiceRow
+from connect.modules.plans.application.billing import Account, InvoiceRow, SwitchedEmployee
 from connect.modules.plans.application.hiring import Offer
 from connect.modules.plans.domain.billing import Card, Invoice, Plan, Subscription
 from connect.platform.auth.permissions import needs
@@ -198,6 +198,33 @@ class SettleBody(BaseModel):
     reason: str = Field(max_length=600)
 
 
+class SwitchedEmployeeResponse(BaseModel):
+    """An AI employee Connect Answer switches on for a client."""
+
+    key: str
+    name: str
+    role: str
+    summary: str
+    on: bool
+    since: datetime | None
+
+    @classmethod
+    def of(cls, item: SwitchedEmployee) -> SwitchedEmployeeResponse:
+        return cls(
+            key=item.employee.key,
+            name=item.employee.name,
+            role=item.employee.role,
+            summary=item.employee.summary,
+            on=item.on,
+            since=item.subscription.started_at if item.subscription and item.on else None,
+        )
+
+
+class SwitchEmployeeBody(BaseModel):
+    on: bool
+    reason: str = Field(max_length=600)
+
+
 # Staff
 
 
@@ -252,6 +279,28 @@ async def cancel_subscription(
     return SubscriptionResponse.of(
         await staff.desk.cancel(staff.actor, tenant_id, reason=body.reason)
     )
+
+
+@staff_router.get("/accounts/{tenant_id}/employees")
+async def list_switched_employees(tenant_id: UUID, staff: Staff) -> list[SwitchedEmployeeResponse]:
+    """The AI employees that are switched on from the admin portal, for one organization."""
+    return [
+        SwitchedEmployeeResponse.of(item)
+        for item in await staff.desk.employees(staff.actor, tenant_id)
+    ]
+
+
+@staff_router.put("/accounts/{tenant_id}/employees/{employee_key}")
+async def switch_employee(
+    tenant_id: UUID, employee_key: str, body: SwitchEmployeeBody, staff: Staff
+) -> list[SwitchedEmployeeResponse]:
+    """Switch an AI employee on or off for one organization. Nothing is charged."""
+    return [
+        SwitchedEmployeeResponse.of(item)
+        for item in await staff.desk.switch_employee(
+            staff.actor, tenant_id, employee_key, on=body.on, reason=body.reason
+        )
+    ]
 
 
 @staff_router.post("/accounts/{tenant_id}/retry")
@@ -349,6 +398,8 @@ async def save_card(body: CardTokenBody, client: Client) -> BillingOverviewRespo
 def _shown_price(offer: Offer, complimentary: bool) -> int | None:
     """What this person pays each month: the price fixed when it was hired, nothing for
     someone who hires at no charge, otherwise the list price."""
+    if offer.employee.by_admin:
+        return None
     if offer.hired and offer.subscription is not None:
         return offer.subscription.monthly_price_cents
     if offer.plan is None:
@@ -366,6 +417,9 @@ class EmployeeResponse(BaseModel):
     points: list[str]
     notice: str
     available: bool
+    # True when Connect Answer switches it on for the client. It has no price here and
+    # the client can neither hire nor cancel it.
+    by_admin: bool
     # None when it has no price yet and so cannot be hired.
     monthly_price_cents: int | None
     # Days of free trial a first hire gets. 0 means the first month is charged at once.
@@ -387,6 +441,7 @@ class EmployeeResponse(BaseModel):
             points=list(employee.points),
             notice=employee.notice,
             available=employee.available,
+            by_admin=employee.by_admin,
             monthly_price_cents=_shown_price(offer, complimentary),
             # A trial is for a first hire only.
             trial_days=plan.trial_days
@@ -395,7 +450,9 @@ class EmployeeResponse(BaseModel):
             can_hire=offer.can_hire,
             hired=offer.hired,
             status=subscription.status if subscription else "",
-            next_charge_at=subscription.next_charge_at if subscription and offer.hired else None,
+            next_charge_at=subscription.next_charge_at
+            if subscription and offer.hired and not employee.by_admin
+            else None,
         )
 
 

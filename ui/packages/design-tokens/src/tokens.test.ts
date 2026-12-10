@@ -47,12 +47,12 @@ describe("design tokens", () => {
       Record<string, unknown>
     >;
     expect(dtcg.color?.$type).toBe("color");
-    expect(dtcg.color?.accent).toMatchObject({ $value: { colorSpace: "srgb", hex: "#593196" } });
+    expect(dtcg.color?.accent).toMatchObject({ $value: { colorSpace: "srgb", hex: "#0b5cad" } });
     expect(dtcg.az?.canvas).toMatchObject({ $type: "color" });
   });
 
   it("exports flat values for React Native", () => {
-    expect(tokens["color-accent"]).toBe("#593196");
+    expect(tokens["color-accent"]).toBe("#0b5cad");
     expect(tokens["az-control"]).toBe("36px");
   });
 

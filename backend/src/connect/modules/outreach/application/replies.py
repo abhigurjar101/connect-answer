@@ -16,12 +16,15 @@ from uuid import UUID
 import structlog
 
 from connect.integrations.ports import GoogleMail, MailboxAuthError, MicrosoftMail, ReadDenied
+from connect.modules.outreach.application.audit import SamAudit
 from connect.modules.outreach.application.hot import HotLeads
 from connect.modules.outreach.application.mailbox import MailAccess, provider_name
 from connect.modules.outreach.application.ports import (
     AgentStore,
+    Conversations,
     HandoffStore,
     LeadStore,
+    MailboxDirectory,
     MailboxStore,
     ReplyStore,
     Secrets,
@@ -40,10 +43,10 @@ from connect.modules.outreach.domain.replies import (
     lead_status_after,
     short,
 )
+from connect.platform.audit import AuditLog
 from connect.platform.common.errors import (
     ConflictError,
     NotFoundError,
-    ServiceUnavailableError,
     ValidationError,
 )
 from connect.platform.common.ids import new_id
@@ -100,13 +103,26 @@ class ReplyDesk:
         hot: HotLeads | None = None,
         clock: Callable[[], datetime] | None = None,
         microsoft: MicrosoftMail | None = None,
+        audit: AuditLog | None = None,
+        conversations: Conversations | None = None,
+        directory: MailboxDirectory | None = None,
     ) -> None:
+        """`conversations` lets Sam read each new reply with AI as well (Level 3): in
+        Shadow by default, so people work exactly as before. `directory`: the extra
+        mailboxes, whose replies are read too (t_0066)."""
+        self._directory = directory
+        self._conversations = conversations
+        self._audit = SamAudit(audit)
         self._hot = hot
         self._mail = (
             None
             if secrets is None
             else MailAccess(
-                google=google, microsoft=microsoft, secrets=secrets, mailboxes=mailboxes
+                google=google,
+                microsoft=microsoft,
+                secrets=secrets,
+                mailboxes=mailboxes,
+                directory=directory,
             )
         )
         self._agents = agents
@@ -130,7 +146,30 @@ class ReplyDesk:
         # A hot lead nobody answered is reminded about whether or not replies can be read.
         if self._hot is not None:
             await self._hot.remind(tenant_id)
-        stored = await self._mailboxes.get(tenant_id)
+        result = await self._check_one(
+            tenant_id, await self._mailboxes.get(tenant_id), self._mailboxes
+        )
+        if self._directory is None:
+            return result
+        # Every other connected mailbox too (t_0066). The first mailbox's answer is the
+        # one reported when it could not be read; what the others found is added.
+        for mailbox_id in await self._directory.readable(tenant_id):
+            store = self._directory.store(mailbox_id)
+            more = await self._check_one(tenant_id, await store.get(tenant_id), store)
+            result = CheckResult(
+                found=result.found + more.found,
+                stopped=result.stopped + more.stopped,
+                hot=result.hot + more.hot,
+                reason=result.reason,
+                test=result.test + more.test,
+                problem=result.problem,
+            )
+        return result
+
+    async def _check_one(
+        self, tenant_id: UUID, stored: StoredMailbox | None, store: MailboxStore
+    ) -> CheckResult:
+        """Look at one mailbox's new inbox messages."""
         if self._mail is None or stored is None or stored.state != "connected":
             return CheckResult(0, 0, 0, "The mailbox is not connected.")
         if not stored.can_read:
@@ -150,11 +189,11 @@ class ReplyDesk:
         try:
             inbox = await self._mail.inbox(stored, after=after, limit=INBOX_LIMIT)
         except ReadDenied:
-            await self._mailboxes.set_can_read(tenant_id, False, now=now)
+            await store.set_can_read(tenant_id, False, now=now)
             await self._checkpoint()
             return CheckResult(0, 0, 0, "Reading replies was not approved.")
         except MailboxAuthError:
-            await self._mailboxes.mark_needs_reconnect(tenant_id, now=now)
+            await store.mark_needs_reconnect(tenant_id, now=now)
             await self._checkpoint()
             return CheckResult(
                 0, 0, 0, f"{provider_name(stored)} stopped accepting the connection."
@@ -192,6 +231,8 @@ class ReplyDesk:
                 received_at=message.received_at,
                 created_at=now,
                 is_test=sent.is_test,
+                header_id=message.header_id,
+                mailbox_id=stored.mailbox_id,
             )
             if not await self._replies.add(reply):
                 continue
@@ -203,8 +244,13 @@ class ReplyDesk:
             did_stop, did_hand_off = await self._apply(reply)
             stopped += did_stop
             hot += did_hand_off
+            if self._conversations is not None:
+                # Today's rules have already acted. Sam's own reading comes after, and a
+                # failure there never stops replies from being read.
+                await self._checkpoint()
+                await self._conversations.handle(reply, snippet=message.snippet)
         team = await self._team_replies(tenant_id, stored, after, now)
-        await self._mailboxes.set_replies_checked(tenant_id, now)
+        await store.set_replies_checked(tenant_id, now)
         await self._checkpoint()
         _log.info("outreach.team_replies", tenant_id=str(tenant_id), found=team)
         _log.info("outreach.replies", tenant_id=str(tenant_id), found=found, hot=hot)
@@ -262,11 +308,18 @@ class ReplyDesk:
     ) -> int:
         """Replies someone on the team sent by hand in a conversation Sam started. A lead
         a person is talking to gets no more emails from Sam, and its hot lead is marked as
-        answered so nobody is reminded about it."""
+        answered so nobody is reminded about it. When the provider cannot be reached the
+        error goes to the caller, so the check is not marked done and the same window is
+        read again next time. A mailbox that lets the inbox be read but not the sent
+        folder is a permission the client may leave off: that is logged and the check
+        goes on without team replies."""
         try:
             assert self._mail is not None
             sent = await self._mail.inbox(stored, after=after, limit=INBOX_LIMIT, folder="sent")
-        except MailboxAuthError, ServiceUnavailableError:
+        except MailboxAuthError as error:
+            _log.warning(
+                "outreach.team_replies_unread", tenant_id=str(tenant_id), error=type(error).__name__
+            )
             return 0
         found = 0
         for message in sent:
@@ -292,6 +345,7 @@ class ReplyDesk:
                 kind="team",
                 received_at=message.received_at,
                 created_at=now,
+                mailbox_id=stored.mailbox_id,
             )
             if not await self._replies.add(reply):
                 continue
@@ -356,6 +410,7 @@ class ReplyDesk:
         *,
         action: str,
         meeting_at: datetime | None,
+        by: UUID | None = None,
     ) -> Handoff:
         status = _STATUS_FOR.get(action)
         if status is None:
@@ -383,6 +438,17 @@ class ReplyDesk:
             lead = await self._leads.get(tenant_id, handoff.lead_id)
             if lead is not None and lead.status == "replied":
                 await self._leads.set_status(tenant_id, lead.id, "active", now=now)
+        await self._audit(
+            "handoff.update",
+            by=by,
+            tenant_id=tenant_id,
+            target_type="sales_handoff",
+            target_id=str(handoff_id),
+            action=action,
+            status_before=handoff.status,
+            status=status,
+            lead_id=str(handoff.lead_id),
+        )
         updated = await self._handoffs.get(tenant_id, handoff_id)
         assert updated is not None
         return updated

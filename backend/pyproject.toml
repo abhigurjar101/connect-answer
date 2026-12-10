@@ -33,6 +33,10 @@ dependencies = [
     "python-docx>=1.1",
     "xlrd>=2.0",
     "webauthn>=2.5",
+    "pypdfium2>=4.30",
+    "pillow>=11.0",
+    # SAML single sign-on: XML signature checks on the identity provider's assertions.
+    "signxml==5.4.0",
 ]
 
 [project.scripts]
@@ -40,10 +44,12 @@ connect-api = "connect.hosts.api.main:main"
 connect-worker = "connect.hosts.worker.main:main"
 connect-scheduler = "connect.hosts.scheduler.main:main"
 connect-migrate = "connect.hosts.migrate.main:main"
+connect-load = "connect.hosts.load.main:main"
 connect-bff = "connect.hosts.bff.app:main"
 connect-continuous-worker = "connect.hosts.continuous_worker.main:main"
 connect-workflow-worker = "connect.hosts.workflow_worker.main:main"
 connect-intelligence = "connect.hosts.intelligence.app:main"
+connect-hl7-listener = "connect.hosts.hl7_listener.main:main"
 
 [build-system]
 requires = ["hatchling"]

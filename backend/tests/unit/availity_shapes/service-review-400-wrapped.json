@@ -1,0 +1,14 @@
+{
+ "userMessage": "Your request was invalid.",
+ "developerMessage": "The request was invalid. See the 'errors' property for details.",
+ "reasonCode": 0,
+ "statusCode": 400,
+ "errors": [
+  {
+   "field": "payer.id",
+   "errorMessage": "Please enter a valid Payer ID.",
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  }
+ ]
+}

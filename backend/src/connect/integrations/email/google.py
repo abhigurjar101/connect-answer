@@ -198,9 +198,18 @@ class GoogleMailClient:
         return token
 
     def send(
-        self, *, client_id: str, client_secret: str, refresh_token: str, raw: bytes
+        self,
+        *,
+        client_id: str,
+        client_secret: str,
+        refresh_token: str,
+        raw: bytes,
+        thread_id: str = "",
     ) -> SentMail:
         body = {"raw": base64.urlsafe_b64encode(raw).decode("ascii")}
+        if thread_id:
+            # The same conversation as an earlier email (a follow-up, or an answer).
+            body["threadId"] = thread_id
 
         def post(*, fresh: bool) -> httpx.Response:
             token = self._access_token(
@@ -317,7 +326,13 @@ class GoogleMailClient:
                 f"{MESSAGES_URL}/{message_id}",
                 params={
                     "format": "metadata",
-                    "metadataHeaders": ["From", "Subject", "Auto-Submitted", "X-Autoreply"],
+                    "metadataHeaders": [
+                        "From",
+                        "Subject",
+                        "Auto-Submitted",
+                        "X-Autoreply",
+                        "Message-ID",
+                    ],
                     "fields": "id,threadId,snippet,internalDate,payload/headers",
                 },
                 **credentials,
@@ -348,6 +363,7 @@ class GoogleMailClient:
                     snippet=_text(_dig(payload, "snippet"))[:300],
                     received_at=when,
                     automatic=auto,
+                    header_id=values.get("message-id", "")[:300],
                 )
             )
         return messages

@@ -7,7 +7,7 @@ import pytest
 
 from connect.modules.tenants.application.roles import MemberRecord, RoleDirectory
 from connect.modules.tenants.application.setup import Actor
-from connect.modules.tenants.domain.membership import MembershipRole
+from connect.modules.tenants.domain.membership import MembershipRole, SystemRole
 from connect.modules.tenants.domain.roles import (
     CAPABILITIES,
     ROLE_DESCRIPTIONS,
@@ -63,7 +63,7 @@ def test_every_staff_permission_and_role_is_described() -> None:
 
 
 def test_every_tenant_role_is_described() -> None:
-    assert set(TENANT_ROLES) == set(get_args(MembershipRole)) == set(ROLE_DESCRIPTIONS)
+    assert set(TENANT_ROLES) == set(get_args(SystemRole)) == set(ROLE_DESCRIPTIONS)
     assert len({item.key for item in CAPABILITIES}) == len(CAPABILITIES)
 
 

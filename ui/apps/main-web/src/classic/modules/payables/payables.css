@@ -1,0 +1,224 @@
+/* The classic AP screens: the AP dashboard's left bucket menu, the incoming invoice lists
+   (cards on the left, the invoice on the right) and the invoice panels. Every rule sits
+   under `.ca-classic`. */
+
+.ca-classic .ap-dashboard {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 480px;
+}
+
+.ca-classic .ap-sidebar {
+  position: relative;
+  flex: 0 0 200px;
+  padding: 4px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ap-sidebar[data-folded="true"] {
+  flex-basis: 52px;
+}
+
+.ca-classic .ap-toggle {
+  position: absolute;
+  top: 4px;
+  right: -12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--cc-border);
+  border-radius: 50%;
+  background: var(--cc-white);
+  color: var(--cc-blue);
+  cursor: pointer;
+}
+
+.ca-classic .ap-menu {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-classic .ap-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border-radius: var(--cc-radius);
+  color: var(--cc-text);
+  text-decoration: none;
+}
+
+.ca-classic .ap-menu-item:hover {
+  background: var(--cc-alice);
+}
+
+.ca-classic .ap-menu-item[aria-current="page"] {
+  background: rgba(var(--cc-blue-rgb), 0.1);
+  color: var(--cc-blue);
+  font-weight: 600;
+}
+
+.ca-classic .ap-menu-child {
+  margin-left: 26px;
+}
+
+.ca-classic .ap-menu-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+.ca-classic .ap-count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--cc-blue);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.ca-classic .ap-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-classic .ap-split {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.ca-classic .ap-list {
+  flex: 0 0 280px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 8px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ap-list h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.ca-classic .ap-list input[type="search"] {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--cc-input-border);
+}
+
+.ca-classic .ap-card {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--cc-border);
+  border-left: 4px solid var(--cc-icon);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ca-classic .ap-card[aria-pressed="true"] {
+  background: var(--cc-alice);
+  border-left-color: var(--cc-blue);
+}
+
+.ca-classic .ap-card-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ca-classic .ap-card small {
+  color: var(--cc-muted);
+}
+
+.ca-classic .ap-detail {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ap-detail h3 {
+  margin: 12px 0 6px;
+  color: var(--cc-blue);
+  font-size: 14px;
+}
+
+.ca-classic .ap-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px 16px;
+  margin: 0 0 8px;
+}
+
+.ca-classic .ap-facts dt {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .ap-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ca-classic .ap-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-classic .ap-table th,
+.ca-classic .ap-table td {
+  padding: 4px 8px;
+  border: 1px solid var(--cc-grid-border);
+  text-align: left;
+}
+
+.ca-classic .ap-table th {
+  background: var(--cc-grid-head);
+}
+
+.ca-classic .ap-table .ap-num {
+  text-align: right;
+}
+
+.ca-classic .ap-table input {
+  width: 100%;
+  min-width: 60px;
+}
+
+.ca-classic .ap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ca-classic .ap-issue {
+  color: var(--cc-error);
+}

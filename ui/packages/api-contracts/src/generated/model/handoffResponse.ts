@@ -4,6 +4,7 @@
  * Connect Answer AI
  * OpenAPI spec version: 0.1.0
  */
+import type { HandoffSummaryModel } from './handoffSummaryModel';
 
 export interface HandoffResponse {
   id: string;
@@ -19,4 +20,5 @@ export interface HandoffResponse {
   team_replied_at?: string | null;
   reminded_at?: string | null;
   notified_at?: string | null;
+  summary?: HandoffSummaryModel | null;
 }

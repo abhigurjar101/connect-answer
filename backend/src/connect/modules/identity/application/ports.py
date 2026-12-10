@@ -39,7 +39,16 @@ class TokenStore(Protocol):
 class CredentialStore(Protocol):
     async def get_hash(self, user_id: UUID) -> str | None: ...
 
-    async def set_hash(self, user_id: UUID, password_hash: str, *, now: datetime) -> None: ...
+    async def set_hash(
+        self, user_id: UUID, password_hash: str, *, now: datetime, changed: bool = True
+    ) -> None:
+        """`changed` is False when the same password is only stored again (a rehash), so
+        its age for password expiry does not start again."""
+        ...
+
+    async def changed_at(self, user_id: UUID) -> datetime | None:
+        """When the person last chose this password; None when unknown."""
+        ...
 
 
 class SessionStore(Protocol):

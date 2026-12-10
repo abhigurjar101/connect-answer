@@ -1,0 +1,102 @@
+{
+  "totalCount": 1,
+  "count": 1,
+  "offset": 0,
+  "limit": 50,
+  "payers": [
+    {
+      "name": "Evergreen Choice Health",
+      "payerIdentifier": "EGCH01",
+      "displayName": "Evergreen Choice Health",
+      "shortName": "EGCH01",
+      "processingRoutes": [
+        {
+          "transactionDescription": "Professional Claims",
+          "submissionMode": "API",
+          "effectiveDate": "2026-01-15T07:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Professional Claims",
+          "submissionMode": "Batch",
+          "effectiveDate": "2025-06-10T04:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Facility Claims",
+          "submissionMode": "API",
+          "effectiveDate": "2026-01-15T07:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Facility Claims",
+          "submissionMode": "Batch",
+          "effectiveDate": "2025-06-10T04:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Eligibility and Benefits Inquiry",
+          "submissionMode": "RealTime",
+          "effectiveDate": "2025-09-01T04:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Eligibility and Benefits Inquiry",
+          "submissionMode": "API",
+          "effectiveDate": "2025-09-01T04:00:00.000+00:00",
+          "availability": "Contract Required",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Claim Status Inquiry",
+          "submissionMode": "RealTime",
+          "effectiveDate": "2025-11-10T05:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Claim Status Inquiry",
+          "submissionMode": "API",
+          "effectiveDate": "2025-11-10T05:00:00.000+00:00",
+          "availability": "Contract Required",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Claim Payment/Advice",
+          "submissionMode": "Batch",
+          "effectiveDate": "2025-06-20T04:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": true,
+          "enrollmentMode": "Payer Portal Enrollment"
+        },
+        {
+          "transactionDescription": "Claim Status Summary",
+          "submissionMode": "API",
+          "effectiveDate": "2026-04-01T07:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Claim Status Detail",
+          "submissionMode": "API",
+          "effectiveDate": "2026-04-01T07:00:00.000+00:00",
+          "availability": "Available",
+          "enrollmentRequired": false
+        },
+        {
+          "transactionDescription": "Claim Status Plus Value Add",
+          "submissionMode": "API",
+          "effectiveDate": "2026-05-15T07:00:00.000+00:00",
+          "availability": "Contract Required",
+          "enrollmentRequired": true,
+          "enrollmentMode": "Paper"
+        }
+      ]
+    }
+  ]
+}

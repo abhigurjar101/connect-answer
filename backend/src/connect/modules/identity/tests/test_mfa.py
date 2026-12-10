@@ -9,7 +9,12 @@ from uuid import UUID, uuid4
 import pytest
 
 from connect.hosts.bff import mfa_ticket
-from connect.modules.identity.application.mfa import MFA_FAILED, Mfa, SignInSecondStep
+from connect.modules.identity.application.mfa import (
+    MFA_FAILED,
+    FirstCode,
+    Mfa,
+    SignInSecondStep,
+)
 from connect.modules.identity.application.ports import TotpFactor
 from connect.modules.identity.application.services import SignInPolicy
 from connect.modules.identity.domain.mfa import (
@@ -264,3 +269,37 @@ def test_the_ticket_is_bound_to_its_sign_in_and_expires() -> None:
     forged = value.replace(".", "x.", 1)
     assert mfa_ticket.read(box, forged, login_challenge="challenge-1", now=NOW) is None
     assert mfa_ticket.read(box, "junk", login_challenge="challenge-1", now=NOW) is None
+
+
+async def test_a_first_code_during_sign_in_turns_the_authenticator_on() -> None:
+    mfa, store, audit, clock = _mfa()
+    events = MemoryEvents()
+    first = FirstCode(mfa=mfa, events=events, policy=SignInPolicy(), clock=clock)
+    await mfa.start(USER, email="pat@example.com")
+    assert await first.execute(USER, "000000", client_key="1.2.3.4") == "wrong"
+    codes = await first.execute(USER, _current(store, clock), client_key="1.2.3.4")
+    assert isinstance(codes, list) and len(codes) == 10
+    assert await mfa.required(USER)
+    assert audit.actions == ["mfa.authenticator_on"]
+    assert [row[0] for row in events.rows] == [MFA_FAILED, "mfa_passed"]
+
+
+async def test_wrong_first_codes_lock_like_the_code_step() -> None:
+    mfa, store, _, clock = _mfa()
+    events = MemoryEvents()
+    first = FirstCode(mfa=mfa, events=events, policy=SignInPolicy(), clock=clock)
+    await mfa.start(USER, email="pat@example.com")
+    for _ in range(5):
+        assert await first.execute(USER, "000000", client_key="") == "wrong"
+    assert await first.execute(USER, _current(store, clock), client_key="") == "throttled"
+    assert not await mfa.required(USER)
+
+
+def test_the_setup_ticket_is_separate_from_the_code_step_ticket() -> None:
+    box = SecretBox(generate_key())
+    ticket = mfa_ticket.Ticket(tenant_id=uuid4(), tenant_key="acme", user_id=USER)
+    value = mfa_ticket.issue(box, ticket, login_challenge="c", now=NOW, setup=True)
+    assert mfa_ticket.read(box, value, login_challenge="c", now=NOW, setup=True) == ticket
+    assert mfa_ticket.read(box, value, login_challenge="c", now=NOW) is None
+    later = NOW + mfa_ticket.SETUP_LIFETIME + timedelta(seconds=1)
+    assert mfa_ticket.read(box, value, login_challenge="c", now=later, setup=True) is None

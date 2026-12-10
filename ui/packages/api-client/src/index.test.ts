@@ -176,6 +176,16 @@ describe("contractFetch", () => {
     });
     expect(fetchMock.mock.calls[0]?.[0]).toBe("http://api.test/api/v1/tenants/t1");
   });
+
+  it("sends a binary body as it is, with the operation's content type", async () => {
+    const fetchMock = respond(200, { pieces: 1, bytes: 3 });
+    configureApiClient(createApiClient({ baseUrl: "http://api.test", fetch: fetchMock }));
+    const piece = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/webm" });
+    await contractFetch("/api/v1/x/audio/0", { method: "PUT", body: piece, headers: { "Content-Type": "audio/webm;codecs=opus" } });
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.body).toBe(piece);
+    expect(init.headers).toMatchObject({ "content-type": "audio/webm;codecs=opus" });
+  });
 });
 
 describe("resolveApiBase", () => {

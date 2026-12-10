@@ -60,6 +60,18 @@ async def role_enforces_rls(session: AsyncSession) -> bool:
     return not bool(row.rolsuper) and not bool(row.rolbypassrls)
 
 
+class RowLevelSecurityBypassed(RuntimeError):
+    """The connected role can bypass row-level security (a superuser, or BYPASSRLS)."""
+
+
+async def require_rls(session: AsyncSession) -> None:
+    """Refuse to go on when the connected role can bypass row-level security: a background
+    job that reads the control plane as staff must not see past the policies. Raises
+    `RowLevelSecurityBypassed`, so a scheduled run that meets it is recorded as failed."""
+    if not await role_enforces_rls(session):
+        raise RowLevelSecurityBypassed("the connected role can bypass row-level security")
+
+
 def apply_session_context_sync(
     session: Session,
     *,

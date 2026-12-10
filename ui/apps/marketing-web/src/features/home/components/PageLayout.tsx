@@ -2,15 +2,12 @@ import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 
-import { ChatLauncher } from "../../concierge/ChatLauncher";
-import { contactHref } from "../content";
 import { SiteFooter } from "./Company";
-import { ArrowIcon } from "./primitives";
 import { SiteHeader } from "./SiteHeader";
 
 const SITE_NAME = "Connect Answer";
 
-/** Shared frame for every public page: header, footer, chat launcher. */
+/** Shared frame for every public page: header and footer. */
 export function PageLayout({ title, children }: { title?: string; children: ReactNode }) {
   const { pathname, hash } = useLocation();
 
@@ -38,7 +35,6 @@ export function PageLayout({ title, children }: { title?: string; children: Reac
       <SiteHeader />
       <main id="content">{children}</main>
       <SiteFooter />
-      <ChatLauncher />
     </div>
   );
 }
@@ -63,9 +59,6 @@ export function PageHero({
         <p className="eyebrow">{eyebrow}</p>
         <h1>{children}</h1>
         <p className="page-hero-lede">{lede}</p>
-        <a className="button button-bright button-lg" href={contactHref}>
-          Book an intro call <ArrowIcon />
-        </a>
       </div>
     </section>
   );

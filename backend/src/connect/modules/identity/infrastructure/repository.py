@@ -220,16 +220,31 @@ class SqlCredentialStore:
             select(CredentialRow.password_hash).where(CredentialRow.user_id == user_id)
         )
 
-    async def set_hash(self, user_id: UUID, password_hash: str, *, now: datetime) -> None:
+    async def set_hash(
+        self, user_id: UUID, password_hash: str, *, now: datetime, changed: bool = True
+    ) -> None:
         row = await self._session.get(CredentialRow, user_id)
         if row is None:
             self._session.add(
-                CredentialRow(user_id=user_id, password_hash=password_hash, updated_at=now)
+                CredentialRow(
+                    user_id=user_id,
+                    password_hash=password_hash,
+                    updated_at=now,
+                    password_changed_at=now,
+                )
             )
         else:
             row.password_hash = password_hash
             row.updated_at = now
+            if changed:
+                row.password_changed_at = now
         await self._session.flush()
+
+    async def changed_at(self, user_id: UUID) -> datetime | None:
+        row = await self._session.get(CredentialRow, user_id)
+        if row is None:
+            return None
+        return row.password_changed_at or row.updated_at
 
 
 class SqlSessionStore:

@@ -1,0 +1,207 @@
+/* The patient portal: the Azure DevOps look of the workspace, one column on a phone. */
+
+.pt-portal {
+  min-block-size: 100vh;
+  background: var(--az-canvas);
+  font-family: var(--az-font);
+}
+
+.pt-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--az-rule);
+  background: var(--az-surface);
+}
+
+.pt-top strong {
+  font-size: 1rem;
+}
+
+.pt-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--az-subtle);
+}
+
+.pt-nav {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding: 0 var(--space-4);
+  border-block-end: 1px solid var(--az-rule);
+  background: var(--az-surface);
+}
+
+.pt-nav a {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 2px solid transparent;
+  color: var(--az-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pt-nav a[aria-current="page"] {
+  border-block-end-color: var(--az-mark);
+  font-weight: 600;
+}
+
+.pt-body {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 60rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+.pt-door {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 28rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+
+.pt-door h1,
+.pt-body h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.pt-door h1:focus,
+.pt-body h1:focus {
+  outline: none;
+}
+
+.pt-door .ws-select,
+.pt-door .button {
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.pt-door .button {
+  justify-content: center;
+}
+
+.pt-kinds {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pt-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+}
+
+.pt-tile {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--az-rule);
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+  color: var(--az-text);
+  text-decoration: none;
+}
+
+.pt-tile strong {
+  font-size: 1.4rem;
+}
+
+.pt-tile:hover {
+  border-color: var(--az-mark);
+}
+
+.pt-code {
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--az-rule);
+  border-radius: var(--az-radius);
+}
+
+.pt-pad {
+  width: 100%;
+  max-width: 32rem;
+  height: 9rem;
+  border: 1px solid var(--az-rule);
+  border-radius: var(--az-radius);
+  background: #fff;
+  touch-action: none;
+}
+
+.pt-frame {
+  width: 100%;
+  min-height: 32rem;
+  border: 1px solid var(--az-rule);
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+}
+
+.pt-card {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--az-rule);
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+}
+
+.pt-body .button-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--az-mark);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.pt-body .ad-table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (width <= 40rem) {
+  .pt-body .ws-actions .button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+
+/* Video visits: the other people large, oneself small. */
+.vv-screens {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .vv-screens {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.vv-theirs,
+.vv-mine {
+  min-block-size: 120px;
+  border: 1px solid var(--az-rule);
+  border-radius: var(--az-radius);
+  background: var(--az-canvas);
+}
+
+.vv-theirs video,
+.vv-mine video {
+  display: block;
+  inline-size: 100%;
+}
+
+.vv-link {
+  overflow-wrap: anywhere;
+}

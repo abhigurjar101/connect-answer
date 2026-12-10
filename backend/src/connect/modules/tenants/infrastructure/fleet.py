@@ -35,7 +35,7 @@ from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 from connect.platform.persistence import migrations
 from connect.platform.secrets.store import SecretStore
-from connect.platform.security.catalog import FEATURES, ROLE_DEFAULTS
+from connect.platform.security.catalog import CARRIED_GRANTS, FEATURES, ROLE_DEFAULTS
 from connect.platform.tenancy.context import apply_session_context_sync
 from connect.platform.tenancy.registry import DatabaseRole, credential_name
 
@@ -464,6 +464,8 @@ def sync_catalog(connection: Connection) -> None:
     Features and functionalities are upserted; ones no longer in code are marked inactive,
     never deleted, so grants that name them stay valid. Each system role's defaults are
     inserted only where the organization has no grant yet, so its own changes are kept.
+    Then `CARRIED_GRANTS` give any role, the organization's own roles included, what a
+    catalog change would otherwise take away; again only where the role has no level yet.
     """
     features = [{"code": item.code, "module": item.module, "name": item.name} for item in FEATURES]
     functionalities = [
@@ -508,6 +510,19 @@ def sync_catalog(connection: Connection) -> None:
             for code, level in grants.items()
         ],
     )
+    # Carried grants: a role that holds `held` at `at_least` keeps what it could do when
+    # `code` took that part over. Only a role with no level for `code` at all gets it, so
+    # whatever the organization set, a deny included, is kept.
+    for code, held, at_least, level in CARRIED_GRANTS:
+        connection.execute(
+            text(
+                "INSERT INTO role_permission (role_code, functionality_code, level)"
+                " SELECT rp.role_code, :code, :level FROM role_permission rp"
+                " WHERE rp.functionality_code = :held AND rp.level >= :at_least"
+                " ON CONFLICT DO NOTHING"
+            ),
+            {"code": code, "held": held, "at_least": int(at_least), "level": int(level)},
+        )
 
 
 def new_tenant_key(slug: str) -> str:

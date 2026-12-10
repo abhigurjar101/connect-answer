@@ -9,6 +9,8 @@ vi.mock("./api", async (original) => {
   const actual = await original<typeof import("./api")>();
   return { ...actual, ...api };
 });
+// The default look has its own tests (app/uiMode).
+vi.mock("../../app/uiMode/OrganizationLook", () => ({ OrganizationLook: () => null }));
 vi.mock("../../app/WorkspaceContext", () => ({
   useWorkspace: () => ({ tenant: { id: "t1", name: "Acme" }, canManage: true }),
 }));

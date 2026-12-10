@@ -178,13 +178,20 @@ class MemoryPending:
 class MemoryCredentials:
     def __init__(self) -> None:
         self.hashes: dict[UUID, str] = {}
+        self.changed: dict[UUID, datetime] = {}
 
     async def get_hash(self, user_id: UUID) -> str | None:
         return self.hashes.get(user_id)
 
-    async def set_hash(self, user_id: UUID, password_hash: str, *, now: datetime) -> None:
-        del now
+    async def set_hash(
+        self, user_id: UUID, password_hash: str, *, now: datetime, changed: bool = True
+    ) -> None:
         self.hashes[user_id] = password_hash
+        if changed or user_id not in self.changed:
+            self.changed[user_id] = now
+
+    async def changed_at(self, user_id: UUID) -> datetime | None:
+        return self.changed.get(user_id)
 
 
 class MemorySessions:

@@ -163,6 +163,12 @@ export interface RequestOptions {
   method?: string;
   /** Sent as JSON. */
   body?: unknown;
+  /**
+   * Sent as it is instead of `body`: a file or a piece of a recording. Its type goes in
+   * `contentType`.
+   */
+  raw?: Blob | ArrayBuffer | Uint8Array;
+  contentType?: string;
   signal?: AbortSignal;
   headers?: Record<string, string>;
 }
@@ -225,7 +231,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const extra = options.headers ? await options.headers() : {};
     if (extra === null) throw new ApiError(401, "unauthorized", "Sign in to continue.");
     const headers: Record<string, string> = { accept: "application/json", ...extra, ...init.headers };
-    if (init.body !== undefined) headers["content-type"] = "application/json";
+    if (init.raw !== undefined) headers["content-type"] = init.contentType || "application/octet-stream";
+    else if (init.body !== undefined) headers["content-type"] = "application/json";
     if (options.clientVersion) headers["x-client-version"] = options.clientVersion;
     if (options.platform) headers["x-client-platform"] = options.platform;
     const method = (init.method ?? "GET").toUpperCase();
@@ -250,7 +257,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         method,
         credentials: options.credentials ?? "include",
         headers,
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        body: init.raw !== undefined ? (init.raw as BodyInit) : init.body === undefined ? undefined : JSON.stringify(init.body),
         signal,
       });
     } catch (error) {
@@ -289,6 +296,23 @@ export function configureApiClient(client: ApiClient): void {
   defaultClient = client;
 }
 
+function isBinary(body: unknown): body is Blob | ArrayBuffer | Uint8Array {
+  return (
+    (typeof Blob !== "undefined" && body instanceof Blob) ||
+    body instanceof ArrayBuffer ||
+    body instanceof Uint8Array
+  );
+}
+
+function contentTypeOf(headers: RequestInit["headers"]): string | undefined {
+  if (!headers) return undefined;
+  if (typeof Headers !== "undefined" && headers instanceof Headers) {
+    return headers.get("content-type") ?? undefined;
+  }
+  const pairs = Array.isArray(headers) ? headers : Object.entries(headers as Record<string, string>);
+  return pairs.find(([name]) => name?.toLowerCase() === "content-type")?.[1];
+}
+
 /**
  * The Orval mutator: generated operations call this with an absolute API path.
  * See `@connect/api-contracts` and its `orval.config.ts`.
@@ -296,6 +320,15 @@ export function configureApiClient(client: ApiClient): void {
 export function contractFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (!defaultClient) {
     throw new Error("configureApiClient() must be called before using generated operations");
+  }
+  if (isBinary(init.body)) {
+    // A piece of a recording or a file goes as it is, with the type the operation gave.
+    return defaultClient.requestPath<T>(url, {
+      method: init.method,
+      raw: init.body,
+      contentType: contentTypeOf(init.headers),
+      signal: init.signal ?? undefined,
+    });
   }
   let body: unknown;
   if (typeof init.body === "string") {

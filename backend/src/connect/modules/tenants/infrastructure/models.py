@@ -1,6 +1,7 @@
 """Tenant tables."""
 
 from datetime import date, datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -13,6 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from connect.platform.persistence.base import Base
@@ -72,6 +74,10 @@ class ProfileRow(Base):
     go_live_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    # How to reach the company (t_0086).
+    phone: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    fax: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    email: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
 class BranchRow(Base):
@@ -91,6 +97,22 @@ class BranchRow(Base):
     npi: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # The billing identity (t_0019). The tax id is only ever stored sealed.
+    tax_id_sealed: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    ptan: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    taxonomy_code: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    time_zone: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    default_billing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    legacy_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The old page's plainer values and the sealed bank account (t_0086).
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    bank_account_sealed: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # The parent branch for roll-up reports, and the days it applies (t_0091).
+    parent_branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    parent_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    parent_until: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class InvitationRow(Base):

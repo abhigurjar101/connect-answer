@@ -4,7 +4,9 @@ The caller has already checked that the person belongs to the tenant. Hiring Sam
 changing its settings are for the tenant's administrators. Anyone in the tenant can work
 the leads and the email.
 
-Nothing here sends email. Sending, replies and the schedule are a later slice.
+Nothing here sends email: sending is `sender.py`, replies and hot leads `replies.py`.
+Hiring, settings changes, saved emails, imports and do not contact are written to the
+organization's audit log (`audit.py`).
 """
 
 from collections.abc import Callable
@@ -12,6 +14,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from uuid import UUID
 
+from connect.modules.outreach.application.audit import SamAudit
+from connect.modules.outreach.application.batches import BatchRecorder, values_of
 from connect.modules.outreach.application.ports import (
     AgentStore,
     FollowUpStore,
@@ -20,7 +24,12 @@ from connect.modules.outreach.application.ports import (
     MailboxStore,
     TemplateStore,
 )
-from connect.modules.outreach.domain.agent import MAX_TOUCHES, SalesAgent, Settings
+from connect.modules.outreach.domain.agent import (
+    MAX_TOUCHES,
+    SalesAgent,
+    Settings,
+    changed_fields,
+)
 from connect.modules.outreach.domain.checklist import Checklist, build_checklist
 from connect.modules.outreach.domain.groups import (
     MAX_GROUP_CHANGE,
@@ -41,6 +50,7 @@ from connect.modules.outreach.domain.lead import (
     parse_csv,
 )
 from connect.modules.outreach.domain.template import EmailTemplate, Preview, render
+from connect.platform.audit import AuditLog
 from connect.platform.common.errors import (
     ConflictError,
     NotFoundError,
@@ -119,7 +129,11 @@ class SalesDesk:
         groups: GroupStore,
         files: Callable[[str, bytes], Table] | None = None,
         clock: Callable[[], datetime] | None = None,
+        audit: AuditLog | None = None,
+        recorder: BatchRecorder | None = None,
     ) -> None:
+        """`recorder` keeps each import as a batch, with where each new lead's details
+        came from, and links new leads to their organizations (t_0064)."""
         self._agents = agents
         self._leads = leads
         self._templates = templates
@@ -128,6 +142,8 @@ class SalesDesk:
         self._groups = groups
         self._files = files
         self._clock = clock or utcnow
+        self._audit = SamAudit(audit)
+        self._recorder = recorder
 
     # Sam
 
@@ -168,6 +184,7 @@ class SalesDesk:
             settings=Settings(business_name=" ".join(business_name.split())[:120]),
         )
         await self._agents.save(agent, now=now)
+        await self._audit("hire", by=actor.user_id, tenant_id=tenant_id)
         return agent
 
     async def update_settings(
@@ -191,6 +208,15 @@ class SalesDesk:
             ),
         )
         await self._agents.save(changed, now=self._clock())
+        names = changed_fields(agent.settings, changed.settings)
+        if names:
+            await self._audit(
+                "settings.save",
+                by=actor.user_id,
+                tenant_id=tenant_id,
+                fields=",".join(names),
+                running=changed.settings.running,
+            )
         return changed
 
     # Leads
@@ -280,6 +306,7 @@ class SalesDesk:
         fill_gaps: bool,
         group_id: UUID | None = None,
         new_group: str = "",
+        by: UUID | None = None,
     ) -> ImportResult:
         """Add the usable rows of a file. Leads already in the list are skipped, stopped
         ones stay stopped, and the new ones can go straight into a group."""
@@ -309,7 +336,7 @@ class SalesDesk:
             await self._groups.add_members(tenant_id, group.id, ids, now=now)
             group = await self._group(tenant_id, group.id)
         duplicates = sum(1 for status in known.values() if status == "active")
-        return ImportResult(
+        result = ImportResult(
             added=len(fresh),
             duplicates=duplicates,
             suppressed=len(known) - duplicates,
@@ -320,6 +347,76 @@ class SalesDesk:
             incomplete=prepared.incomplete,
             shared_inboxes=prepared.shared_inboxes,
             group=group,
+        )
+        await self._audit_import(tenant_id, result, by=by, kind=table.kind)
+        await self._record(
+            tenant_id,
+            filename=filename,
+            by=by,
+            fresh=fresh,
+            result=result,
+            headers=table.headers,
+            mapping=tuple(chosen),
+        )
+        return result
+
+    async def _record(
+        self,
+        tenant_id: UUID,
+        *,
+        filename: str,
+        by: UUID | None,
+        fresh: list[Lead],
+        result: ImportResult,
+        headers: tuple[str, ...] = (),
+        mapping: tuple[str, ...] = (),
+    ) -> None:
+        """Keep the upload as a batch (Imports view), with the new leads' sources."""
+        if self._recorder is None:
+            return
+        await self._recorder.record(
+            tenant_id,
+            origin="leads",
+            filename=filename,
+            by=by,
+            # Details Sam guessed did not come from the file.
+            people=[
+                (
+                    lead,
+                    {
+                        name: value
+                        for name, value in values_of(lead).items()
+                        if name not in lead.guessed
+                    },
+                )
+                for lead in fresh
+            ],
+            counts={
+                "added": result.added,
+                "duplicates": result.duplicates,
+                "suppressed": result.suppressed,
+                "repeated": result.repeated,
+                "invalid": result.invalid_total,
+            },
+            headers=headers,
+            mapping=mapping,
+        )
+
+    async def _audit_import(
+        self, tenant_id: UUID, result: ImportResult, *, by: UUID | None, kind: str
+    ) -> None:
+        """Counts only: never a name, an address or the file's name."""
+        await self._audit(
+            "leads.import",
+            by=by,
+            tenant_id=tenant_id,
+            kind=kind[:20],
+            added=result.added,
+            duplicates=result.duplicates,
+            suppressed=result.suppressed,
+            repeated=result.repeated,
+            invalid=result.invalid_total,
+            group_id=None if result.group is None else str(result.group.id),
         )
 
     async def add_lead(self, tenant_id: UUID, details: LeadDetails) -> Lead:
@@ -333,7 +430,9 @@ class SalesDesk:
         await self._leads.add([lead])
         return lead
 
-    async def import_leads(self, tenant_id: UUID, text: str) -> ImportResult:
+    async def import_leads(
+        self, tenant_id: UUID, text: str, *, by: UUID | None = None
+    ) -> ImportResult:
         """Add the usable rows of a CSV file. A lead the tenant already has is skipped,
         and one that was stopped (do not contact, unsubscribed, bounced) stays stopped."""
         await self._hired(tenant_id)
@@ -348,7 +447,7 @@ class SalesDesk:
         if fresh:
             await self._leads.add(fresh)
         duplicates = sum(1 for status in known.values() if status == "active")
-        return ImportResult(
+        result = ImportResult(
             added=len(fresh),
             duplicates=duplicates,
             suppressed=len(known) - duplicates,
@@ -356,8 +455,13 @@ class SalesDesk:
             invalid_total=len(parsed.invalid),
             invalid=parsed.invalid[:MAX_INVALID_SHOWN],
         )
+        await self._audit_import(tenant_id, result, by=by, kind="csv")
+        await self._record(tenant_id, filename="CSV", by=by, fresh=fresh, result=result)
+        return result
 
-    async def set_do_not_contact(self, tenant_id: UUID, lead_id: UUID, *, stop: bool) -> Lead:
+    async def set_do_not_contact(
+        self, tenant_id: UUID, lead_id: UUID, *, stop: bool, by: UUID | None = None
+    ) -> Lead:
         """Stop Sam writing to a lead, or let it again. A lead who unsubscribed or whose
         address bounced cannot be switched back on by hand."""
         lead = await self._lead(tenant_id, lead_id)
@@ -366,6 +470,14 @@ class SalesDesk:
         wanted = "do_not_contact" if stop else "active"
         if lead.status != wanted:
             await self._leads.set_status(tenant_id, lead_id, wanted, now=self._clock())
+            await self._audit(
+                "lead.do_not_contact",
+                by=by,
+                tenant_id=tenant_id,
+                target_type="sales_lead",
+                target_id=str(lead_id),
+                stop=stop,
+            )
         return await self._lead(tenant_id, lead_id)
 
     # The email
@@ -379,13 +491,16 @@ class SalesDesk:
     ) -> EmailTemplate:
         await self._hired(tenant_id)
         await self._templates.save(tenant_id, template, by=actor.user_id, now=self._clock())
+        await self._audit("email.save", by=actor.user_id, tenant_id=tenant_id, which="main")
         return template
 
     async def follow_ups(self, tenant_id: UUID) -> dict[int, EmailTemplate]:
         await self._hired(tenant_id)
         return await self._follow_ups.all(tenant_id)
 
-    async def save_follow_up(self, tenant_id: UUID, touch: int, template: EmailTemplate) -> None:
+    async def save_follow_up(
+        self, tenant_id: UUID, touch: int, template: EmailTemplate, *, by: UUID | None = None
+    ) -> None:
         """Keep the email sent as step `touch` (2 or more). Steps must be in order, so
         a step cannot be saved before the one before it."""
         await self._hired(tenant_id)
@@ -394,13 +509,22 @@ class SalesDesk:
         if touch > 2 and touch - 1 not in await self._follow_ups.all(tenant_id):
             raise ValidationError("add the earlier follow-ups first")
         await self._follow_ups.save(tenant_id, touch, template, now=self._clock())
+        await self._audit("follow_up.save", by=by, tenant_id=tenant_id, touch=touch)
 
-    async def delete_follow_up(self, tenant_id: UUID, touch: int) -> None:
+    async def delete_follow_up(
+        self, tenant_id: UUID, touch: int, *, by: UUID | None = None
+    ) -> None:
         """Remove a step and every step after it, so the sequence has no gap."""
         await self._hired(tenant_id)
+        removed = 0
         for step in await self._follow_ups.all(tenant_id):
             if step >= touch:
                 await self._follow_ups.delete(tenant_id, step)
+                removed += 1
+        if removed:
+            await self._audit(
+                "follow_up.delete", by=by, tenant_id=tenant_id, touch=touch, removed=removed
+            )
 
     # Several emails
 
@@ -420,7 +544,7 @@ class SalesDesk:
                 raise ConflictError("another email already has that name")
 
     async def add_template(
-        self, tenant_id: UUID, *, name: str, template: EmailTemplate
+        self, tenant_id: UUID, *, name: str, template: EmailTemplate, by: UUID | None = None
     ) -> SavedTemplate:
         """Keep another email, up to 10. The first one kept is the default."""
         await self._hired(tenant_id)
@@ -441,10 +565,24 @@ class SalesDesk:
             updated_at=now,
         )
         await self._templates.add(saved)
+        await self._audit(
+            "email.save",
+            by=by,
+            tenant_id=tenant_id,
+            target_type="sales_template",
+            target_id=str(saved.id),
+            which="new",
+        )
         return saved
 
     async def update_template(
-        self, tenant_id: UUID, template_id: UUID, *, name: str, template: EmailTemplate
+        self,
+        tenant_id: UUID,
+        template_id: UUID,
+        *,
+        name: str,
+        template: EmailTemplate,
+        by: UUID | None = None,
     ) -> SavedTemplate:
         await self._hired(tenant_id)
         await self._saved(tenant_id, template_id)
@@ -457,6 +595,14 @@ class SalesDesk:
             subject=template.subject,
             body=template.body,
             now=self._clock(),
+        )
+        await self._audit(
+            "email.save",
+            by=by,
+            tenant_id=tenant_id,
+            target_type="sales_template",
+            target_id=str(template_id),
+            which="saved",
         )
         return await self._saved(tenant_id, template_id)
 

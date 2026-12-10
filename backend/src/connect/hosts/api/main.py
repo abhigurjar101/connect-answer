@@ -20,4 +20,8 @@ def main() -> None:
         log_level=settings.log_level.lower(),
         timeout_keep_alive=5,
         limit_concurrency=256,
+        # The app logs each request without its query string, which can hold a patient
+        # link's signature, and decides itself which proxies to believe (http_guard).
+        access_log=False,
+        proxy_headers=False,
     )

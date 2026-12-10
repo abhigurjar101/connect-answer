@@ -80,6 +80,10 @@ class Reply:
     lead_name: str = ""
     # A reply to a test email. Shown and labeled, but it changes nothing about the lead.
     is_test: bool = False
+    # The reply's own `Message-ID`, so an answer lands in the same conversation (t_0065).
+    header_id: str = ""
+    # The extra mailbox it was read from; None for the first mailbox (t_0066).
+    mailbox_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +110,9 @@ class Handoff:
     team_replied_at: datetime | None = None
     reminded_at: datetime | None = None
     notified_at: datetime | None = None
+    # Who, where, what they said (quoted), and a suggested next step, as JSON written by
+    # Sam from the reply (t_0065). Empty for a hand-off made before.
+    summary: str = ""
 
 
 def _has(pattern: str, text: str) -> bool:

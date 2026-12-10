@@ -1,4 +1,4 @@
-import { contactHref, heroOrder } from "../content";
+import { heroOrder } from "../content";
 import { HeroMedia, hasHeroMedia } from "./HeroMedia";
 import { ArrowIcon, Chip, Reveal, SectionHeading, ToneDot } from "./primitives";
 
@@ -21,9 +21,6 @@ export function Hero() {
             organization works.
           </p>
           <div className="hero-actions">
-            <a className="button button-bright button-lg" href={contactHref}>
-              Book an intro call
-            </a>
             <a className="button button-ghost button-lg" href="#ai-employees">
               See the workflows <ArrowIcon />
             </a>

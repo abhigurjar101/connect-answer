@@ -2,6 +2,7 @@ import { buildRoutes } from "@connect/route-manifest";
 import { RouteError, SendTo } from "@connect/ui-web";
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
 
+import { classicRoute } from "../classic/routes";
 import { env } from "../lib/env";
 import { publicManifests, workspaceManifests } from "./manifest";
 import { RequireSession } from "./RequireSession";
@@ -25,6 +26,8 @@ export const routes: RouteObject[] = [
             element: <WorkspaceLayout />,
             children: buildRoutes(workspaceManifests),
           },
+          // The classic look (the earlier product's screens, rebuilt): src/classic.
+          classicRoute(),
         ],
       },
       // The staff portal is its own app (admin-web); send staff there, not to /app.

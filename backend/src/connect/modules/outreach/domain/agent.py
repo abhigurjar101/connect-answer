@@ -7,7 +7,7 @@ are already in place when sending is switched on.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -44,6 +44,19 @@ HOT_RULES: tuple[str, ...] = (
 DEFAULT_HOT: tuple[str, ...] = ("interested", "call_request", "question", "booking_click")
 MAX_SIGNATURE = 600
 MAX_RECIPIENTS = 5
+
+# Days Sam may send by itself, as `datetime.weekday()` numbers: Monday is 0. Monday to
+# Friday unless the organization chooses others.
+DEFAULT_SEND_DAYS: tuple[int, ...] = (0, 1, 2, 3, 4)
+DAY_NAMES: tuple[str, ...] = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
 
 _URL = re.compile(r"^https?://[^\s<>\"']+$", re.IGNORECASE)
 
@@ -90,10 +103,45 @@ class Settings:
     # Who gets the weekly report, from Connect Answer.
     report_emails: tuple[str, ...] = ()
     weekly_report: bool = True
+    # Days Sam may send by itself. Never empty.
+    send_days: tuple[int, ...] = DEFAULT_SEND_DAYS
 
     @property
     def sender_name(self) -> str:
         return self.from_name or self.agent_name
+
+
+# Fields that are the system's own state, not something a person sets on the form.
+_SYSTEM_FIELDS = frozenset({"running", "summary_sent_on"})
+
+
+def changed_fields(before: Settings, after: Settings) -> tuple[str, ...]:
+    """The names of the settings that differ, for the audit log. Names only: some values
+    (addresses, a signature) are personal."""
+    return tuple(
+        item.name
+        for item in fields(Settings)
+        if item.name not in _SYSTEM_FIELDS
+        and getattr(before, item.name) != getattr(after, item.name)
+    )
+
+
+def legal_gaps(settings: Settings) -> tuple[str, ...]:
+    """What the law needs before Sam may write to real leads (CAN-SPAM): who the email is
+    from, the business, and its postal address in the footer. The unsubscribe link is
+    added to every real email by the sender and cannot be switched off. Each gap is a
+    sentence the customer can act on."""
+    found: list[str] = []
+    if not settings.business_name:
+        found.append("Add your business name in Settings. Every email shows it.")
+    if not settings.mailing_address:
+        found.append("Add your mailing address in Settings. Every email must show it.")
+    if not settings.from_name:
+        found.append(
+            "Add the name your emails come from in Settings. The law says every email must "
+            "show who sent it."
+        )
+    return tuple(found)
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +199,7 @@ def clean_settings(
     notify_emails: tuple[str, ...] | list[str] = (),
     report_emails: tuple[str, ...] | list[str] = (),
     weekly_report: bool = True,
+    send_days: tuple[int, ...] | list[int] = DEFAULT_SEND_DAYS,
 ) -> Settings:
     if time_zone not in TIME_ZONES:
         raise ValidationError("choose a time zone from the list")
@@ -192,7 +241,32 @@ def clean_settings(
         notify_emails=clean_recipients(notify_emails, label="alert"),
         report_emails=clean_recipients(report_emails, label="report"),
         weekly_report=weekly_report,
+        send_days=clean_send_days(send_days),
     )
+
+
+def clean_send_days(values: tuple[int, ...] | list[int]) -> tuple[int, ...]:
+    """The days Sam may send, in order from Monday. At least one."""
+    chosen = set(values)
+    if any(isinstance(day, bool) or not 0 <= day <= 6 for day in chosen):
+        raise ValidationError("choose the sending days from Monday to Sunday")
+    if not chosen:
+        raise ValidationError("choose at least one day Sam may send on")
+    return tuple(sorted(chosen))
+
+
+def days_text(days: tuple[int, ...]) -> str:
+    """The sending days in words, such as "Monday to Friday" or "Monday, Wednesday and
+    Saturday"."""
+    ordered = sorted(set(days))
+    if not ordered:
+        return "no days"
+    if len(ordered) == 7:
+        return "every day"
+    if len(ordered) > 2 and ordered == list(range(ordered[0], ordered[-1] + 1)):
+        return f"{DAY_NAMES[ordered[0]]} to {DAY_NAMES[ordered[-1]]}"
+    names = [DAY_NAMES[day] for day in ordered]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def clean_signature(value: str) -> str:

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import { contactHref, navLinks } from "../content";
+import { navLinks } from "../content";
 import { env } from "../../../lib/env";
 import { ContactForm } from "./Concierge";
 import { BrandLogo } from "./primitives";
@@ -51,9 +51,6 @@ export function SiteHeader() {
           <Link className="site-brand" to="/" aria-label="Connect Answer home">
             <BrandLogo />
           </Link>
-          <a className="button button-bright site-header-cta" href={contactHref}>
-            Book an intro call
-          </a>
           <button
             type="button"
             className="site-menu"

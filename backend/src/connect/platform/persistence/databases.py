@@ -31,6 +31,7 @@ from sqlalchemy.pool import NullPool
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.models import OutboxRow
 from connect.platform.messaging.work_items import announce
+from connect.platform.persistence.change_trail import watch_changes
 from connect.platform.persistence.field_keys import (
     SESSION_KEY as FIELD_KEYS,
 )
@@ -49,6 +50,7 @@ from connect.platform.tenancy.registry import (
     TenantRegistry,
     check_serving,
 )
+from connect.platform.tenancy.scope import working_for
 
 
 def shared_engine(url: str, *, null_pool: bool = False) -> AsyncEngine:
@@ -137,8 +139,12 @@ class Databases:
             session.info[FIELD_KEYS] = self.field_keys
             session.info[DIRECTORY_NOTES] = []
             committed = _watch_outbox(session)
+            # Who changed which field of which record (final parity), without values.
+            watch_changes(session)
             try:
-                yield session
+                # Whose work this is, for what is counted per organization (AI usage).
+                with working_for(tenant_id):
+                    yield session
             finally:
                 if committed["outbox"]:
                     # Tell the worker this tenant has outbox work (blueprint 08 §6).

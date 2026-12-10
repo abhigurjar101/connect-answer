@@ -46,11 +46,19 @@ async def test_staff_see_their_roles_and_permissions() -> None:
         "email": "reviewer@connectanswer.test",
         "roles": ["Staff", "Staff.Admin"],
         "permissions": [
+            "ai_usage.manage",
+            "ai_usage.read",
             "alerts.manage",
             "alerts.read",
+            "apps.manage",
             "audit.read",
             "billing.manage",
             "billing.read",
+            "integration_log.read",
+            "jobs.manage",
+            "jobs.read",
+            "loader.manage",
+            "loader.read",
             "modules.manage",
             "tenants.approve",
             "tenants.invite",
@@ -62,7 +70,14 @@ async def test_staff_see_their_roles_and_permissions() -> None:
 
 async def test_a_support_role_can_only_read() -> None:
     response = (await _client()).get(ME, headers=_headers(roles="Staff,Staff.Support"))
-    assert response.json()["permissions"] == ["alerts.read", "billing.read", "tenants.read"]
+    assert response.json()["permissions"] == [
+        "ai_usage.read",
+        "alerts.read",
+        "billing.read",
+        "integration_log.read",
+        "jobs.read",
+        "tenants.read",
+    ]
 
 
 async def test_local_staff_with_no_stated_role_can_do_everything() -> None:
@@ -101,6 +116,10 @@ def test_entra_roles_reach_the_principal() -> None:
         "alerts.read",
         "billing.read",
         "billing.manage",
+        "ai_usage.read",
+        "ai_usage.manage",
+        "jobs.read",
+        "integration_log.read",
     }
 
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { CONTACT_FALLBACK, submitLead } from "../../concierge/api";
-import { isStaticPreview } from "../../concierge/store";
+import { isStaticPreview } from "../../concierge/preview";
 
 type FormState = { kind: "idle" | "sending" | "sent" } | { kind: "error" | "preview"; text: string };
 

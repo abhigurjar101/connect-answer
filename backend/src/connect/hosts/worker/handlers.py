@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from connect.hosts.bff.store import end_sessions_for
 from connect.hosts.email import build_email_sender
+from connect.hosts.order_types import order_event_handlers
 from connect.integrations.ports import EmailSender
 from connect.modules.identity.infrastructure.handlers import build_account_handlers
 from connect.modules.tenants.infrastructure.handlers import build_tenant_handlers
@@ -58,4 +59,5 @@ def build_handlers(settings: Settings) -> dict[str, OutboxHandler]:
             web_base_url=settings.web_base_url,
             registry=databases.registry,
         ),
+        **order_event_handlers(settings),
     }

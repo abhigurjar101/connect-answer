@@ -1,0 +1,146 @@
+/* Incoming Fax, Process Document and OCR Search: the old three-column viewer. */
+
+.ca-classic .po-fax-process {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 380px;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .ca-classic .po-fax-process {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+
+  .ca-classic .po-fax-side {
+    grid-column: 1 / -1;
+  }
+}
+
+.ca-classic .po-fax-thumbs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  padding: 6px;
+}
+
+.ca-classic .po-fax-thumb button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+}
+
+.ca-classic .po-fax-thumb[data-current] button {
+  border-color: var(--cc-icon);
+}
+
+.ca-classic .po-fax-thumb img {
+  display: block;
+  width: 100%;
+}
+
+.ca-classic .po-fax-thumb label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.ca-classic .po-fax-viewer {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  padding: 8px;
+  min-width: 0;
+}
+
+.ca-classic .po-fax-page {
+  max-height: calc(100vh - 210px);
+  overflow: auto;
+  border: 1px solid var(--cc-border);
+  background: #525659;
+  text-align: center;
+}
+
+.ca-classic .po-fax-page img {
+  max-width: 100%;
+  background: var(--cc-white);
+}
+
+.ca-classic .po-fax-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ca-classic .po-fax-errors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ca-classic .po-fax-history {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ca-classic .po-ocr {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .ca-classic .po-ocr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .po-ocr-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+}
+
+.ca-classic .po-ocr-results > li {
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .po-ocr-results button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 8px;
+  text-align: left;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.ca-classic .po-ocr-results ul {
+  margin: 0;
+  padding: 0 8px 8px 28px;
+  list-style: none;
+}
+
+.ca-classic .po-ocr-results mark {
+  background: #fff176;
+}

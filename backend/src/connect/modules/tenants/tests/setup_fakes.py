@@ -76,6 +76,21 @@ class MemoryBranches:
         del self.rows[branch_id]
         return True
 
+    async def clear_default_billing(self, tenant_id: UUID, *, keep: UUID) -> None:
+        for key, item in list(self.rows.items()):
+            if item.tenant_id == tenant_id and item.id != keep and item.default_billing:
+                self.rows[key] = replace(item, default_billing=False)
+
+    async def default_billing(self, tenant_id: UUID) -> Branch | None:
+        return next(
+            (
+                item
+                for item in self.rows.values()
+                if item.tenant_id == tenant_id and item.default_billing and item.active
+            ),
+            None,
+        )
+
 
 class MemorySkips:
     def __init__(self) -> None:

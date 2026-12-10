@@ -19,10 +19,24 @@ vi.mock("../../app/WorkspaceContext", () => ({
   useWorkspace: () => ({ tenant: { id: "t1", name: "Acme" }, canManage: true }),
 }));
 
-import { emptyAddress, type Branch } from "./api";
+import { emptyAddress, emptyBranchDetails, type Branch } from "./api";
 import { BranchesPage } from "./BranchesPage";
 
-const DOWNTOWN: Branch = { id: "b1", name: "Downtown", address: emptyAddress, phone: "", npi: "" };
+const DOWNTOWN: Branch = {
+  id: "b1",
+  name: "Downtown",
+  address: emptyAddress,
+  phone: "",
+  npi: "",
+  ptan: "",
+  taxonomy_code: "",
+  time_zone: "",
+  default_billing: false,
+  tax_id_last4: "",
+  active: true,
+  bank_account_last4: "",
+  details: emptyBranchDetails(),
+};
 
 function show() {
   render(

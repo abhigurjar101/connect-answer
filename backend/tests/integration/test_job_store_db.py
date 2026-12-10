@@ -4,13 +4,14 @@ synced from code, due jobs fired once, the three misfire policies, unscheduling,
 schedulers never firing the same slot twice."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from connect.platform.jobs import Job, JobScheduler, Misfire
+from connect.platform.jobs import Job, JobScheduler, Misfire, TenantPass, each_tenant
 from connect.platform.persistence.databases import shared_engine
 
 pytestmark = [pytest.mark.integration]
@@ -102,6 +103,67 @@ async def test_a_failing_job_is_recorded_without_its_message(store: Engine) -> N
     with store.connect() as connection:
         row = (connection.execute(text("SELECT state, error FROM job_fire"))).one()
     assert (row.state, row.error) == ("failed", "RuntimeError")
+
+
+@pytest.mark.parametrize(
+    ("failing", "state", "error"),
+    [
+        (set[int](), "succeeded", None),
+        ({1}, "partial", "LookupError"),
+        ({0, 1}, "failed", "KeyError, LookupError"),
+    ],
+)
+async def test_a_pass_over_organizations_is_recorded_with_its_counts(
+    store: Engine, failing: set[int], state: str, error: str | None
+) -> None:
+    tenants = [UUID(int=1), UUID(int=2)]
+    errors = [KeyError("patient detail"), LookupError("patient detail")]
+
+    async def run() -> TenantPass:
+        async def one(tenant_id: UUID) -> int:
+            index = tenants.index(tenant_id)
+            if index in failing:
+                raise errors[index]
+            return 1
+
+        return await each_tenant(tenants, one, event="test.pass_failed")
+
+    scheduler = JobScheduler(
+        _async(store),
+        [Job(code="x", module="m", every=timedelta(minutes=1), run=run)],
+        clock=_Clock(),
+    )
+    await scheduler.sync()
+    await scheduler.run_due()
+    with store.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT state, error, organizations_tried, organizations_done,"
+                " organizations_failed, failed_organizations FROM job_fire"
+            )
+        ).one()
+    assert (row.state, row.error) == (state, error)
+    assert (row.organizations_tried, row.organizations_done, row.organizations_failed) == (
+        2,
+        2 - len(failing),
+        len(failing),
+    )
+    assert row.failed_organizations == [
+        {"tenant_id": str(tenants[index]), "error_type": type(errors[index]).__name__}
+        for index in sorted(failing)
+    ]
+    assert "patient" not in repr(tuple(row))
+
+
+async def test_a_job_that_is_not_per_organization_keeps_no_counts(store: Engine) -> None:
+    scheduler = JobScheduler(_async(store), _jobs([]), clock=_Clock())
+    await scheduler.sync()
+    await scheduler.run_due()
+    with store.connect() as connection:
+        row = connection.execute(
+            text("SELECT state, organizations_tried, failed_organizations FROM job_fire")
+        ).one()
+    assert tuple(row) == ("succeeded", None, None)
 
 
 @pytest.mark.parametrize(

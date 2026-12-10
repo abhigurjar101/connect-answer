@@ -29,13 +29,16 @@ LOGIN_SUCCEEDED = "login_succeeded"
 LOGIN_FAILED = "login_failed"
 LOGIN_THROTTLED = "login_throttled"
 LOGIN_UNVERIFIED = "login_unverified"
+LOGIN_PASSWORD_EXPIRED = "login_password_expired"
 LOGOUT = "logout"
 LOGOUT_ALL = "logout_all"
 PASSWORD_RESET = "password_reset"
+ACCOUNT_UNLOCKED = "account_unlocked"
+"""An administrator lifted a lock: failures before it no longer count."""
 
 _TOUCH_EVERY = timedelta(minutes=1)
 
-SignInOutcome = Literal["signed_in", "invalid", "unverified", "throttled"]
+SignInOutcome = Literal["signed_in", "invalid", "unverified", "throttled", "password_expired"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +50,8 @@ class SignInPolicy:
     window: timedelta = timedelta(minutes=15)
     session_lifetime: timedelta = timedelta(hours=12)
     idle_timeout: timedelta = timedelta(minutes=30)
+    # The organization's password expiry; None (the default) never expires a password.
+    password_max_days: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +129,21 @@ class SignIn:
         if not user.is_verified:
             await record(LOGIN_UNVERIFIED, user.id)
             return SignInResult(outcome="unverified")
+        if self._policy.password_max_days is not None:
+            changed = await self._credentials.changed_at(user.id)
+            if changed is not None and now - changed > timedelta(
+                days=self._policy.password_max_days
+            ):
+                await record(LOGIN_PASSWORD_EXPIRED, user.id)
+                return SignInResult(outcome="password_expired")
 
         if self._hasher.needs_rehash(password_hash):
+            # The same password, stored stronger: its age does not start again.
             await self._credentials.set_hash(
-                user.id, await asyncio.to_thread(self._hasher.hash, command.password), now=now
+                user.id,
+                await asyncio.to_thread(self._hasher.hash, command.password),
+                now=now,
+                changed=False,
             )
         token = new_session_token()
         await self._sessions.add(
@@ -149,8 +165,12 @@ class SignIn:
     async def _throttled(self, *, subject_hash: str, client_hash: str, now: datetime) -> bool:
         since = now - self._policy.window
         # A password reset clears the lock on that account: failures before it do not count.
-        reset_at = await self._events.latest(event_type=PASSWORD_RESET, subject_hash=subject_hash)
-        account_since = max(since, reset_at) if reset_at is not None else since
+        # So does an administrator's unlock.
+        account_since = since
+        for event_type in (PASSWORD_RESET, ACCOUNT_UNLOCKED):
+            cleared = await self._events.latest(event_type=event_type, subject_hash=subject_hash)
+            if cleared is not None and cleared > account_since:
+                account_since = cleared
         by_account = await self._events.count_since(
             event_type=LOGIN_FAILED, since=account_since, subject_hash=subject_hash
         )

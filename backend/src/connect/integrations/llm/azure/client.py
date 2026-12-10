@@ -6,12 +6,17 @@ with the resource's `api-key`. It answers in one piece (no streaming) and offers
 which is all Sam's Brain, drafts and reports need. The public concierge, which uses tools,
 stays on its own model.
 
+A message with images is sent as content parts: the text, then one `image_url` part per
+image with the PNG as a `data:` address, the standard chat-completions shape for a model
+that reads pictures. The deployment must be such a model.
+
 Errors and logs name the failure and the HTTP status only. They never include the key, the
 prompt, or the model's answer.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 from collections.abc import Generator, Sequence
 from typing import Any, cast
@@ -28,6 +33,7 @@ from connect.integrations.ports import (
     LlmToolResult,
     LlmToolSpec,
     LlmTurnEnd,
+    LlmUsage,
 )
 from connect.platform.common.errors import IntegrationNotConfigured
 
@@ -54,11 +60,43 @@ def clean_endpoint(value: str) -> str:
     return f"https://{parts.netloc}".rstrip("/")
 
 
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def _usage(payload: dict[str, Any], deployment: str) -> LlmUsage | None:
+    """The answer's tokens: `prompt_tokens` counts every input token, cached ones too."""
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    counts = cast(dict[str, Any], usage)
+    details = counts.get("prompt_tokens_details")
+    cached = (
+        _count(cast(dict[str, Any], details).get("cached_tokens"))
+        if isinstance(details, dict)
+        else 0
+    )
+    model = payload.get("model")
+    return LlmUsage(
+        model=model if isinstance(model, str) and model else deployment,
+        input_tokens=_count(counts.get("prompt_tokens")),
+        output_tokens=_count(counts.get("completion_tokens")),
+        cached_tokens=cached,
+    )
+
+
 class AzureConversation:
     def __init__(
-        self, *, send: Any, system: str, messages: list[dict[str, str]], reasoning: bool = False
+        self,
+        *,
+        send: Any,
+        system: str,
+        messages: list[dict[str, Any]],
+        reasoning: bool = False,
+        deployment: str = "",
     ) -> None:
         self._send = send
+        self._deployment = deployment
         self._reasoning = reasoning
         self._system = system
         self._messages = messages
@@ -73,21 +111,22 @@ class AzureConversation:
         if self._reasoning:
             body["reasoning_effort"] = "low"
         payload = self._send(body)
+        usage = _usage(payload, self._deployment)
         choices = payload.get("choices")
         choice = cast(dict[str, Any], choices[0]) if isinstance(choices, list) and choices else {}
         reason = choice.get("finish_reason")
         message = choice.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         if reason == "content_filter":
-            yield LlmTurnEnd(stop_reason="refusal")
+            yield LlmTurnEnd(stop_reason="refusal", usage=usage)
             return
         if reason == "length":
-            yield LlmTurnEnd(stop_reason="truncated")
+            yield LlmTurnEnd(stop_reason="truncated", usage=usage)
             return
         if not isinstance(content, str) or not content.strip():
             raise LlmError("the model returned no text")
         yield LlmTextDelta(text=content)
-        yield LlmTurnEnd(stop_reason="end")
+        yield LlmTurnEnd(stop_reason="end", usage=usage)
 
     def add_tool_results(self, results: Sequence[LlmToolResult]) -> None:
         raise LlmError("this model is used without tools")
@@ -165,6 +204,19 @@ class AzureOpenAiLanguageModel:
         return AzureConversation(
             send=self._post,
             system=system,
-            messages=[{"role": item.role, "content": item.content} for item in messages],
+            messages=[_message(item) for item in messages],
             reasoning=bool(_REASONING.match(self._deployment)),
+            deployment=self._deployment,
         )
+
+
+def _message(item: LlmMessage) -> dict[str, Any]:
+    if not item.images:
+        return {"role": item.role, "content": item.content}
+    if item.role != "user":
+        raise LlmError("only a user message can carry images")
+    parts: list[dict[str, Any]] = [{"type": "text", "text": item.content}]
+    for image in item.images:
+        address = "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+        parts.append({"type": "image_url", "image_url": {"url": address, "detail": "high"}})
+    return {"role": item.role, "content": parts}

@@ -20,6 +20,8 @@ from connect.modules.outreach.application.mailbox import MailAccess
 from connect.modules.outreach.application.ports import (
     AgentStore,
     ArchiveStore,
+    CampaignStore,
+    ConversationStore,
     HandoffStore,
     MailboxStore,
     Notifier,
@@ -30,6 +32,7 @@ from connect.modules.outreach.application.ports import (
     WriterError,
 )
 from connect.modules.outreach.domain.agent import SalesAgent
+from connect.modules.outreach.domain.insights import Insights, insights, weekly_line
 from connect.modules.outreach.domain.report import ReportRow, Totals, csv_text
 from connect.modules.outreach.domain.sending import compose, local_day
 from connect.modules.outreach.domain.weekly import (
@@ -42,7 +45,7 @@ from connect.modules.outreach.domain.weekly import (
     plain_summary,
     week_of,
 )
-from connect.platform.common.errors import ConflictError, NotFoundError, ServiceUnavailableError
+from connect.platform.common.errors import ConflictError, NotFoundError
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
 
@@ -221,7 +224,11 @@ class SummaryDesk:
         return settings.summary_sent_on != local.date()
 
     async def send(self, tenant_id: UUID, *, only_if_due: bool) -> bool:
-        """Send the summary. False when it is not due, or cannot go (no mailbox)."""
+        """Send the summary. False when it is not due, or cannot go (no mailbox, or the
+        mailbox needs connecting again, which is marked on it). When the provider cannot
+        be reached the `ServiceUnavailableError` goes to the caller: on the background
+        pass the organization then counts as failed, and the summary, not marked sent,
+        goes on the next pass."""
         agent = await self._agents.get(tenant_id)
         stored = await self._mailboxes.get(tenant_id)
         now = self._clock()
@@ -248,10 +255,6 @@ class SummaryDesk:
         except MailboxAuthError:
             await self._mailboxes.mark_needs_reconnect(tenant_id, now=now)
             await self._checkpoint()
-            return False
-        except ServiceUnavailableError:
-            if not only_if_due:
-                raise
             return False
         local_today: date = now.astimezone(ZoneInfo(agent.settings.time_zone)).date()
         await self._agents.mark_summary_sent(tenant_id, local_today, now=now)
@@ -283,7 +286,11 @@ class WeeklyDesk:
         app_url: str,
         checkpoint: Callable[[], Awaitable[None]],
         clock: Callable[[], datetime] | None = None,
+        results: CampaignResults | None = None,
     ) -> None:
+        """`results` adds a line per campaign to the summary (only for organizations
+        that use campaigns)."""
+        self._results = results
         self._agents = agents
         self._reports = reports
         self._archive = archive
@@ -317,6 +324,7 @@ class WeeklyDesk:
         )
         summary = plain_summary(numbers)
         tips = plain_suggestions(numbers, tuple(emails))
+        campaigns = await self._results.lines(tenant_id) if self._results is not None else []
         if self._writer is not None and numbers.sent:
             facts = (
                 f"Emails sent: {numbers.sent} ({numbers.first_emails} first, "
@@ -329,6 +337,7 @@ class WeeklyDesk:
                     f"{item.name}: {item.sent} sent, {item.opened} opened, {item.replied} replies"
                     for item in emails
                 )
+                + (" Campaigns: " + " ".join(campaigns) if campaigns else "")
             )
             try:
                 written = await asyncio.to_thread(
@@ -343,6 +352,9 @@ class WeeklyDesk:
                     tips = tuple(item[:200] for item in advice[:3])
             except WriterError:
                 pass
+        if campaigns:
+            # Said in plain numbers whatever the model wrote.
+            summary = f"{summary} {' '.join(campaigns)}"
         return WeeklyReport(
             id=new_id(),
             tenant_id=tenant_id,
@@ -411,3 +423,36 @@ class WeeklyDesk:
             await self._archive.mark_emailed(tenant_id, report.id, self._clock())
             await self._checkpoint()
         return await self._archive.for_week(tenant_id, start)
+
+
+class CampaignResults:
+    """Per-campaign and per-step results, and "What we noticed" (`domain/insights.py`):
+    replies, positive replies and booking-link clicks, with opens as a signal only.
+    Suggestions are recommendations; nothing here changes a campaign."""
+
+    def __init__(
+        self, *, agents: AgentStore, campaigns: CampaignStore, store: ConversationStore
+    ) -> None:
+        self._agents = agents
+        self._campaigns = campaigns
+        self._store = store
+
+    async def report(self, tenant_id: UUID, campaign_id: UUID) -> Insights:
+        agent = await self._agents.get(tenant_id)
+        if agent is None:
+            raise ConflictError("hire Sam first")
+        if await self._campaigns.get(tenant_id, campaign_id) is None:
+            raise NotFoundError("campaign not found")
+        stats = await self._store.campaign_steps(
+            tenant_id, campaign_id, booking_url=agent.settings.booking_url
+        )
+        return insights(stats)
+
+    async def lines(self, tenant_id: UUID) -> list[str]:
+        """One line per campaign that has started, for the weekly summary."""
+        found: list[str] = []
+        for campaign in await self._campaigns.list(tenant_id):
+            if campaign.state in ("live", "paused", "completed"):
+                result = await self.report(tenant_id, campaign.id)
+                found.append(weekly_line(campaign.name, result))
+        return found

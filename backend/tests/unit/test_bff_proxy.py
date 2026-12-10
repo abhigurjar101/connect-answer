@@ -67,3 +67,32 @@ def test_changes_still_need_the_csrf_header() -> None:
     with TestClient(app) as client:
         refused = client.post("/bff/api/auth/forgot-password", json={})
         assert refused.status_code == 403
+
+
+def test_the_patient_portal_session_lives_in_a_cookie_of_its_own() -> None:
+    seen: list[httpx.Request] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path.endswith("/verify"):
+            return httpx.Response(200, json={}, headers={"x-portal-session-set": "opaque-1"})
+        if request.url.path.endswith("/sign-out"):
+            return httpx.Response(200, json={}, headers={"x-portal-session-set": ""})
+        return httpx.Response(200, json={})
+
+    app = _app()
+    portal = "/bff/api/public/portal/00000000-0000-4000-8000-000000000001"
+    changes = {"x-connect-bff": "1", "origin": ORIGIN}
+    with TestClient(app) as client:
+        app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+        signed = client.post(f"{portal}/sign-in/c1/verify", json={"code": "1"}, headers=changes)
+        assert "x-portal-session-set" not in signed.headers
+        assert "HttpOnly" in signed.headers["set-cookie"]
+        assert client.cookies.get("connect-portal") == "opaque-1"
+        client.get(f"{portal}/home")
+        assert seen[-1].headers["x-portal-session"] == "opaque-1"
+        # Not sent anywhere else.
+        client.get("/bff/api/auth/terms")
+        assert "x-portal-session" not in seen[-1].headers
+        client.post(f"{portal}/sign-out", headers=changes)
+        assert client.cookies.get("connect-portal") is None

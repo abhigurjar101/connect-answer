@@ -121,6 +121,7 @@ async def add_template(body: TemplateBody, client: Client) -> SavedTemplateRespo
             client.tenant_id,
             name=body.name,
             template=clean_template(subject=body.subject, body=body.body),
+            by=client.actor.user_id,
         )
     )
 
@@ -135,6 +136,7 @@ async def update_template(
             template_id,
             name=body.name,
             template=clean_template(subject=body.subject, body=body.body),
+            by=client.actor.user_id,
         )
     )
 

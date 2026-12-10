@@ -1,0 +1,531 @@
+/* The classic Compliance screens: the old compliance dashboard's buckets, its filter side
+   panel, the three-panel patient compliance dashboard and its notes. Our own CSS; every
+   rule sits under .ca-classic. */
+
+.ca-classic .ccm-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-classic .ccm-counter {
+  position: relative;
+}
+
+.ca-classic .ccm-counter .ccm-count {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.25);
+  font-size: 11px;
+}
+
+.ca-classic .ccm-menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.ca-classic .ccm-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 190px;
+  padding: 4px 0;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.ca-classic .ccm-menu button,
+.ca-classic .ccm-menu a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ca-classic .ccm-menu button:hover:not(:disabled),
+.ca-classic .ccm-menu a:hover {
+  background: var(--cc-alice);
+}
+
+.ca-classic .ccm-menu button:disabled {
+  color: var(--cc-muted);
+  cursor: not-allowed;
+}
+
+.ca-classic .ccm-goto {
+  height: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: var(--cc-radius);
+  background: transparent;
+  color: var(--cc-white);
+  font: inherit;
+}
+
+.ca-classic .ccm-goto option {
+  color: var(--cc-text);
+}
+
+/* ---- dashboard -------------------------------------------------------------------- */
+
+.ca-classic .ccm-dashboard {
+  position: relative;
+  min-height: 300px;
+}
+
+.ca-classic .ccm-bucket-row {
+  margin-bottom: 4px;
+}
+
+.ca-classic .ccm-bucket-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--cc-alice);
+  color: var(--cc-blue);
+  flex: none;
+}
+
+.ca-classic .ccm-bucket-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ca-classic .cc-bucket[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.ca-classic .cc-bucket[aria-disabled="true"]:hover {
+  background: var(--cc-white);
+}
+
+.ca-classic .ccm-filter {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: min(50%, 640px);
+  min-width: 320px;
+  height: 100%;
+  min-height: 360px;
+  border-top-left-radius: 8px;
+  background: var(--cc-white);
+  box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.35);
+}
+
+.ca-classic .ccm-filter-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-weight: 700;
+}
+
+.ca-classic .ccm-filter-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 33% 1fr;
+  min-height: 0;
+}
+
+.ca-classic .ccm-filter-cats {
+  margin: 0;
+  padding: 0;
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  list-style: none;
+}
+
+.ca-classic .ccm-filter-cats button {
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ca-classic .ccm-filter-cats button[aria-pressed="true"] {
+  background: var(--cc-alice);
+  color: var(--cc-blue);
+  font-weight: 700;
+}
+
+.ca-classic .ccm-filter-options {
+  padding: 12px;
+}
+
+.ca-classic .ccm-filter-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* ---- patient compliance dashboard (three panels) ----------------------------------- */
+
+.ca-classic .ccm-panels {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  gap: 8px;
+  align-items: start;
+}
+
+.ca-classic .ccm-panels.ccm-two {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+@media (max-width: 1100px) {
+  .ca-classic .ccm-panels,
+  .ca-classic .ccm-panels.ccm-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .ccm-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ccm-list-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-weight: 700;
+}
+
+.ca-classic .ccm-list-tools {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.ca-classic .ccm-list-tools input,
+.ca-classic .ccm-list-tools select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  font: inherit;
+}
+
+.ca-classic .ccm-list ul {
+  max-height: calc(100vh - 260px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ca-classic .ccm-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ca-classic .ccm-list-item:hover {
+  background: var(--cc-alice);
+}
+
+.ca-classic .ccm-list-item[aria-current="true"] {
+  background: #e3f2fd;
+  box-shadow: inset 3px 0 0 var(--cc-blue);
+}
+
+.ca-classic .ccm-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cc-blue);
+  color: var(--cc-white);
+  font-weight: 700;
+  flex: none;
+}
+
+.ca-classic .ccm-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ca-classic .ccm-item-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-classic .ccm-item-text small {
+  color: var(--cc-muted);
+}
+
+.ca-classic .ccm-days {
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: var(--cc-card);
+  color: var(--cc-blue);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.ca-classic .ccm-list-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .ccm-empty {
+  padding: 40px 16px;
+  color: var(--cc-muted);
+  text-align: center;
+}
+
+.ca-classic .ccm-middle {
+  min-width: 0;
+}
+
+.ca-classic .ccm-tabbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ca-classic .ccm-tabbar > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-classic .ccm-tab-links {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  background: var(--cc-white);
+}
+
+.ca-classic .ccm-tab-links a {
+  padding: 9px 14px;
+  border-bottom: 2px solid transparent;
+  color: var(--cc-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ca-classic .ccm-tab-links a[aria-current="page"] {
+  border-bottom-color: var(--cc-blue);
+  background: #eef1f6;
+  color: var(--cc-blue);
+}
+
+.ca-classic .ccm-tab-body {
+  padding: 8px 0;
+}
+
+.ca-classic .ccm-footer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.ca-classic .cc-btn.ccm-green {
+  background: var(--cc-success);
+}
+
+.ca-classic .ccm-side-card {
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ccm-side-card h3 {
+  margin: 0 0 6px;
+  color: var(--cc-blue);
+  font-size: 13px;
+}
+
+.ca-classic .ccm-pairs {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.ca-classic .ccm-pairs dt {
+  font-weight: 700;
+}
+
+.ca-classic .ccm-pairs dd {
+  margin: 0;
+}
+
+.ca-classic .ccm-progress {
+  height: 12px;
+  border-radius: 6px;
+  background: #e0e0e0;
+  overflow: hidden;
+}
+
+.ca-classic .ccm-progress span {
+  display: block;
+  height: 100%;
+  background: var(--cc-success);
+}
+
+.ca-classic .ccm-progress[data-low="true"] span {
+  background: var(--cc-error);
+}
+
+.ca-classic .ccm-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ca-classic .ccm-usage-strip {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+
+/* ---- notes ------------------------------------------------------------------------ */
+
+.ca-classic .ccm-notes details {
+  margin-bottom: 8px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ccm-notes summary {
+  padding: 10px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ca-classic .ccm-note {
+  margin: 0 12px 12px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--cc-radius);
+}
+
+.ca-classic .ccm-note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 10px;
+  background: var(--cc-card);
+  font-size: 12px;
+}
+
+.ca-classic .ccm-note-head strong.ccm-note-type {
+  color: var(--cc-icon);
+  font-size: 15px;
+}
+
+.ca-classic .ccm-note-tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #e0e0e0;
+  font-size: 11px;
+}
+
+.ca-classic .ccm-note-body {
+  padding: 8px 12px;
+  white-space: pre-wrap;
+}
+
+.ca-classic .ccm-note-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.ca-classic .ccm-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-classic .ccm-timeline li {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--cc-icon);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .ccm-timeline li[data-in="true"] {
+  border-left-color: var(--cc-teal);
+}
+
+.ca-classic .ccm-timeline small {
+  display: block;
+  color: var(--cc-muted);
+}
+
+.ca-classic .ccm-note-line {
+  margin: 0 0 8px;
+  color: var(--cc-muted);
+}
+
+.ca-classic .ccm-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cc-primary, #004891);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

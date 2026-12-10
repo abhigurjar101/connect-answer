@@ -14,7 +14,7 @@ the first gate, not the only one. Staff pass: their access to an organization is
 staff rules, not by its catalog.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -48,6 +48,53 @@ _GRANTS = text(
 async def granted_level(session: AsyncSession, user_id: UUID, code: str) -> Level:
     rows = await session.execute(_GRANTS, {"user": user_id, "code": code})
     return effective_level(int(value) for value in rows.scalars())
+
+
+_GRANTS_OF_MANY = text(
+    "SELECT ur.user_id, rp.level FROM role_permission rp"
+    " JOIN user_role ur ON ur.role = rp.role_code"
+    " JOIN auth_functionality f ON f.code = rp.functionality_code AND f.is_active"
+    " WHERE ur.user_id = ANY(:users) AND rp.functionality_code = :code"
+    " UNION ALL"
+    " SELECT up.user_id, up.level FROM user_permission up"
+    " WHERE up.user_id = ANY(:users) AND up.functionality_code = :code"
+)
+
+
+async def granted_levels(
+    session: AsyncSession, user_ids: Sequence[UUID], code: str
+) -> dict[UUID, Level]:
+    """`granted_level` for many people in one query: each person's level, by the same rules
+    (a deny wins). A person with no grant at all is denied."""
+    found: dict[UUID, list[int]] = {user_id: [] for user_id in user_ids}
+    if not found:
+        return {}
+    rows = await session.execute(_GRANTS_OF_MANY, {"users": list(found), "code": code})
+    for user_id, value in rows:
+        found.setdefault(user_id, []).append(int(value))
+    return {user_id: effective_level(levels) for user_id, levels in found.items()}
+
+
+_ALL_GRANTS = text(
+    "SELECT rp.functionality_code, rp.level FROM role_permission rp"
+    " JOIN user_role ur ON ur.role = rp.role_code"
+    " JOIN auth_functionality f ON f.code = rp.functionality_code AND f.is_active"
+    " WHERE ur.user_id = :user"
+    " UNION ALL"
+    " SELECT up.functionality_code, up.level FROM user_permission up"
+    " WHERE up.user_id = :user"
+)
+
+
+async def granted_codes(
+    session: AsyncSession, user_id: UUID, level: Level = Level.READ
+) -> frozenset[str]:
+    """Every functionality the person holds at `level` or above, by the same rules as
+    `granted_level` (a deny wins), in one query: for a module that checks many."""
+    found: dict[str, list[int]] = {}
+    for code, value in await session.execute(_ALL_GRANTS, {"user": user_id}):
+        found.setdefault(str(code), []).append(int(value))
+    return frozenset(code for code, levels in found.items() if effective_level(levels) >= level)
 
 
 def _checked(code: str, level: Level) -> None:

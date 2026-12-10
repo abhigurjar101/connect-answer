@@ -10,4 +10,6 @@ export interface CheckResponse {
   stopped: number;
   hot: number;
   reason: string;
+  test?: number;
+  problem?: boolean;
 }

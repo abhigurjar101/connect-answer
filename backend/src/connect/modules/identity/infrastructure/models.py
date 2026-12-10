@@ -55,6 +55,10 @@ class CredentialRow(Base):
     )
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # When the person chose the password (t_0082); a rehash leaves it. None: use updated_at.
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class SessionRow(Base):

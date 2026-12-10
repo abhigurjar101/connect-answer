@@ -1,8 +1,6 @@
-import { Closing, Leadership, Rollout, Testimonials, Trust } from "./components/Company";
-import { Roster } from "./components/Explore";
+import { Closing, Rollout, Testimonials, Trust } from "./components/Company";
 import { PageHero, PageLayout } from "./components/PageLayout";
 import { ClientLogos, Modules } from "./components/Platform";
-import { workforceCount } from "./workforce";
 
 
 /** Inner public pages. Each opens with its own colour. */
@@ -25,22 +23,6 @@ export function PlatformPage() {
   );
 }
 
-export function EmployeesPage() {
-  return (
-    <PageLayout title="AI employees">
-      <PageHero
-        tone="clay"
-        eyebrow="AI employees for DME, medical and business teams"
-        lede="They work inside Connect Answer, on the same order your staff see, and hand off to a person when the work calls for one."
-      >
-        {workforceCount} AI employees. <em>One job each.</em>
-      </PageHero>
-      <Roster />
-      <Closing />
-    </PageLayout>
-  );
-}
-
 export function CustomersPage() {
   return (
     <PageLayout title="Customers">
@@ -53,22 +35,6 @@ export function CustomersPage() {
       </PageHero>
       <ClientLogos />
       <Testimonials />
-      <Closing />
-    </PageLayout>
-  );
-}
-
-export function CompanyPage() {
-  return (
-    <PageLayout title="Company">
-      <PageHero
-        tone="cocoa"
-        eyebrow="Company"
-        lede="More than 55 years of healthcare experience on the management team, including more than 40 in DME."
-      >
-        The people behind <em>Connect Answer.</em>
-      </PageHero>
-      <Leadership />
       <Closing />
     </PageLayout>
   );

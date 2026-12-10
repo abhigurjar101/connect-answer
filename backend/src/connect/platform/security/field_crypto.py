@@ -15,6 +15,8 @@ creates an organization's keys.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -90,6 +92,24 @@ class FieldCipher:
         sealed = AESGCM(self.keys[self.active_id]).encrypt(nonce, plain.encode("utf-8"), where)
         return VERSION + self.active_id.bytes + nonce + sealed
 
+    def seal_bytes(self, plain: bytes, where: bytes) -> bytes:
+        """`seal` for raw bytes, such as a piece of a recording. Same format."""
+        nonce = os.urandom(_NONCE)
+        sealed = AESGCM(self.keys[self.active_id]).encrypt(nonce, plain, where)
+        return VERSION + self.active_id.bytes + nonce + sealed
+
+    def open_bytes(self, sealed: bytes, where: bytes) -> bytes:
+        """`open` for a value sealed with `seal_bytes`."""
+        if len(sealed) <= _HEADER or sealed[:1] != VERSION:
+            raise FieldCryptoError("not a sealed value")
+        key = self.keys.get(UUID(bytes=bytes(sealed[1:17])))
+        if key is None:
+            raise FieldCryptoError("sealed with a data key this organization does not have")
+        try:
+            return AESGCM(key).decrypt(bytes(sealed[17:_HEADER]), bytes(sealed[_HEADER:]), where)
+        except InvalidTag as exc:
+            raise FieldCryptoError("sealed value does not open here") from exc
+
     def open(self, sealed: bytes, where: bytes) -> str:
         if len(sealed) <= _HEADER or sealed[:1] != VERSION:
             raise FieldCryptoError("not a sealed value")
@@ -102,6 +122,21 @@ class FieldCipher:
         except InvalidTag as exc:
             raise FieldCryptoError("sealed value does not open here") from exc
         return plain.decode("utf-8")
+
+    def lookup(self, plain: str, purpose: bytes) -> bytes:
+        """A keyed fingerprint of a value, stored beside a sealed column so a row can be
+        found by that value without opening every row. The same value gives the same
+        fingerprint only inside one organization and one purpose."""
+        return _fingerprint(self.keys[self.active_id], plain, purpose)
+
+    def lookups(self, plain: str, purpose: bytes) -> tuple[bytes, ...]:
+        """The fingerprint under every data key, to find rows written before a new key."""
+        return tuple(_fingerprint(key, plain, purpose) for key in self.keys.values())
+
+
+def _fingerprint(key: bytes, plain: str, purpose: bytes) -> bytes:
+    purpose_key = hmac.new(key, b"lookup:" + purpose, hashlib.sha256).digest()
+    return hmac.new(purpose_key, plain.encode("utf-8"), hashlib.sha256).digest()
 
 
 def new_data_key() -> bytes:

@@ -3,12 +3,21 @@ beside the organization's plan, and canceling."""
 
 from dataclasses import replace
 from datetime import timedelta
+from uuid import UUID
 
 import pytest
 
-from connect.modules.plans.application.hiring import SETUP_FIRST, UNCERTAIN
+from connect.modules.plans.application.hiring import BY_ADMIN, SETUP_FIRST, UNCERTAIN
 from connect.modules.plans.domain.billing import add_month
-from connect.modules.plans.tests.fakes import BUSINESS, MANAGER, NOW, REASON, SAM, World
+from connect.modules.plans.tests.fakes import (
+    BUSINESS,
+    MANAGER,
+    NOW,
+    READER,
+    REASON,
+    SAM,
+    World,
+)
 from connect.platform.common.errors import (
     ConflictError,
     NotFoundError,
@@ -28,8 +37,27 @@ async def test_the_list_shows_every_employee_with_its_price() -> None:
     world = World()
     tenant = await world.tenants.add()
     team = await world.employees.team(tenant, setup_complete=True)
-    sam, jess = team.offers
+    sam, intake, scribe, alex, resupply, *agents, jess = team.offers
+    # The four AI agents are switched on by staff, like Scribe.
+    assert [a.employee.key for a in agents] == [
+        "insurance_agent",
+        "appointment_agent",
+        "communication_agent",
+        "summary_agent",
+    ]
+    assert all(a.employee.by_admin and not a.hired for a in agents)
     assert (sam.employee.name, sam.plan, sam.can_hire, sam.hired) == ("Sam", SAM, True, False)
+    # Intake is in the list; it can be hired once staff give it a price.
+    assert (intake.employee.name, intake.plan, intake.hired) == ("Intake", None, False)
+    assert (scribe.employee.name, scribe.employee.by_admin, scribe.hired) == ("Scribe", True, False)
+    # Alex (patient acquisition) is switched on by staff per client, like Intake.
+    assert (alex.employee.key, alex.employee.by_admin, alex.hired) == ("acquisition", True, False)
+    # The resupply employee is switched on by staff per client too.
+    assert (resupply.employee.key, resupply.employee.by_admin, resupply.hired) == (
+        "resupply",
+        True,
+        False,
+    )
     assert (jess.employee.name, jess.plan, jess.can_hire) == ("Jess", None, False)
     assert team.card is None
 
@@ -275,3 +303,132 @@ async def test_a_retired_price_cannot_be_hired_and_staff_cannot_put_an_organizat
     world.plans.rows[SAM.id] = replace(SAM, active=False)
     with pytest.raises(ConflictError, match="cannot be hired yet"):
         await _hire(world, tenant)
+
+
+# An employee Connect Answer switches on for a client. It has no listed price.
+
+INTAKE = replace(
+    SAM,
+    id=UUID("a2000000-0000-4000-8000-000000000002"),
+    key="intake",
+    name="Intake (Order Intake)",
+    monthly_price_cents=0,
+)
+
+
+async def _with_intake() -> tuple[World, UUID]:
+    world = World()
+    world.plans.rows[INTAKE.id] = INTAKE
+    return world, await world.tenants.add()
+
+
+async def test_a_client_cannot_hire_or_cancel_an_employee_that_is_switched_on_for_it() -> None:
+    world, tenant = await _with_intake()
+    team = await world.employees.team(tenant, setup_complete=True)
+    intake = next(offer for offer in team.offers if offer.employee.key == "intake")
+    assert intake.employee.by_admin and not intake.can_hire
+
+    with pytest.raises(ConflictError, match=BY_ADMIN):
+        await world.employees.hire(
+            tenant,
+            "intake",
+            administrator=True,
+            setup_complete=True,
+            complimentary=True,
+        )
+    assert not await world.employees.has(tenant, "intake")
+
+    await world.desk.switch_employee(MANAGER, tenant, "intake", on=True, reason=REASON)
+    with pytest.raises(ConflictError, match=BY_ADMIN):
+        await world.employees.cancel(tenant, "intake", administrator=True)
+    assert await world.employees.has(tenant, "intake")
+
+
+async def test_switching_an_employee_on_gives_access_with_no_card_and_no_charge() -> None:
+    world, tenant = await _with_intake()
+
+    listed = await world.desk.employees(READER, tenant)
+    assert [(item.employee.key, item.on) for item in listed] == [
+        ("intake", False),
+        ("scribe", False),
+        ("acquisition", False),
+        ("resupply", False),
+        ("eligibility", False),
+        ("insurance_agent", False),
+        ("appointment_agent", False),
+        ("communication_agent", False),
+        ("summary_agent", False),
+    ]
+
+    after = await world.desk.switch_employee(MANAGER, tenant, "intake", on=True, reason=REASON)
+    assert [(item.employee.key, item.on) for item in after] == [
+        ("intake", True),
+        ("scribe", False),
+        ("acquisition", False),
+        ("resupply", False),
+        ("eligibility", False),
+        ("insurance_agent", False),
+        ("appointment_agent", False),
+        ("communication_agent", False),
+        ("summary_agent", False),
+    ]
+    assert await world.employees.has(tenant, "intake")
+    assert world.payments.charges == [] and world.invoices.rows == {}
+    assert world.audit.rows[-1].action == "employee.switched_on"
+    assert world.audit.rows[-1].reason == REASON
+
+    # A month later the charge run moves it on without an invoice.
+    world.now = add_month(NOW) + timedelta(hours=1)
+    await world.charger.charge_due(now=world.now)
+    assert world.payments.charges == [] and world.invoices.rows == {}
+    assert await world.employees.has(tenant, "intake")
+
+    await world.desk.switch_employee(MANAGER, tenant, "intake", on=False, reason=REASON)
+    assert not await world.employees.has(tenant, "intake")
+    assert world.audit.rows[-1].action == "employee.switched_off"
+
+    # And on again later.
+    await world.desk.switch_employee(MANAGER, tenant, "intake", on=True, reason=REASON)
+    assert await world.employees.has(tenant, "intake")
+
+
+ALEX = replace(
+    SAM,
+    # The row control-plane migration cp_0011 adds.
+    id=UUID("a2000000-0000-4000-8000-000000000005"),
+    key="acquisition",
+    name="Alex (Patient Acquisition and Onboarding)",
+    monthly_price_cents=0,
+)
+
+
+async def test_alex_is_switched_on_per_client_like_intake_with_no_price() -> None:
+    world = World()
+    tenant = await world.tenants.add()
+    team = await world.employees.team(tenant, setup_complete=True)
+    alex = next(offer for offer in team.offers if offer.employee.key == "acquisition")
+    assert alex.employee.by_admin and not alex.can_hire
+    # Without its plan row the switch says to run the migrations.
+    with pytest.raises(ConflictError, match="run the migrations"):
+        await world.desk.switch_employee(MANAGER, tenant, "acquisition", on=True, reason=REASON)
+    world.plans.rows[ALEX.id] = ALEX
+    await world.desk.switch_employee(MANAGER, tenant, "acquisition", on=True, reason=REASON)
+    assert await world.employees.has(tenant, "acquisition")
+    assert world.payments.charges == [] and world.invoices.rows == {}
+    with pytest.raises(ConflictError, match=BY_ADMIN):
+        await world.employees.cancel(tenant, "acquisition", administrator=True)
+
+
+async def test_switching_needs_the_permission_a_reason_and_a_real_change() -> None:
+    world, tenant = await _with_intake()
+
+    with pytest.raises(PermissionDeniedError):
+        await world.desk.switch_employee(READER, tenant, "intake", on=True, reason=REASON)
+    with pytest.raises(ValidationError):
+        await world.desk.switch_employee(MANAGER, tenant, "intake", on=True, reason=" ")
+    with pytest.raises(ConflictError):
+        await world.desk.switch_employee(MANAGER, tenant, "intake", on=False, reason=REASON)
+    # An employee a client hires for itself is not switched from here.
+    with pytest.raises(NotFoundError):
+        await world.desk.switch_employee(MANAGER, tenant, KEY, on=True, reason=REASON)
+    assert world.audit.rows == []

@@ -7,6 +7,7 @@ Failures raise `ConnectionError` (an `OSError`) without the provider's response,
 caller can catch one type and no address or token reaches a log.
 """
 
+import base64
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from threading import Lock
@@ -14,6 +15,8 @@ from threading import Lock
 import httpx
 import structlog
 
+from connect.integrations.calls import outside_call
+from connect.integrations.ports import Attachment
 from connect.platform.common.errors import IntegrationNotConfigured
 from connect.platform.common.time import utcnow
 
@@ -52,16 +55,31 @@ class GraphEmailSender:
         return bool(self._tenant_id and self._client_id and self._client_secret and self._sender)
 
     def send(self, *, to: str, subject: str, body: str) -> str:
+        return self._send(to, subject, body, None)
+
+    def send_with_attachment(
+        self, *, to: str, subject: str, body: str, attachment: Attachment
+    ) -> str:
+        return self._send(to, subject, body, attachment)
+
+    def _send(self, to: str, subject: str, body: str, attachment: Attachment | None) -> str:
         if not self.configured:
             raise IntegrationNotConfigured("Microsoft 365 email is not configured")
-        payload = {
-            "message": {
-                "subject": subject,
-                "body": {"contentType": "Text", "content": body},
-                "toRecipients": [{"emailAddress": {"address": to}}],
-            },
-            "saveToSentItems": False,
+        message: dict[str, object] = {
+            "subject": subject,
+            "body": {"contentType": "Text", "content": body},
+            "toRecipients": [{"emailAddress": {"address": to}}],
         }
+        if attachment is not None:
+            message["attachments"] = [
+                {
+                    "@odata.type": "#microsoft.graph.fileAttachment",
+                    "name": attachment.name,
+                    "contentType": attachment.content_type,
+                    "contentBytes": base64.b64encode(attachment.data).decode("ascii"),
+                }
+            ]
+        payload = {"message": message, "saveToSentItems": False}
         try:
             response = self._post(
                 _SEND_URL.format(sender=self._sender),
@@ -111,9 +129,14 @@ class GraphEmailSender:
         data: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> httpx.Response:
-        if self._client is not None:
-            return self._client.post(
-                url, json=json, data=data, headers=headers, timeout=_TIMEOUT_SECONDS
-            )
-        with httpx.Client(timeout=_TIMEOUT_SECONDS) as client:
-            return client.post(url, json=json, data=data, headers=headers)
+        operation = "token" if url.startswith("https://login.") else "mail.send"
+        with outside_call("microsoft_graph", operation) as note:
+            if self._client is not None:
+                response = self._client.post(
+                    url, json=json, data=data, headers=headers, timeout=_TIMEOUT_SECONDS
+                )
+            else:
+                with httpx.Client(timeout=_TIMEOUT_SECONDS) as client:
+                    response = client.post(url, json=json, data=data, headers=headers)
+            note.status_code = response.status_code
+            return response

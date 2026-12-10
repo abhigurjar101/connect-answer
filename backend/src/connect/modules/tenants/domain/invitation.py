@@ -10,10 +10,11 @@ from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from connect.modules.tenants.domain.membership import MembershipRole
+from connect.modules.tenants.domain.membership import MembershipRole, is_custom_role
 from connect.platform.common.errors import ConflictError, ValidationError
 
-InvitableRole = Literal["admin", "member"]
+# "admin", "member", or one of the organization's own roles; never the owner.
+InvitableRole = str
 InvitationState = Literal["pending", "accepted", "revoked", "expired"]
 
 INVITATION_LIFETIME = timedelta(days=7)
@@ -61,12 +62,11 @@ def is_administrator(role: str) -> bool:
 
 
 def parse_invitable_role(value: str) -> InvitableRole:
-    """Nobody can be invited as the owner: that role belongs to whoever registered."""
-    if value == "admin":
-        return "admin"
-    if value == "member":
-        return "member"
-    raise ValidationError("role must be admin or member")
+    """Nobody can be invited as the owner: that role belongs to whoever registered. A custom
+    role must also exist; the use case asks the roles store."""
+    if value in ("admin", "member") or is_custom_role(value):
+        return value
+    raise ValidationError("role must be admin, member, or one of your own roles")
 
 
 def clean_invitation_email(raw: str) -> str:

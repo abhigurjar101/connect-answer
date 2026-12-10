@@ -96,8 +96,29 @@ def test_openapi_carries_the_permission_each_sales_agent_route_needs() -> None:
 
 
 # Any member of an organization may see its name and status; the page asks for it before
-# the organization's own database exists.
-UNCHECKED = {("get", "/api/v1/tenants/{tenant_id}")}
+# the organization's own database exists. Any member may also look at the lists of values
+# the screens offer, and search the ICD-10-CM codes (public CMS data); changing a list or
+# loading the codes needs `reference.lists.change`.
+UNCHECKED = {
+    ("get", "/api/v1/tenants/{tenant_id}"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/lists"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/lists/{owner}/{key}"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/views/{name}"),
+    # A person's own notifications (the bell): membership of the organization is enough.
+    ("get", "/api/v1/tenants/{tenant_id}/notifications"),
+    ("post", "/api/v1/tenants/{tenant_id}/notifications/read"),
+    ("delete", "/api/v1/tenants/{tenant_id}/notifications/{notification_id}"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/icd"),
+    # Code lookups (HCPCS, ICD-10) and the setup lists' rows are lists of values like the above.
+    ("get", "/api/v1/tenants/{tenant_id}/reference/codes/hcpcs"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/codes/icd"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/records"),
+    ("get", "/api/v1/tenants/{tenant_id}/reference/records/{owner}/{key}"),
+    # A personal list (a profile, tickets sent): only the signed-in person's own rows.
+    ("get", "/api/v1/tenants/{tenant_id}/reference/records/{owner}/{key}/mine"),
+    ("post", "/api/v1/tenants/{tenant_id}/reference/records/{owner}/{key}/mine"),
+    ("put", "/api/v1/tenants/{tenant_id}/reference/records/{owner}/{key}/mine/{record_id}"),
+}
 
 
 def test_every_client_route_of_an_organization_declares_a_permission() -> None:
