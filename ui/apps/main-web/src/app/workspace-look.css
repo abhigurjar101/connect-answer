@@ -1,0 +1,41 @@
+/* Our own take on the client workspace. azure.css gives the structure (header, side list,
+   cards); this file, loaded after it, changes the finish so it reads as Connect Answer and
+   not as a copy of Azure DevOps: softer corners, a cool tinted canvas and side list, a
+   gentler shadow and a rounder type stack. Only the workspace frame (.az) is affected. */
+.az {
+  --az-font: "Segoe UI Variable Text", "Inter", system-ui, -apple-system, "Helvetica Neue", Arial,
+    sans-serif;
+  --az-radius: 8px;
+  --az-canvas: #f3f5f9;
+  --az-side: #eaeef5;
+  --az-side-hover: #dfe5ef;
+  --az-side-open: #e3e9f2;
+  --az-side-current: #d2dbea;
+  --az-rule: #e0e5ee;
+  --az-rule-strong: #d5dce8;
+  --az-text: #1b2333;
+  --az-subtle: #5a6578;
+  --az-row-hover: #f4f7fb;
+  --az-quiet: #e8ecf4;
+  --az-quiet-hover: #dbe2ee;
+  --az-shadow: 0 1px 2px rgb(20 35 70 / 0.06), 0 4px 12px rgb(20 35 70 / 0.05);
+}
+
+.az-top {
+  height: 52px;
+  box-shadow: 0 1px 0 var(--az-rule);
+}
+
+.az-side {
+  top: 52px;
+  height: calc(100dvh - 52px);
+  border-right: 1px solid var(--az-rule);
+}
+
+.az .ad-card {
+  border-radius: 12px;
+}
+
+.az .button {
+  border-radius: 8px;
+}

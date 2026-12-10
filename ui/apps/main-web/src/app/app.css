@@ -11,5 +11,6 @@
 @import "@connect/ui-web/shell.css";
 @import "./uiMode/uiSwitch.css";
 @import "@connect/ui-web/styles.css";
+@import "./workspace-look.css";
 
 @source "../../../../packages/ui-web/src";
