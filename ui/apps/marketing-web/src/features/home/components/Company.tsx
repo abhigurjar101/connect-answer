@@ -2,8 +2,6 @@ import { Link } from "react-router";
 
 import {
   contact,
-  contactHref,
-  leaders,
   navLinks,
   platformModules,
   rolloutSteps,
@@ -12,7 +10,7 @@ import {
 } from "../content";
 import { env } from "../../../lib/env";
 import { FooterMedia, hasFooterMedia } from "./HeroMedia";
-import { ArrowIcon, BrandLogo, Reveal, SectionHeading } from "./primitives";
+import { BrandLogo, Reveal, SectionHeading } from "./primitives";
 
 export function Rollout() {
   return (
@@ -133,43 +131,6 @@ export function Trust() {
   );
 }
 
-export function Leadership() {
-  return (
-    <section className="section" id="company">
-      <div className="wrap">
-        <Reveal>
-          <SectionHeading
-            eyebrow="Company"
-            lede="Connect Answer is led by people who have spent their careers in DME operations and the software behind them."
-          >
-            DME people, building <em>for DME</em>
-          </SectionHeading>
-        </Reveal>
-        <ul className="leaders">
-          {leaders.map((leader) => (
-            <li key={leader.name}>
-              <img
-                className="leader-photo"
-                src={leader.photo}
-                alt={`Portrait of ${leader.name}`}
-                width="160"
-                height="200"
-                loading="lazy"
-              />
-              <div className="leader-body">
-                <h3>{leader.name}</h3>
-                <p className="leader-title">{leader.title}</p>
-                <p className="leader-topics">Talk to {leader.name.split(" ")[0]} about</p>
-                <p>{leader.topics}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 export function Closing() {
   return (
     <section className="closing" id="contact">
@@ -182,9 +143,6 @@ export function Closing() {
             A brief introductory call to learn about your current systems, understand where the
             friction is, and explore whether Connect Answer is a good fit.
           </p>
-          <a className="button button-night button-lg" href={contactHref}>
-            Book an intro call <ArrowIcon />
-          </a>
           <p className="closing-contact">
             <a href={`mailto:${contact.email}`}>{contact.email}</a>
             {contact.phones.map((phone) => (

@@ -13,16 +13,8 @@ export const homeRoutes: FeatureManifest = {
       lazy: () => import("./pages").then((m) => ({ Component: m.PlatformPage })),
     },
     {
-      path: "/ai-employees",
-      lazy: () => import("./pages").then((m) => ({ Component: m.EmployeesPage })),
-    },
-    {
       path: "/customers",
       lazy: () => import("./pages").then((m) => ({ Component: m.CustomersPage })),
-    },
-    {
-      path: "/company",
-      lazy: () => import("./pages").then((m) => ({ Component: m.CompanyPage })),
     },
   ],
 };

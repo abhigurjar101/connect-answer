@@ -1,9 +1,8 @@
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
-import { Link } from "react-router";
 
-import { workflowPreviews, workflowRuns, workflows, workforceCount } from "../workforce";
-import { ArrowIcon, Reveal, SectionHeading } from "./primitives";
+import { workflowPreviews, workflowRuns, workflows } from "../workforce";
+import { Reveal, SectionHeading } from "./primitives";
 import { WorkflowLive } from "./WorkflowLive";
 
 /** AI employees, shown one workflow at a time in the order the work happens. */
@@ -83,9 +82,6 @@ export function Workforce() {
             In pilot means being tested with clients now. Next up and Roadmap are planned and not
             available yet.
           </p>
-          <Link className="text-link" to="/ai-employees">
-            See all {workforceCount} AI employees <ArrowIcon />
-          </Link>
         </div>
       </div>
     </section>

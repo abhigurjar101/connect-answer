@@ -10,10 +10,6 @@ import connectDmeLogo from "./assets/clients/connect-dme.png";
 import emsLogo from "./assets/clients/ems-medical-management.png";
 import greenImagingLogo from "./assets/clients/green-imaging.png";
 import homeSleepLogo from "./assets/clients/homesleep.png";
-import davePhoto from "./assets/team/dave-patel.jpg";
-import milanPhoto from "./assets/team/milan-kalola.jpg";
-import sarveshPhoto from "./assets/team/sarvesh-patel.jpg";
-import stevenPhoto from "./assets/team/steven-baker.jpg";
 import orthomotionLogo from "./assets/clients/orthomotion-technology.png";
 import rapidHstLogo from "./assets/clients/rapid-hst.png";
 
@@ -93,22 +89,10 @@ export const pageLinks = [
     blurb: "Six connected modules, how rollout works, and how data is protected.",
   },
   {
-    href: "/ai-employees",
-    label: "AI employees",
-    tone: "clay",
-    blurb: "Every role, grouped by the workflow it works in, with its current status.",
-  },
-  {
     href: "/customers",
     label: "Customers",
     tone: "plum",
     blurb: "What DME, sleep, and imaging teams say about working with us.",
-  },
-  {
-    href: "/company",
-    label: "Company",
-    tone: "cocoa",
-    blurb: "The people behind Connect Answer and who to talk to about what.",
   },
 ] as const;
 
@@ -275,32 +259,5 @@ export const safeguards = [
   {
     title: "Agreements first",
     body: "A business associate agreement is signed before any real patient data is used.",
-  },
-];
-
-export const leaders = [
-  {
-    name: "Dave Patel",
-    photo: davePhoto,
-    title: "Founder and Chief Executive Officer",
-    topics: "Enterprise strategy, architecture, and implementation",
-  },
-  {
-    name: "Sarvesh Patel",
-    photo: sarveshPhoto,
-    title: "Chief Operating Officer and Chief Information Officer",
-    topics: "Operations, AI employees, automation, and AI partnerships",
-  },
-  {
-    name: "Steven Baker",
-    photo: stevenPhoto,
-    title: "Vice President of Business Development",
-    topics: "Business development and DME partnerships",
-  },
-  {
-    name: "Milan Kalola",
-    photo: milanPhoto,
-    title: "Vice President of Client Services",
-    topics: "Client services and ongoing support",
   },
 ];

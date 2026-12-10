@@ -2,9 +2,7 @@ import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 
-import { contactHref } from "../content";
 import { SiteFooter } from "./Company";
-import { ArrowIcon } from "./primitives";
 import { SiteHeader } from "./SiteHeader";
 
 const SITE_NAME = "Connect Answer";
@@ -61,9 +59,6 @@ export function PageHero({
         <p className="eyebrow">{eyebrow}</p>
         <h1>{children}</h1>
         <p className="page-hero-lede">{lede}</p>
-        <a className="button button-bright button-lg" href={contactHref}>
-          Book an intro call <ArrowIcon />
-        </a>
       </div>
     </section>
   );
