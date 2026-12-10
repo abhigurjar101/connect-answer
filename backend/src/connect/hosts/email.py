@@ -2,11 +2,10 @@
 
 from connect.integrations.email.graph import GraphEmailSender
 from connect.integrations.email.smtp import SmtpEmailSender
-from connect.integrations.ports import EmailSender
 from connect.platform.config.settings import Settings
 
 
-def build_email_sender(settings: Settings) -> EmailSender:
+def build_email_sender(settings: Settings) -> GraphEmailSender | SmtpEmailSender:
     """Microsoft 365 when its app is configured, otherwise plain SMTP (Mailpit locally)."""
     graph = GraphEmailSender(
         tenant_id=settings.graph_tenant_id,

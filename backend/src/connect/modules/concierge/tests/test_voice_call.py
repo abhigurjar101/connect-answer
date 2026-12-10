@@ -185,9 +185,9 @@ async def test_mistyped_requests_do_not_use_up_the_visitor_allowance() -> None:
 async def test_one_visitor_address_is_limited() -> None:
     service, agent, _, _, _ = _service()
     await service.execute(_command(phone="(703) 629-7311"))
-    await service.execute(_command(phone="(703) 629-7312"))
+    await service.execute(_command(phone="(703) 555-0112"))
     with pytest.raises(RateLimitedError) as excinfo:
-        await service.execute(_command(phone="(703) 629-7313"))
+        await service.execute(_command(phone="(703) 555-0113"))
     assert excinfo.value.message == VOICE_RATE_LIMITED
     assert len(agent.placed) == 2
 
@@ -195,9 +195,9 @@ async def test_one_visitor_address_is_limited() -> None:
 async def test_daily_cap_stops_new_calls() -> None:
     service, agent, _, _, _ = _service(daily_cap=2)
     await service.execute(_command(phone="(703) 629-7311", client_key="a"))
-    await service.execute(_command(phone="(703) 629-7312", client_key="b"))
+    await service.execute(_command(phone="(703) 555-0112", client_key="b"))
     with pytest.raises(ServiceUnavailableError):
-        await service.execute(_command(phone="(703) 629-7313", client_key="c"))
+        await service.execute(_command(phone="(703) 555-0113", client_key="c"))
     assert len(agent.placed) == 2
 
 

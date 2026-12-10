@@ -139,7 +139,9 @@ class HydraClient:
             response = self._http.request(method, url, json=body)
         except httpx.HTTPError as exc:
             raise ServiceUnavailableError("sign-in is unavailable for a moment") from exc
-        if response.status_code in (404, 410):
+        # Hydra answers 401 "request_unauthorized" when a login or consent request outlived
+        # its lifespan (the page sat open too long); that is an expired sign-in, not an outage.
+        if response.status_code in (401, 404, 410):
             raise UnauthorizedError("this sign-in has expired; start again")
         if response.status_code >= 300:
             log.warning("bff.hydra_admin_failed", step=path, status=response.status_code)

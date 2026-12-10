@@ -3,6 +3,7 @@
 Every query names the tenant. Row-level security checks it again.
 """
 
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
@@ -10,6 +11,11 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.modules.tenants.domain.branch_details import (
+    branch_details_of,
+    stored_branch_details,
+)
+from connect.modules.tenants.domain.branch_tree import BranchLink
 from connect.modules.tenants.domain.invitation import InvitableRole, Invitation
 from connect.modules.tenants.domain.membership import Membership
 from connect.modules.tenants.domain.organization import Address, Branch, TenantProfile
@@ -57,10 +63,21 @@ def to_profile(row: ProfileRow, *, tax_id: str) -> TenantProfile:
         address=_address(row),
         go_live_date=row.go_live_date,
         updated_at=row.updated_at,
+        phone=row.phone,
+        fax=row.fax,
+        email=row.email,
     )
 
 
-def to_branch(row: BranchRow) -> Branch:
+def _branch_tax_id_place(branch_id: UUID) -> bytes:
+    return place("tenant_branches", "tax_id", branch_id)
+
+
+def _bank_account_place(branch_id: UUID) -> bytes:
+    return place("tenant_branches", "bank_account", branch_id)
+
+
+def to_branch(row: BranchRow, *, tax_id: str = "") -> Branch:
     return Branch(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -70,11 +87,22 @@ def to_branch(row: BranchRow) -> Branch:
         npi=row.npi,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        tax_id=tax_id,
+        ptan=row.ptan,
+        taxonomy_code=row.taxonomy_code,
+        time_zone=row.time_zone,
+        default_billing=row.default_billing,
+        active=row.active,
+        legacy_id=row.legacy_id,
+        source=row.source,
+        parent_branch_id=row.parent_branch_id,
+        parent_from=row.parent_from,
+        parent_until=row.parent_until,
     )
 
 
 def to_invitation(row: InvitationRow) -> Invitation:
-    role: InvitableRole = "admin" if row.role == "admin" else "member"
+    role: InvitableRole = row.role
     return Invitation(
         id=row.id,
         tenant_id=row.tenant_id,
@@ -137,6 +165,9 @@ class SqlProfileStore:
         row.state = profile.address.state
         row.postal_code = profile.address.postal_code
         row.go_live_date = profile.go_live_date
+        row.phone = profile.phone
+        row.fax = profile.fax
+        row.email = profile.email
         row.updated_at = now
         row.updated_by = updated_by
         await self._session.flush()
@@ -162,22 +193,45 @@ class SqlBranchStore:
             .where(BranchRow.tenant_id == tenant_id)
             .order_by(BranchRow.name, BranchRow.id)
         )
-        return [to_branch(row) for row in rows]
+        return [await self._branch(row) for row in rows]
 
     async def get(self, tenant_id: UUID, branch_id: UUID) -> Branch | None:
         row = await self._row(tenant_id, branch_id)
-        return None if row is None else to_branch(row)
+        return None if row is None else await self._branch(row)
+
+    async def default_billing(self, tenant_id: UUID) -> Branch | None:
+        row = await self._session.scalar(
+            select(BranchRow).where(
+                BranchRow.tenant_id == tenant_id,
+                BranchRow.default_billing.is_(True),
+                BranchRow.active.is_(True),
+            )
+        )
+        return None if row is None else await self._branch(row)
+
+    async def clear_default_billing(self, tenant_id: UUID, *, keep: UUID) -> None:
+        await self._session.execute(
+            update(BranchRow)
+            .where(
+                BranchRow.tenant_id == tenant_id,
+                BranchRow.id != keep,
+                BranchRow.default_billing.is_(True),
+            )
+            .values(default_billing=False)
+            .execution_options(synchronize_session="fetch")
+        )
+        await self._session.flush()
 
     async def add(self, branch: Branch) -> None:
         row = BranchRow(id=branch.id, tenant_id=branch.tenant_id, created_at=branch.created_at)
-        self._copy(branch, row)
+        await self._copy(branch, row)
         self._session.add(row)
         await self._session.flush()
 
     async def update(self, branch: Branch) -> None:
         row = await self._row(branch.tenant_id, branch.id)
         if row is not None:
-            self._copy(branch, row)
+            await self._copy(branch, row)
             await self._session.flush()
 
     async def delete(self, tenant_id: UUID, branch_id: UUID) -> bool:
@@ -192,13 +246,57 @@ class SqlBranchStore:
             == 1
         )
 
+    async def links(self, tenant_id: UUID) -> list[BranchLink]:
+        """Every branch's parent link (a branch with none has `parent_id` None)."""
+        rows = await self._session.execute(
+            select(
+                BranchRow.id,
+                BranchRow.parent_branch_id,
+                BranchRow.parent_from,
+                BranchRow.parent_until,
+            ).where(BranchRow.tenant_id == tenant_id)
+        )
+        return [BranchLink(id_, parent, start, end) for id_, parent, start, end in rows]
+
+    async def set_link(self, tenant_id: UUID, link: BranchLink, *, now: datetime) -> bool:
+        """Only the parent columns change; the rest of the branch is left as it is."""
+        moved = _rowcount(
+            await self._session.execute(
+                update(BranchRow)
+                .where(BranchRow.tenant_id == tenant_id, BranchRow.id == link.branch_id)
+                .values(
+                    parent_branch_id=link.parent_id,
+                    parent_from=link.starts_on if link.parent_id else None,
+                    parent_until=link.ends_on if link.parent_id else None,
+                    updated_at=now,
+                )
+                .execution_options(synchronize_session="fetch")
+            )
+        )
+        await self._session.flush()
+        return moved == 1
+
     async def _row(self, tenant_id: UUID, branch_id: UUID) -> BranchRow | None:
         return await self._session.scalar(
             select(BranchRow).where(BranchRow.tenant_id == tenant_id, BranchRow.id == branch_id)
         )
 
-    @staticmethod
-    def _copy(branch: Branch, row: BranchRow) -> None:
+    async def _branch(self, row: BranchRow) -> Branch:
+        tax_id = ""
+        if row.tax_id_sealed is not None:
+            cipher = await field_cipher(self._session)
+            tax_id = cipher.open(row.tax_id_sealed, _branch_tax_id_place(row.id))
+        bank_account = ""
+        if row.bank_account_sealed is not None:
+            cipher = await field_cipher(self._session)
+            bank_account = cipher.open(row.bank_account_sealed, _bank_account_place(row.id))
+        return replace(
+            to_branch(row, tax_id=tax_id),
+            bank_account=bank_account,
+            details=branch_details_of(row.details),
+        )
+
+    async def _copy(self, branch: Branch, row: BranchRow) -> None:
         row.name = branch.name
         row.address_line1 = branch.address.line1
         row.address_line2 = branch.address.line2
@@ -208,6 +306,29 @@ class SqlBranchStore:
         row.phone = branch.phone
         row.npi = branch.npi
         row.updated_at = branch.updated_at
+        # Sealed with the organization's data key, bound to this branch's row; an empty
+        # tax id stores nothing.
+        if branch.tax_id:
+            cipher = await field_cipher(self._session)
+            row.tax_id_sealed = cipher.seal(branch.tax_id, _branch_tax_id_place(branch.id))
+        else:
+            row.tax_id_sealed = None
+        row.ptan = branch.ptan
+        row.taxonomy_code = branch.taxonomy_code
+        row.time_zone = branch.time_zone
+        row.default_billing = branch.default_billing
+        row.active = branch.active
+        row.legacy_id = branch.legacy_id
+        row.source = branch.source
+        if branch.details is not None:
+            row.details = stored_branch_details(branch.details)
+        if branch.bank_account:
+            cipher = await field_cipher(self._session)
+            row.bank_account_sealed = cipher.seal(
+                branch.bank_account, _bank_account_place(branch.id)
+            )
+        else:
+            row.bank_account_sealed = None
 
 
 class SqlSkipStore:

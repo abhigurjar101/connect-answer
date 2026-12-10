@@ -8,7 +8,12 @@
 - One scheduler fires at a time: the leader holds a PostgreSQL advisory lock on a direct
   connection (blueprint 17 §2.5; the platform database is reached directly in v1). A second
   replica waits and takes over if the leader dies.
-- Every run is a `job_fire` row (running → succeeded / failed), with an error summary only.
+- Every run is a `job_fire` row (running → succeeded / partial / failed), with an error
+  summary only. A job that works organization by organization returns a `TenantPass`
+  (`connect.platform.jobs.fanout`): the run is `partial` when some organizations failed and
+  `failed` when all did, with the counts and each failed organization's id and error type.
+  A job that could not do its work raises: the run is `failed` with the error's type name,
+  and the trigger has already moved on, so it runs again at its next slot, not at once.
 - Unscheduling sets the trigger `unscheduled`; nothing is deleted.
 
 v1 runs the handler in the scheduler process, as APScheduler did; Taskiq workers execute when
@@ -18,10 +23,12 @@ a job needs to leave this process (decision D24).
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import IntEnum
+from uuid import UUID
 
 import structlog
 from sqlalchemy import text
@@ -29,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
+from connect.platform.jobs.fanout import PassScope, TenantPass, pass_scope
 
 log = structlog.get_logger()
 
@@ -143,7 +151,8 @@ class JobScheduler:
             (
                 await connection.execute(
                     text(
-                        "SELECT t.id, t.interval_seconds, t.misfire_policy, t.next_fire_at, d.code"
+                        "SELECT t.id, t.kind, t.tenant_id, t.interval_seconds, t.misfire_policy,"
+                        " t.next_fire_at, d.id AS definition_id, d.code"
                         " FROM job_trigger t JOIN job_definition d ON d.id = t.job_definition_id"
                         " WHERE t.state = 'scheduled' AND d.is_active AND t.next_fire_at <= :now"
                         " ORDER BY t.next_fire_at"
@@ -167,6 +176,8 @@ class JobScheduler:
         job = self._jobs.get(row.code)  # type: ignore[attr-defined]
         if job is None:
             return 0
+        if row.kind == 1:  # type: ignore[attr-defined]
+            return await self._fire_once(job, row)
         now = self._clock()
         interval = timedelta(seconds=row.interval_seconds)  # type: ignore[attr-defined]
         slot: datetime = row.next_fire_at  # type: ignore[attr-defined]
@@ -205,33 +216,119 @@ class JobScheduler:
                     ),
                     {"id": new_id(), "t": row.id, "at": slots[0], "now": now},  # type: ignore[attr-defined]
                 )
-        for scheduled_for in runs:
-            await self._run(job, row.id, scheduled_for)  # type: ignore[attr-defined]
+        if runs:
+            skip = await self._switched_off(row.definition_id)  # type: ignore[attr-defined]
+            for scheduled_for in runs:
+                await self._run(job, row.id, scheduled_for, PassScope(skip=skip))  # type: ignore[attr-defined]
         return len(runs)
 
-    async def _run(self, job: Job, trigger_id: object, scheduled_for: datetime) -> None:
+    async def _fire_once(self, job: Job, row: object) -> int:
+        """A run a person asked for: once, now, for one organization or for every one that
+        has the job switched on. The trigger is used up before the run, so it never runs
+        twice."""
+        async with self._engine.begin() as connection:
+            taken = (
+                await connection.execute(
+                    text(
+                        "UPDATE job_trigger SET state = 'unscheduled', modified_at = now()"
+                        " WHERE id = :id AND state = 'scheduled'"
+                    ),
+                    {"id": row.id},  # type: ignore[attr-defined]
+                )
+            ).rowcount
+        if not taken:
+            return 0
+        tenant_id: UUID | None = row.tenant_id  # type: ignore[attr-defined]
+        scope = (
+            PassScope(skip=await self._switched_off(row.definition_id))  # type: ignore[attr-defined]
+            if tenant_id is None
+            else PassScope(only=frozenset({tenant_id}))
+        )
+        await self._run(job, row.id, row.next_fire_at, scope, tenant_id=tenant_id)  # type: ignore[attr-defined]
+        return 1
+
+    async def _switched_off(self, definition_id: object) -> frozenset[UUID]:
+        """The organizations staff switched this job off for."""
+        async with self._engine.connect() as connection:
+            rows = await connection.execute(
+                text(
+                    "SELECT tenant_id FROM job_tenant_binding"
+                    " WHERE job_definition_id = :d AND NOT is_enabled"
+                ),
+                {"d": definition_id},
+            )
+            found = frozenset(rows.scalars())
+            await connection.rollback()
+        return found
+
+    async def _run(
+        self,
+        job: Job,
+        trigger_id: object,
+        scheduled_for: datetime,
+        scope: PassScope,
+        *,
+        tenant_id: UUID | None = None,
+    ) -> None:
         fire_id = new_id()
         async with self._engine.begin() as connection:
             await connection.execute(
                 text(
-                    "INSERT INTO job_fire (id, trigger_id, scheduled_for, fired_at, state)"
-                    " VALUES (:id, :t, :at, :now, 'running')"
+                    "INSERT INTO job_fire (id, trigger_id, tenant_id, scheduled_for, fired_at,"
+                    " state) VALUES (:id, :t, :tenant, :at, :now, 'running')"
                 ),
-                {"id": fire_id, "t": trigger_id, "at": scheduled_for, "now": self._clock()},
+                {
+                    "id": fire_id,
+                    "t": trigger_id,
+                    "tenant": tenant_id,
+                    "at": scheduled_for,
+                    "now": self._clock(),
+                },
             )
         state, error = "succeeded", None
+        organizations: TenantPass | None = None
         try:
-            await job.run()
+            with pass_scope(scope):
+                result = await job.run()
+            if isinstance(result, TenantPass):
+                organizations = result
         except Exception as exc:
             state, error = "failed", f"{type(exc).__name__}"[:1024]
             log.exception("job.failed", job=job.code)
+        if organizations is not None:
+            state = organizations.state
+            if organizations.failed:
+                # The error types only, each once, in the order first seen.
+                types = dict.fromkeys(item.error_type for item in organizations.failures)
+                error = ", ".join(types)[:1024]
+                log.warning(
+                    "job.organizations_failed",
+                    job=job.code,
+                    state=state,
+                    tried=organizations.tried,
+                    done=organizations.done,
+                    failed=organizations.failed,
+                )
+        summary = organizations.summary() if organizations is not None else None
         async with self._engine.begin() as connection:
             await connection.execute(
                 text(
-                    "UPDATE job_fire SET state = :state, error = :error, completed_at = :now"
+                    "UPDATE job_fire SET state = :state, error = :error, completed_at = :now,"
+                    " organizations_tried = :tried, organizations_done = :done,"
+                    " organizations_failed = :failed,"
+                    " failed_organizations = CAST(:failures AS jsonb)"
                     " WHERE id = :id"
                 ),
-                {"id": fire_id, "state": state, "error": error, "now": self._clock()},
+                {
+                    "id": fire_id,
+                    "state": state,
+                    "error": error,
+                    "now": self._clock(),
+                    "tried": summary["tried"] if summary else None,
+                    "done": summary["done"] if summary else None,
+                    "failed": summary["failed"] if summary else None,
+                    "failures": json.dumps(summary["failures"]) if summary else None,
+                },
             )
 
     # Leadership

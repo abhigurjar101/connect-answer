@@ -6,7 +6,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.modules.tenants.domain.membership import Membership, MembershipRole
+from connect.modules.tenants.domain.membership import Membership, MembershipRole, parse_role
 from connect.modules.tenants.domain.tenant import (
     OrganizationType,
     Tenant,
@@ -21,11 +21,11 @@ from connect.platform.common.errors import ConflictError, ValidationError
 
 
 def _role(value: str) -> MembershipRole:
-    if value == "owner":
-        return "owner"
-    if value == "admin":
-        return "admin"
-    return "member"
+    # A system role or one the organization made; an unknown value reads as a member.
+    try:
+        return parse_role(value)
+    except ValidationError:
+        return "member"
 
 
 def to_tenant(row: TenantRow) -> Tenant:

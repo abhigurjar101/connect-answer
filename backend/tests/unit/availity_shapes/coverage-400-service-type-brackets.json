@@ -1,0 +1,22 @@
+{
+ "userMessage": "Your request was invalid.",
+ "developerMessage": "The request was invalid. See the 'errors' property for details.",
+ "documentation": "https://developer.availity.com/partner/documentation",
+ "reasonCode": 0,
+ "statusCode": 400,
+ "errors": [
+  {
+   "field": "serviceType",
+   "errorMessage": "Service Type is required.",
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  },
+  {
+   "field": "submitterId",
+   "errorMessage": "Please enter a valid Submitter ID.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  }
+ ]
+}

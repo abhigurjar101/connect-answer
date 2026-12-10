@@ -1,0 +1,614 @@
+/* Mail, Report and CRM screens of the classic look. Own CSS, every rule under .ca-classic. */
+
+/* ---- title bar buttons: icon buttons with a count, and the "Create" menu --------------- */
+
+.ca-classic .cr-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ca-classic .cr-head-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cc-white);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.ca-classic .cr-head-icon:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.ca-classic .cr-count {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--cc-orange);
+  color: var(--cc-white);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.ca-classic .cr-dropdown {
+  position: relative;
+}
+
+.ca-classic .cr-dropdown .cc-menu {
+  z-index: 30;
+}
+
+.ca-classic .cr-dropdown .cc-menu a.cc-menu-item {
+  color: var(--cc-text);
+  text-decoration: none;
+}
+
+/* ---- panels --------------------------------------------------------------------------- */
+
+.ca-classic .cr-panel {
+  margin-bottom: 8px;
+  padding: 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .cr-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -12px -12px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-blue);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ca-classic .cr-panel-title .cr-space {
+  flex: 1 1 auto;
+}
+
+.ca-classic .cr-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ca-classic .cr-nodata {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  padding: 24px;
+  color: var(--cc-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.ca-classic .cr-nodata svg {
+  color: var(--cc-icon);
+}
+
+.ca-classic .cr-radios {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.ca-classic .cr-radios label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ca-classic .cr-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--cc-blue);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.ca-classic .cr-link[disabled] {
+  color: var(--cc-muted);
+  cursor: default;
+  text-decoration: none;
+}
+
+.ca-classic .cr-section-title {
+  margin: 12px 0 8px;
+  color: var(--cc-blue);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ca-classic .cr-divider {
+  margin: 8px 0 12px;
+  border: 0;
+  border-top: 1px solid var(--cc-border);
+}
+
+.ca-classic .cr-footer-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 0 4px;
+}
+
+.ca-classic .cr-btn-green {
+  background: var(--cc-success);
+  border-color: var(--cc-success);
+  color: var(--cc-white);
+}
+
+.ca-classic .cr-map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 300px;
+  margin-bottom: 8px;
+  border-radius: var(--cc-radius);
+  background: repeating-linear-gradient(
+    45deg,
+    #eef3fa,
+    #eef3fa 12px,
+    #f6f9fd 12px,
+    #f6f9fd 24px
+  );
+  color: var(--cc-muted);
+}
+
+/* ---- the referral source header card -------------------------------------------------- */
+
+.ca-classic .cr-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+}
+
+.ca-classic .cr-info-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+  color: var(--cc-blue);
+}
+
+.ca-classic .cr-info-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+}
+
+.ca-classic .cr-info-facts > span {
+  padding: 0 8px;
+}
+
+.ca-classic .cr-info-facts b {
+  font-weight: 700;
+}
+
+.ca-classic .cr-tab-row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.ca-classic .cr-tab-row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ca-classic .cr-add-circle {
+  margin: 4px 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--cc-icon);
+  cursor: pointer;
+}
+
+/* ---- the report screens: a folding list on the left, the report on the right ---------- */
+
+.ca-classic .cr-split {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-height: calc(100vh - 170px);
+}
+
+.ca-classic .cr-tree {
+  position: relative;
+  flex: 0 0 260px;
+  width: 260px;
+  padding: 36px 0 8px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  overflow: auto;
+}
+
+.ca-classic .cr-tree[data-folded="true"] {
+  flex-basis: 56px;
+  width: 56px;
+}
+
+.ca-classic .cr-tree-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border: 0;
+  background: none;
+  color: var(--cc-icon);
+  cursor: pointer;
+}
+
+.ca-classic .cr-tree-search {
+  padding: 0 8px 8px;
+}
+
+.ca-classic .cr-tree-search input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+}
+
+.ca-classic .cr-tree-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--cc-border);
+  border-bottom: 1px solid var(--cc-border);
+  background: var(--cc-alice);
+  color: var(--cc-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .cr-tree-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid #eef1f6;
+  background: none;
+  color: var(--cc-text);
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .cr-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px 6px 40px;
+  border: 0;
+  background: none;
+  color: var(--cc-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .cr-tree[data-folded="true"] .cr-tree-item {
+  justify-content: center;
+  padding: 6px;
+}
+
+.ca-classic .cr-tree-item:hover,
+.ca-classic .cr-tree-group:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.ca-classic .cr-tree-item[aria-current="true"] {
+  background: rgba(var(--cc-blue-rgb), 0.1);
+  color: var(--cc-blue);
+  font-weight: 700;
+}
+
+.ca-classic .cr-viewer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ca-classic .cr-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.ca-classic .cr-tile {
+  padding: 12px;
+  border-left: 4px solid var(--cc-icon);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+}
+
+.ca-classic .cr-tile-count {
+  display: block;
+  margin-top: 6px;
+  color: var(--cc-blue);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.ca-classic .cr-tile-bucket {
+  display: flex;
+  justify-content: space-between;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+/* ---- mail ----------------------------------------------------------------------------- */
+
+.ca-classic .cr-mail {
+  display: flex;
+  min-height: calc(100vh - 170px);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  overflow: hidden;
+}
+
+.ca-classic .cr-mail-side {
+  flex: 0 0 240px;
+  border-right: 1px solid var(--cc-border);
+  background: var(--cc-white);
+}
+
+.ca-classic .cr-mail-compose {
+  padding: 8px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .cr-mail-compose .cc-btn {
+  width: 100%;
+}
+
+.ca-classic .cr-mail-account {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .cr-mail-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 24px;
+  border: 0;
+  background: none;
+  color: var(--cc-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .cr-mail-folder[aria-current="true"] {
+  background: rgba(var(--cc-blue-rgb), 0.1);
+  color: var(--cc-blue);
+  font-weight: 700;
+}
+
+.ca-classic .cr-mail-unread {
+  margin-left: auto;
+  color: var(--cc-error);
+  font-weight: 700;
+}
+
+.ca-classic .cr-mail-list {
+  flex: 0 0 30%;
+  min-width: 260px;
+  border-right: 1px solid var(--cc-border);
+  overflow: auto;
+}
+
+.ca-classic .cr-mail-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .cr-mail-toolbar input[type="search"] {
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: var(--cc-bg);
+}
+
+.ca-classic .cr-mail-item {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid #eef1f6;
+  background: none;
+  color: var(--cc-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .cr-mail-item[aria-current="true"] {
+  background: var(--cc-alice);
+  border-left: 3px solid var(--cc-blue);
+}
+
+.ca-classic .cr-mail-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ca-classic .cr-mail-item-time,
+.ca-classic .cr-mail-item-body {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .cr-mail-item-body {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ca-classic .cr-mail-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+}
+
+.ca-classic .cr-mail-subject {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cc-border);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ca-classic .cr-mail-head {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+}
+
+.ca-classic .cr-mail-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--cc-blue);
+  color: var(--cc-white);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.ca-classic .cr-mail-head-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ca-classic .cr-mail-body {
+  padding: 0 12px 12px;
+  white-space: pre-wrap;
+}
+
+.ca-classic .cr-visit-map {
+  margin: 0 0 8px;
+}
+
+.ca-classic .cr-visit-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--cc-radius);
+}
+
+.ca-classic .cr-visit-map-ground {
+  fill: #eef3fa;
+}
+
+.ca-classic .cr-visit-map-pin circle {
+  fill: var(--cc-blue);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.ca-classic .cr-visit-map-pin text {
+  font-size: 12px;
+  fill: var(--cc-text, #333);
+}
+
+.ca-classic .cr-visit-map figcaption {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .cr-hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 6px 24px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.ca-classic .cr-hours-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ca-classic .cr-hours-day label {
+  min-width: 110px;
+}
+
+.ca-classic .cr-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-classic .cr-mail-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0 12px 12px;
+  list-style: none;
+}

@@ -1,0 +1,27 @@
+# Known synthetic or public values the fixture scan (scan_fixtures.py) lets through.
+# One per line: `value: <exact value>`, `regex: <pattern matched in full>` or `path: <glob>`,
+# then two spaces, `# ` and the reason. Never add a real person's details here: replace them.
+
+# Identifiers
+value: 123-45-6789  # the textbook placeholder SSN, never issued (SSA voided it); used in masking and validation tests
+regex: 1EG4-?TE5-?MK7[0-9]  # CMS's published sample MBI (1EG4-TE5-MK73) and a one-digit variant, from the MBI format guide
+regex: 4111[ -]?1111[ -]?1111[ -]?1111  # the payment networks' published Visa test card; tests prove a card number is refused or masked
+
+# Connect Answer's own published business numbers (website contact), not a person's
+regex: (\+1 ?|1 )?\(?703\)?[ .-]?629[ .-]?7311  # the company's own sales line (concierge/domain/contact.py CONTACT_PHONE)
+regex: \+17036297311  # the same sales line written E.164
+value: 888-928-1363  # the company's own toll-free line (concierge/domain/contact.py CONTACT_TOLL_FREE)
+
+# Email domains that are fictional or placeholders
+regex: [^@\s]+@(?i:contoso\.com)  # Microsoft's fictional company domain, used in mailbox (Graph) tests
+regex: [^@\s]+@(b\.co|b\.org|x\.com|company\.com)  # one-letter and placeholder addresses (a@b.co, name@company.com) in form validation tests
+regex: none@127\.0\.0\.1  # an invalid address the concierge must refuse
+regex: [^@\s]+@(?i:exampleclinic\.test1|notfax\.test\.evil)  # malformed or hostile test domains a parser must refuse
+regex: [^@\s]+@acme-dental\.com  # a made-up practice in outreach lead-file tests (business lead, not a patient)
+# Free-mail providers: tests of free-mail and bounce detection need the real provider domain. The local parts are made up.
+regex: (free|other|pat|a|sam|ann\.bee|cal\.dee|eve\.fay)@gmail\.com  # made-up people at a free-mail domain, for the free-mail rules in outreach
+regex: pat@outlook\.com  # a made-up person at a personal Microsoft address, for mailbox tests
+regex: mailer-daemon@googlemail\.com  # the bounce sender a reply classifier must recognise
+
+# The scanner's own tests plant one example of each kind on purpose
+path: backend/tests/unit/test_fixture_scan.py  # planted, made-up examples that prove each detector fires

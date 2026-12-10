@@ -1,0 +1,15 @@
+{
+ "userMessage": "Your request was invalid.",
+ "developerMessage": "The request was invalid. See the 'errors' property for details.",
+ "reasonCode": 0,
+ "statusCode": 400,
+ "errors": [
+  {
+   "field": "patient.conditionCode",
+   "errorMessage": "Enter a valid Patient Condition.",
+   "index": 0,
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  }
+ ]
+}

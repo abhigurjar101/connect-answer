@@ -268,3 +268,28 @@ def test_argon2_hashes_verify_and_differ_per_call() -> None:
     assert hasher.verify("not-a-hash", PASSWORD) is False
     assert hasher.needs_rehash(first) is False
     hasher.burn(PASSWORD)
+
+
+async def test_password_expiry_is_off_by_default_and_a_rehash_keeps_the_age() -> None:
+    world = World()
+    user = await world.add_user(make_user())
+    world.credentials.changed[user.id] = NOW - timedelta(days=400)
+    assert (await world.sign_in()).outcome == "signed_in"
+
+    expiring = SignIn(
+        users=world.users,
+        credentials=world.credentials,
+        sessions=world.sessions,
+        events=world.events,
+        hasher=world.hasher,
+        policy=replace(POLICY, password_max_days=90),
+        clock=world.clock,
+    )
+    command = SignInCommand(email="owner@example.test", password=PASSWORD, client_key="x")
+    assert (await expiring.execute(command)).outcome == "password_expired"
+    assert world.events.types()[-1] == "login_password_expired"
+
+    world.credentials.changed[user.id] = NOW - timedelta(days=10)
+    world.credentials.hashes[user.id] = f"old${PASSWORD}"
+    assert (await expiring.execute(command)).outcome == "signed_in"
+    assert world.credentials.changed[user.id] == NOW - timedelta(days=10)

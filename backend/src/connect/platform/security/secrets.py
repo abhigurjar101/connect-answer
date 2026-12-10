@@ -54,7 +54,11 @@ class SecretBox:
         return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
     def verify(self, purpose: str, message: str, signature: str) -> bool:
-        return hmac.compare_digest(self.sign(purpose, message), signature)
+        # Bytes, not text: `compare_digest` refuses text that is not ASCII, and a signature
+        # from a link can hold anything.
+        return hmac.compare_digest(
+            self.sign(purpose, message).encode("ascii"), signature.encode("utf-8", "replace")
+        )
 
 
 def generate_key() -> str:

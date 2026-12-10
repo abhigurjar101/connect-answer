@@ -70,6 +70,15 @@ class Lead:
     guessed: tuple[str, ...] = ()
     # An email chosen for this lead. None uses its group's email or the default one.
     template_id: UUID | None = None
+    # How sure the source was of the address: verified, pattern, guess, unknown, or ""
+    # when it did not say (campaigns, t_0063).
+    certainty: str = ""
+    # The person this one is a backup contact for, if any. Never emailed by itself.
+    backup_of: UUID | None = None
+    # The organization this person works at, when Sam knows it (t_0064).
+    org_id: UUID | None = None
+    # Why this person may have moved to another organization, or "" (t_0064).
+    moved: str = ""
 
 
 @dataclass(frozen=True, slots=True)

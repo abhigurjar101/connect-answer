@@ -1,0 +1,38 @@
+/* The Support Ticket page: the form on the left two thirds, the files on the right. */
+.ca-classic .ca-admin-support {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+}
+
+/* A setup record list's several-choice field: its choices as check boxes. */
+.ca-classic .ca-admin-choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-border, #c8c8c8);
+  border-radius: 2px;
+}
+
+.ca-classic .ca-admin-choices legend {
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+/* The profile picture on My Profile. */
+.ca-classic .ca-admin-avatar {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid var(--cc-border, #c8c8c8);
+}
+
+@media (max-width: 760px) {
+  .ca-classic .ca-admin-support {
+    grid-template-columns: 1fr;
+  }
+}

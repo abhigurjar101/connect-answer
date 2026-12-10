@@ -27,6 +27,7 @@ from connect.modules.outreach.api.permissions import (
 from connect.modules.outreach.application.desk import ImportResult, Overview
 from connect.modules.outreach.domain.agent import (
     DEFAULT_HOT,
+    DEFAULT_SEND_DAYS,
     MAX_TOUCHES,
     TIME_ZONES,
     Settings,
@@ -79,6 +80,8 @@ class SettingsModel(BaseModel):
     notify_emails: list[str] = Field(default_factory=list, max_length=10)
     report_emails: list[str] = Field(default_factory=list, max_length=10)
     weekly_report: bool = True
+    # Weekdays Sam may send by itself, Monday 0. At least one.
+    send_days: list[int] = Field(default_factory=lambda: list(DEFAULT_SEND_DAYS), max_length=7)
 
     @classmethod
     def of(cls, settings: Settings) -> SettingsModel:
@@ -107,6 +110,7 @@ class SettingsModel(BaseModel):
             notify_emails=list(settings.notify_emails),
             report_emails=list(settings.report_emails),
             weekly_report=settings.weekly_report,
+            send_days=list(settings.send_days),
         )
 
     def to_domain(self) -> Settings:
@@ -134,6 +138,7 @@ class SettingsModel(BaseModel):
             notify_emails=self.notify_emails,
             report_emails=self.report_emails,
             weekly_report=self.weekly_report,
+            send_days=self.send_days,
         )
 
 
@@ -251,6 +256,14 @@ class LeadResponse(BaseModel):
     group_ids: list[UUID] = Field(default_factory=list)
     # A team inbox such as info@, not a person.
     shared_inbox: bool = False
+    # Why Sam stopped trying to email this lead, such as "Stopped after 3 failed tries:
+    # ...", or empty.
+    send_problem: str = ""
+    # The organization Sam linked this person to, and its name (t_0064).
+    org_id: UUID | None = None
+    org_name: str = ""
+    # Why this person may have moved to another organization, or empty.
+    moved: str = ""
 
     @classmethod
     def of(cls, lead: Lead) -> LeadResponse:
@@ -272,6 +285,8 @@ class LeadResponse(BaseModel):
             guessed=list(lead.guessed),
             template_id=lead.template_id,
             shared_inbox=is_shared(lead.email),
+            org_id=lead.org_id,
+            moved=lead.moved,
         )
 
 
@@ -462,7 +477,10 @@ async def get_sales_follow_ups(client: Client) -> FollowUpsResponse:
 @router.put("/follow-ups/{touch}", **CHANGE_EMAILS)
 async def save_sales_follow_up(touch: int, body: FollowUpBody, client: Client) -> FollowUpsResponse:
     await client.desk.save_follow_up(
-        client.tenant_id, touch, clean_template(subject=body.subject, body=body.body)
+        client.tenant_id,
+        touch,
+        clean_template(subject=body.subject, body=body.body),
+        by=client.actor.user_id,
     )
     return await _follow_ups(client)
 
@@ -470,7 +488,7 @@ async def save_sales_follow_up(touch: int, body: FollowUpBody, client: Client) -
 @router.delete("/follow-ups/{touch}", **CHANGE_EMAILS)
 async def delete_sales_follow_up(touch: int, client: Client) -> FollowUpsResponse:
     """Remove this step and the ones after it."""
-    await client.desk.delete_follow_up(client.tenant_id, touch)
+    await client.desk.delete_follow_up(client.tenant_id, touch, by=client.actor.user_id)
     return await _follow_ups(client)
 
 
@@ -493,10 +511,21 @@ async def list_sales_leads(
         group_id=group_id,
         needs=needs,
     )
-    groups = await client.desk.groups_of(client.tenant_id, [item.id for item in page.items])
+    ids = [item.id for item in page.items]
+    groups = await client.desk.groups_of(client.tenant_id, ids)
+    problems = await client.sender.stopped_reasons(client.tenant_id, ids)
+    org_names = await client.orgs.names(
+        client.tenant_id, [item.org_id for item in page.items if item.org_id is not None]
+    )
     return LeadPageResponse(
         items=[
-            LeadResponse.of(item).model_copy(update={"group_ids": groups.get(item.id, [])})
+            LeadResponse.of(item).model_copy(
+                update={
+                    "group_ids": groups.get(item.id, []),
+                    "send_problem": problems.get(item.id, ""),
+                    "org_name": org_names.get(item.org_id, "") if item.org_id else "",
+                }
+            )
             for item in page.items
         ],
         total=page.total,
@@ -542,6 +571,7 @@ async def import_lead_file(body: FileImportBody, client: Client) -> ImportRespon
             fill_gaps=body.fill_gaps,
             group_id=body.group_id,
             new_group=body.new_group,
+            by=client.actor.user_id,
         )
     )
 
@@ -556,7 +586,9 @@ async def add_sales_lead(body: LeadBody, client: Client) -> LeadResponse:
 async def import_sales_leads(body: ImportBody, client: Client) -> ImportResponse:
     """Add leads from CSV text. Leads already in the list, and addresses marked do not
     contact, are skipped and counted."""
-    return ImportResponse.of(await client.desk.import_leads(client.tenant_id, body.csv))
+    return ImportResponse.of(
+        await client.desk.import_leads(client.tenant_id, body.csv, by=client.actor.user_id)
+    )
 
 
 @router.put("/leads/{lead_id}/do-not-contact", **CHANGE_LEADS)
@@ -564,7 +596,9 @@ async def set_sales_lead_do_not_contact(
     lead_id: UUID, body: DoNotContactBody, client: Client
 ) -> LeadResponse:
     return LeadResponse.of(
-        await client.desk.set_do_not_contact(client.tenant_id, lead_id, stop=body.stop)
+        await client.desk.set_do_not_contact(
+            client.tenant_id, lead_id, stop=body.stop, by=client.actor.user_id
+        )
     )
 
 

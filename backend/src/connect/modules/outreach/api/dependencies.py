@@ -16,16 +16,49 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.integrations.ports import GoogleMail, MicrosoftMail, PageReader
+from connect.modules.outreach.application.agency import AgencyDesk
+from connect.modules.outreach.application.batches import BatchRecorder
+from connect.modules.outreach.application.booking import MeetingDesk
 from connect.modules.outreach.application.brain import BrainDesk
+from connect.modules.outreach.application.campaign_intake import IntakeDesk
+from connect.modules.outreach.application.campaigns import CampaignDesk
+from connect.modules.outreach.application.conversations import (
+    ConversationDesk,
+    WriterClassifier,
+)
 from connect.modules.outreach.application.crawler import CrawlDesk
+from connect.modules.outreach.application.deliverability import DeliverabilityDesk
 from connect.modules.outreach.application.desk import Actor, SalesDesk
 from connect.modules.outreach.application.hot import HotLeads
+from connect.modules.outreach.application.imports import ImportDesk
 from connect.modules.outreach.application.mailbox import MailboxDesk
-from connect.modules.outreach.application.ports import Secrets, Writer
+from connect.modules.outreach.application.mailboxes import MailboxesDesk
+from connect.modules.outreach.application.orgs import OrgDesk
+from connect.modules.outreach.application.ports import (
+    BookingSecrets,
+    FactRecall,
+    Secrets,
+    TxtLookup,
+    Writer,
+)
 from connect.modules.outreach.application.replies import ReplyDesk
-from connect.modules.outreach.application.report import ReportDesk, SummaryDesk, WeeklyDesk
+from connect.modules.outreach.application.report import (
+    CampaignResults,
+    ReportDesk,
+    SummaryDesk,
+    WeeklyDesk,
+)
 from connect.modules.outreach.application.sender import SendDesk
-from connect.modules.outreach.infrastructure.files import read_table
+from connect.modules.outreach.infrastructure.campaign_repository import SqlCampaignStore
+from connect.modules.outreach.infrastructure.conversation_repository import (
+    SqlConversationStore,
+)
+from connect.modules.outreach.infrastructure.files import read_table, read_text
+from connect.modules.outreach.infrastructure.import_repository import (
+    SqlImportStore,
+    SqlOrgStore,
+)
+from connect.modules.outreach.infrastructure.mailboxes import SqlMailboxDirectory
 from connect.modules.outreach.infrastructure.notifier import OutboxNotifier
 from connect.modules.outreach.infrastructure.repository import (
     SqlAgentStore,
@@ -46,10 +79,12 @@ from connect.modules.outreach.infrastructure.repository import (
     SqlTemplateStore,
     SqlUsageStore,
 )
+from connect.modules.outreach.infrastructure.scale_repository import SqlScaleStore
 from connect.platform.auth.dependencies import get_principal, get_request_settings
 from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import PermissionDeniedError, ServiceUnavailableError
 from connect.platform.config.settings import Settings
+from connect.platform.persistence.audit_log import SqlAuditLog
 from connect.platform.persistence.databases import get_databases
 from connect.platform.security.policies import require_tenant_access
 from connect.platform.tenancy.context import apply_session_context, role_enforces_rls
@@ -73,6 +108,13 @@ class OutreachRuntime:
     pages: PageReader | None = None
     # Microsoft 365 / Outlook mailboxes. None, or not configured, switches them off.
     microsoft: MicrosoftMail | None = None
+    # DNS TXT lookups for SPF, DKIM and DMARC (t_0066). None shows them as unknown.
+    txt: TxtLookup | None = None
+    # Where booking-webhook secrets are kept (the platform secret store). None switches
+    # booking webhooks off.
+    booking_secrets: BookingSecrets | None = None
+    # Vector search over the Brain's facts (final parity). None keeps word overlap.
+    recall: FactRecall | None = None
 
 
 # Sam's key in the AI employee list.
@@ -100,6 +142,17 @@ class ClientSales:
     brain: BrainDesk
     crawler: CrawlDesk
     weekly: WeeklyDesk
+    campaigns: CampaignDesk
+    intake: IntakeDesk
+    imports: ImportDesk
+    orgs: OrgDesk
+    conversations: ConversationDesk
+    results: CampaignResults
+    # Phase 6 (t_0066)
+    mailboxes: MailboxesDesk
+    deliverability: DeliverabilityDesk
+    meetings: MeetingDesk
+    agency: AgencyDesk
     # Save what has been done so far. A background job that starts after the answer must
     # call this first, or it cannot see the work it was asked to do.
     commit: Callable[[], Awaitable[None]]
@@ -163,6 +216,70 @@ async def _client_sales(
         leads = SqlLeadStore(session)
         reports = SqlReportStore(session)
         handoffs = SqlHandoffStore(session)
+        audit = SqlAuditLog(session)
+        campaign_store = SqlCampaignStore(session)
+        directory = SqlMailboxDirectory(session)
+        scale = SqlScaleStore(session)
+        orgs = OrgDesk(orgs=SqlOrgStore(session), audit=audit)
+        import_store = SqlImportStore(session)
+        recorder = BatchRecorder(imports=import_store, orgs=orgs)
+        campaigns = CampaignDesk(
+            agents=agents,
+            campaigns=campaign_store,
+            leads=leads,
+            templates=templates,
+            follow_ups=follow_ups,
+            mailboxes=mailboxes,
+            audit=audit,
+            orgs=orgs,
+            directory=directory,
+            scale=scale,
+        )
+        deliverability = DeliverabilityDesk(
+            agents=agents,
+            mailboxes=mailboxes,
+            directory=directory,
+            scale=scale,
+            campaigns=campaign_store,
+            desk=campaigns,
+            sends=sends,
+            follow_ups=follow_ups,
+            txt=runtime.txt,
+            audit=audit,
+        )
+        campaigns.use_domain_gate(deliverability.gate)
+        mailbox_desk = MailboxDesk(
+            mailboxes=mailboxes,
+            google=runtime.google,
+            microsoft=runtime.microsoft,
+            secrets=runtime.secrets,
+            api_public_url=runtime.api_public_url,
+            directory=directory,
+        )
+        sender = SendDesk(
+            agents=agents,
+            sends=sends,
+            templates=templates,
+            mailboxes=mailboxes,
+            follow_ups=follow_ups,
+            groups=groups,
+            google=runtime.google,
+            microsoft=runtime.microsoft,
+            secrets=runtime.secrets,
+            api_public_url=runtime.api_public_url,
+            checkpoint=checkpoint,
+            audit=audit,
+            campaigns=campaign_store,
+            leads=leads,
+            orgs=orgs,
+            directory=directory,
+            scale=scale,
+        )
+        conversation_store = SqlConversationStore(session)
+        conversations = conversation_desk(
+            session, runtime, sender=sender, store=conversation_store, audit=audit
+        )
+        results = CampaignResults(agents=agents, campaigns=campaign_store, store=conversation_store)
         yield ClientSales(
             tenant_id=tenant_id,
             actor=Actor(user_id=user_id, administrator=role in ("owner", "admin")),
@@ -174,27 +291,11 @@ async def _client_sales(
                 follow_ups=follow_ups,
                 groups=groups,
                 files=read_table,
+                audit=audit,
+                recorder=recorder,
             ),
-            mailbox=MailboxDesk(
-                mailboxes=mailboxes,
-                google=runtime.google,
-                microsoft=runtime.microsoft,
-                secrets=runtime.secrets,
-                api_public_url=runtime.api_public_url,
-            ),
-            sender=SendDesk(
-                agents=agents,
-                sends=sends,
-                templates=templates,
-                mailboxes=mailboxes,
-                follow_ups=follow_ups,
-                groups=groups,
-                google=runtime.google,
-                microsoft=runtime.microsoft,
-                secrets=runtime.secrets,
-                api_public_url=runtime.api_public_url,
-                checkpoint=checkpoint,
-            ),
+            mailbox=mailbox_desk,
+            sender=sender,
             replies=ReplyDesk(
                 agents=agents,
                 leads=leads,
@@ -206,6 +307,9 @@ async def _client_sales(
                 microsoft=runtime.microsoft,
                 secrets=runtime.secrets,
                 checkpoint=checkpoint,
+                audit=audit,
+                conversations=conversations,
+                directory=directory,
                 hot=HotLeads(
                     agents=agents,
                     leads=leads,
@@ -232,6 +336,7 @@ async def _client_sales(
                 writer=runtime.writer,
                 pages=runtime.pages,
                 seen=SqlPageStore(session),
+                recall=runtime.recall,
             ),
             crawler=crawl_desk(session, runtime, checkpoint),
             weekly=WeeklyDesk(
@@ -243,7 +348,53 @@ async def _client_sales(
                 writer=runtime.writer,
                 app_url=runtime.web_base_url,
                 checkpoint=checkpoint,
+                results=results,
             ),
+            campaigns=campaigns,
+            intake=IntakeDesk(
+                agents=agents,
+                campaigns=campaign_store,
+                leads=leads,
+                desk=campaigns,
+                tables=read_table,
+                texts=read_text,
+                brain=SqlBrainStore(session),
+                usage=SqlUsageStore(session),
+                writer=runtime.writer,
+                audit=audit,
+                recorder=recorder,
+            ),
+            imports=ImportDesk(
+                agents=agents,
+                leads=leads,
+                campaigns=campaign_store,
+                imports=import_store,
+                orgs=orgs,
+                desk=campaigns,
+                tables=read_table,
+                audit=audit,
+            ),
+            orgs=orgs,
+            conversations=conversations,
+            results=results,
+            mailboxes=MailboxesDesk(
+                agents=agents,
+                directory=directory,
+                campaigns=campaign_store,
+                desk=mailbox_desk,
+                audit=audit,
+            ),
+            deliverability=deliverability,
+            meetings=MeetingDesk(
+                leads=leads,
+                campaigns=campaign_store,
+                handoffs=handoffs,
+                scale=scale,
+                secrets=runtime.booking_secrets,
+                api_public_url=runtime.api_public_url,
+                audit=audit,
+            ),
+            agency=AgencyDesk(agents=agents, campaigns=campaign_store, sends=sends, scale=scale),
             commit=checkpoint,
             paid=paid,
         )
@@ -273,6 +424,32 @@ async def tenant_session(settings: Settings, tenant_id: UUID) -> AsyncGenerator[
         except Exception:
             await session.rollback()
             raise
+
+
+def conversation_desk(
+    session: AsyncSession,
+    runtime: OutreachRuntime,
+    *,
+    sender: SendDesk,
+    store: SqlConversationStore,
+    audit: SqlAuditLog | None = None,
+) -> ConversationDesk:
+    """Sam's reading of replies (Level 3). Also built by the scheduler's reply pass."""
+    usage = SqlUsageStore(session)
+    return ConversationDesk(
+        agents=SqlAgentStore(session),
+        leads=SqlLeadStore(session),
+        sends=SqlSendStore(session),
+        campaigns=SqlCampaignStore(session),
+        store=store,
+        handoffs=SqlHandoffStore(session),
+        classifier=WriterClassifier(writer=runtime.writer, usage=usage),
+        sender=sender,
+        brain=SqlBrainStore(session),
+        usage=usage,
+        writer=runtime.writer,
+        audit=audit,
+    )
 
 
 def crawl_desk(

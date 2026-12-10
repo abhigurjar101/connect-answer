@@ -38,11 +38,13 @@ from connect.modules.outreach.application.mailbox import (
     MailboxDesk,
     MailboxStatus,
     admin_consent_needed,
+    mailbox_in,
     parse_state,
 )
 from connect.modules.outreach.application.sender import RunResult, SendOverview
 from connect.modules.outreach.application.unsubscribe import UnsubscribeDesk, parse_token
 from connect.modules.outreach.domain.sending import Send
+from connect.modules.outreach.infrastructure.mailboxes import SqlMailboxDirectory
 from connect.modules.outreach.infrastructure.repository import (
     SqlAgentStore,
     SqlLeadStore,
@@ -349,6 +351,7 @@ async def send_to_leads(client: Client, body: RunBody | None = None) -> RunRespo
         group_id=chosen.group_id,
         lead_ids=chosen.lead_ids,
         template_id=chosen.template_id,
+        by=client.actor.user_id,
     )
     return RunResponse.of(result, await client.sender.overview(client.tenant_id))
 
@@ -356,14 +359,18 @@ async def send_to_leads(client: Client, body: RunBody | None = None) -> RunRespo
 @router.post("/send/start", **CHANGE_SENDING)
 async def start_sending(client: Client) -> SendOverviewResponse:
     """Let Sam send by itself, inside the sending hours and under the daily limit."""
-    await client.sender.start(client.tenant_id, administrator=client.actor.administrator)
+    await client.sender.start(
+        client.tenant_id, administrator=client.actor.administrator, by=client.actor.user_id
+    )
     return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
 
 @router.post("/send/pause", **CHANGE_SENDING)
 async def pause_sending(client: Client) -> SendOverviewResponse:
     """Stop sending by itself. Settings, leads and history are kept."""
-    await client.sender.pause(client.tenant_id, administrator=client.actor.administrator)
+    await client.sender.pause(
+        client.tenant_id, administrator=client.actor.administrator, by=client.actor.user_id
+    )
     return SendOverviewResponse.of(await client.sender.overview(client.tenant_id))
 
 
@@ -404,16 +411,20 @@ async def google_callback(
     message = ""
     address = ""
     async with tenant_session(settings, parsed.tenant_id) as session:
+        directory = SqlMailboxDirectory(session)
         desk = MailboxDesk(
             mailboxes=SqlMailboxStore(session),
             google=runtime.google,
             secrets=runtime.secrets,
             api_public_url=runtime.api_public_url,
+            directory=directory,
         )
         try:
             if error or not code:
                 # Whatever happens, the link is used up. Say so and let them start again.
-                await SqlMailboxStore(session).clear_pending(parsed.tenant_id)
+                extra = mailbox_in(parsed.nonce)
+                store = SqlMailboxStore(session) if extra is None else directory.store(extra)
+                await store.clear_pending(parsed.tenant_id)
                 message = "Google sign-in was cancelled."
             else:
                 address = await desk.finish(state, code)
@@ -462,6 +473,7 @@ async def microsoft_callback(
             microsoft=runtime.microsoft,
             secrets=runtime.secrets,
             api_public_url=runtime.api_public_url,
+            directory=SqlMailboxDirectory(session),
         )
         try:
             if error or not code:

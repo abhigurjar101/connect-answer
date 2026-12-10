@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, pool, text
 from sqlalchemy.engine import Engine
 
 from connect.modules.tenants.infrastructure.fleet import sync_catalog
-from connect.platform.auth.permissions import granted_level
+from connect.platform.auth.permissions import granted_level, granted_levels
 from connect.platform.common.ids import new_id
 from connect.platform.security.catalog import (
     FUNCTIONALITIES,
@@ -104,6 +104,34 @@ async def test_a_deny_on_one_person_wins_over_their_role(
         await session.commit()
     assert await _level(tenant_dbs, admin, ORGANIZATION_PEOPLE) is Level.DENY
     assert await _level(tenant_dbs, admin, ORGANIZATION_SETUP) is Level.WRITE
+
+
+async def test_many_peoples_levels_in_one_query_match_each_persons_level(
+    organization: str, tenant_dbs: TenantDatabases
+) -> None:
+    """The work board's list of who can take an order asked once per member (volume test,
+    1 December 2026); `granted_levels` asks once for all, by the same rules."""
+    owner = await _person(tenant_dbs, "owner")
+    member = await _person(tenant_dbs, "member")
+    denied = await _person(tenant_dbs, "admin")
+    nobody = new_id()
+    async with tenant_dbs.session(TENANT, admin=True) as session:
+        await session.execute(
+            text(
+                "INSERT INTO user_permission (user_id, functionality_code, level)"
+                " VALUES (:user, :code, 0)"
+            ),
+            {"user": denied, "code": ORGANIZATION_PEOPLE},
+        )
+        await session.commit()
+    people = [owner, member, denied, nobody]
+    async with tenant_dbs.session(TENANT) as session:
+        together = await granted_levels(session, people, ORGANIZATION_PEOPLE)
+        assert await granted_levels(session, [], ORGANIZATION_PEOPLE) == {}
+    assert together == {
+        user_id: await _level(tenant_dbs, user_id, ORGANIZATION_PEOPLE) for user_id in people
+    }
+    assert together[denied] is Level.DENY and together[owner] is Level.WRITE
 
 
 async def test_syncing_again_keeps_the_organizations_own_changes(

@@ -42,6 +42,8 @@ import structlog
 
 from connect.integrations.ports import (
     AdminConsentNeeded,
+    FaxAttachment,
+    FaxMail,
     InboxMessage,
     MailboxAuthError,
     MailRejected,
@@ -538,9 +540,140 @@ class MicrosoftMailClient:
                     snippet=_text(_dig(item, "bodyPreview"))[:300],
                     received_at=_when(_text(_dig(item, "receivedDateTime"))),
                     automatic=auto,
+                    header_id=internet_id,
                 )
             )
         return messages
+
+    def attachments_since(
+        self,
+        *,
+        refresh_token: str,
+        after: datetime,
+        limit: int,
+        mailbox: str = "",
+        folder: str = "",
+        rotated: Callable[[str], None] | None = None,
+    ) -> list[FaxMail]:
+        """Messages that carry files, received at or after this time, oldest first, up to
+        `limit`, read page by page. Their files are not downloaded here: `fax_files` loads
+        them for a message not taken before. With `folder` only that folder of the mailbox
+        is read, found by its name at the top of the mailbox or inside the Inbox; otherwise
+        the Inbox. Raises `ReadDenied` when reading was not approved."""
+        root = self._root(mailbox)
+        where = (
+            self._folder_id(root, folder, refresh_token=refresh_token, rotated=rotated)
+            if folder.strip()
+            else "Inbox"
+        )
+        since = after.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        url: str | None = f"{root}/mailFolders/{quote(where, safe='')}/messages"
+        params: dict[str, str] | None = {
+            "$select": "id,internetMessageId,subject,from,receivedDateTime,hasAttachments,"
+            "bodyPreview",
+            "$filter": f"receivedDateTime ge {since} and hasAttachments eq true",
+            "$orderby": "receivedDateTime asc",
+            "$top": str(max(1, min(limit, 50))),
+        }
+        mails: list[FaxMail] = []
+        while url and len(mails) < limit:
+            listing = self._call(
+                "GET", url, refresh_token=refresh_token, rotated=rotated, params=params
+            )
+            self._check_read(listing)
+            page = _json(listing)
+            found = _dig(page, "value")
+            for item in cast(list[object], found) if isinstance(found, list) else []:
+                graph_id = _text(_dig(item, "id"))
+                if not graph_id or len(mails) >= limit:
+                    continue
+                mails.append(
+                    FaxMail(
+                        message_id=_text(_dig(item, "internetMessageId")) or graph_id,
+                        from_address=_text(_dig(item, "from", "emailAddress", "address")).lower(),
+                        subject=_text(_dig(item, "subject"))[:200],
+                        received_at=_when(_text(_dig(item, "receivedDateTime"))),
+                        attachments=(),
+                        ref=graph_id,
+                        body=_text(_dig(item, "bodyPreview"))[:2000],
+                    )
+                )
+            # The next page's link carries the query already.
+            following = _text(_dig(page, "@odata.nextLink"))
+            url = following if following.startswith(GRAPH) else None
+            params = None
+        return mails
+
+    def fax_files(
+        self,
+        *,
+        refresh_token: str,
+        message: str,
+        mailbox: str = "",
+        rotated: Callable[[str], None] | None = None,
+    ) -> list[FaxAttachment]:
+        """The files attached to one message, by the mailbox's own id for it. Images placed
+        inside the text of an email are left out."""
+        root = self._root(mailbox)
+        files = self._call(
+            "GET",
+            f"{root}/messages/{quote(message, safe='')}/attachments",
+            refresh_token=refresh_token,
+            rotated=rotated,
+        )
+        self._check_read(files)
+        listed = _dig(_json(files), "value")
+        attachments: list[FaxAttachment] = []
+        for entry in cast(list[object], listed) if isinstance(listed, list) else []:
+            if _text(_dig(entry, "@odata.type")) != "#microsoft.graph.fileAttachment":
+                continue
+            if _dig(entry, "isInline") is True:
+                continue
+            try:
+                data = base64.b64decode(_text(_dig(entry, "contentBytes")), validate=True)
+            except ValueError:
+                continue
+            attachments.append(
+                FaxAttachment(
+                    id=_text(_dig(entry, "id")),
+                    name=_text(_dig(entry, "name"))[:300],
+                    content_type=_text(_dig(entry, "contentType")),
+                    data=data,
+                )
+            )
+        return attachments
+
+    def _folder_id(
+        self,
+        root: str,
+        name: str,
+        *,
+        refresh_token: str,
+        rotated: Callable[[str], None] | None,
+    ) -> str:
+        """The id of the mail folder with this name: at the top of the mailbox first, then
+        inside the Inbox. A folder that is not there is a setting to fix, not an inbox to
+        fall back to."""
+        wanted = name.strip()
+        quoted = wanted.replace("'", "''")
+        for parent in (f"{root}/mailFolders", f"{root}/mailFolders/Inbox/childFolders"):
+            response = self._call(
+                "GET",
+                parent,
+                refresh_token=refresh_token,
+                rotated=rotated,
+                params={"$filter": f"displayName eq '{quoted}'", "$select": "id,displayName"},
+            )
+            self._check_read(response)
+            found = _dig(_json(response), "value")
+            for item in cast(list[object], found) if isinstance(found, list) else []:
+                if _text(_dig(item, "displayName")).casefold() == wanted.casefold():
+                    folder_id = _text(_dig(item, "id"))
+                    if folder_id:
+                        return folder_id
+        raise ServiceUnavailableError(
+            "The fax folder named in Intake's Settings is not in the fax mailbox."
+        )
 
     def _first_in(
         self,

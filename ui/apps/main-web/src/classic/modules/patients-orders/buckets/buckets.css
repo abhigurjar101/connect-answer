@@ -1,0 +1,277 @@
+/* The buckets and paperwork screens' own pieces of the classic look (.pb- and the few
+   .po- names these folders use). Everything is under .ca-classic. */
+
+.ca-classic .po-grid-card {
+  padding: 12px;
+}
+
+.ca-classic .po-row-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.ca-classic .po-row-actions .cc-icon-button {
+  color: var(--cc-icon);
+}
+
+.ca-classic .po-bulk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .po-bulk-row .cc-field {
+  min-width: 200px;
+  flex: 1;
+}
+
+/* The patient dashboard: list | patient | info panel. */
+.ca-classic .pb-panels {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 260px;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .ca-classic .pb-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .pb-list {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+  max-height: calc(100vh - 160px);
+  display: flex;
+  flex-direction: column;
+}
+
+.ca-classic .pb-list-head {
+  padding: 8px;
+  border-bottom: 1px solid var(--cc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ca-classic .pb-list-title {
+  font-weight: 700;
+  color: var(--cc-blue);
+}
+
+.ca-classic .pb-list-items {
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ca-classic .pb-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--cc-border);
+  background: var(--cc-white);
+  padding: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .pb-item[aria-current="true"] {
+  background: var(--cc-alice);
+  border-left: 3px solid var(--cc-blue);
+}
+
+.ca-classic .pb-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cc-icon);
+  color: var(--cc-white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.ca-classic .pb-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ca-classic .pb-item-title {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ca-classic .pb-item-sub {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .pb-empty {
+  text-align: center;
+  color: var(--cc-muted);
+  padding: 48px 16px;
+}
+
+.ca-classic .pb-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 16px;
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+  padding: 12px;
+}
+
+.ca-classic .pb-summary > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.ca-classic .pb-summary b {
+  font-weight: 700;
+}
+
+/* Notifications: filter panel | list. */
+.ca-classic .pb-notify {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .ca-classic .pb-notify {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .pb-filter {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+}
+
+.ca-classic .pb-filter-head {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 18px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .pb-filter-title {
+  background: var(--cc-alice);
+  color: var(--cc-blue);
+  font-weight: 700;
+  padding: 6px 12px;
+}
+
+.ca-classic .pb-filter-body {
+  padding: 8px 12px;
+}
+
+.ca-classic .pb-type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ca-classic .pb-type[aria-pressed="true"] {
+  background: var(--cc-alice);
+  border-color: var(--cc-blue);
+}
+
+.ca-classic .pb-type .pb-unread {
+  color: var(--cc-error);
+  font-weight: 600;
+}
+
+.ca-classic .pb-filter-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.ca-classic .pb-note-card {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-left: 4px solid var(--cc-icon);
+  border-radius: var(--cc-radius);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.ca-classic .pb-note-card[data-seen="false"] {
+  border-left-color: var(--cc-orange);
+}
+
+.ca-classic .pb-note-card[data-severity="urgent"],
+.ca-classic .pb-note-card[data-severity="high"] {
+  border-left-color: var(--cc-error);
+}
+
+.ca-classic .pb-note-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+}
+
+.ca-classic .pb-note-line .pb-time {
+  margin-left: auto;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .pb-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .ca-classic .pb-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .pb-kv {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.ca-classic .pb-kv dt {
+  font-weight: 700;
+}
+
+.ca-classic .pb-kv dd {
+  margin: 0;
+}

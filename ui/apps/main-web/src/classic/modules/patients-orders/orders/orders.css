@@ -1,0 +1,158 @@
+/* The order page's own pieces of the classic look: the vertical tab bar on the left (the
+   old order page's side tabs, which fold to icons), the round header icon buttons and the
+   bottom button bar. Every rule is under .ca-classic and starts with .po-order-. */
+
+.ca-classic .po-order {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ca-classic .po-order-tabs {
+  flex: 0 0 160px;
+  position: relative;
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+  padding: 28px 0 8px;
+}
+
+.ca-classic .po-order-tabs[data-folded="true"] {
+  flex-basis: 60px;
+}
+
+.ca-classic .po-order-fold {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  border: 0;
+  background: none;
+  color: var(--cc-icon);
+  cursor: pointer;
+}
+
+.ca-classic .po-order-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  padding: 9px 12px;
+  text-align: left;
+  color: var(--cc-text);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ca-classic .po-order-tab:hover {
+  background: var(--cc-alice);
+}
+
+.ca-classic .po-order-tab[aria-selected="true"] {
+  border-left-color: var(--cc-blue);
+  background: var(--cc-alice);
+  color: var(--cc-blue);
+}
+
+.ca-classic .po-order-tab:disabled {
+  color: var(--cc-muted);
+  cursor: default;
+}
+
+.ca-classic .po-order-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-classic .po-order-icons {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ca-classic .po-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-white);
+  color: var(--cc-icon);
+  cursor: pointer;
+}
+
+.ca-classic .po-round:disabled {
+  color: var(--cc-muted);
+  cursor: default;
+}
+
+.ca-classic .po-order-info-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .po-order-info-line b {
+  font-weight: 700;
+}
+
+.ca-classic .po-order-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px;
+  background: var(--cc-white);
+  border-top: 1px solid var(--cc-border);
+  margin-top: 8px;
+}
+
+.ca-classic .po-order-alerts {
+  margin-bottom: 8px;
+}
+
+.ca-classic .po-financial {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  padding: 8px;
+  margin-bottom: 8px;
+  background: var(--cc-alice);
+}
+
+.ca-classic .po-forms-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+
+.ca-classic .po-forms-list > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  padding: 6px 8px;
+}
+
+.ca-classic .po-signature {
+  border: 1px dashed var(--cc-input-border);
+  background: var(--cc-white);
+  touch-action: none;
+  width: 100%;
+  height: 140px;
+}
+
+.ca-classic .po-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--cc-blue);
+}

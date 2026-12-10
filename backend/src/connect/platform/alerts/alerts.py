@@ -27,6 +27,8 @@ RULES: dict[str, str] = {
     "payment.uncertain": "Charge result unknown",
     "payment.past_due": "Payment failed",
     "trial.ending": "Trial ending without a card",
+    "ai_usage.near_limit": "AI usage near the monthly limit",
+    "ai_usage.at_limit": "AI usage reached the monthly limit",
 }
 
 

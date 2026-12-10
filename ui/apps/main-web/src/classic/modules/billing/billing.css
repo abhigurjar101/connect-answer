@@ -1,0 +1,235 @@
+/* The classic billing screens: the dashboard's bucket cards, the expandable My Tasks
+   groups, the receipt and claim summary panels and the printed forms. Every rule sits under
+   `.ca-classic`. */
+
+.ca-classic .cb-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ca-classic .cb-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 104px;
+  padding: 10px 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  color: var(--cc-text);
+  text-decoration: none;
+}
+
+.ca-classic a.cb-tile:hover {
+  background: var(--cc-alice);
+}
+
+.ca-classic .cb-tile-icon {
+  align-self: flex-end;
+  color: var(--cc-icon);
+  height: 22px;
+}
+
+.ca-classic .cb-tile-count {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--cc-blue);
+}
+
+.ca-classic .cb-tile-counts {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ca-classic .cb-tile-child {
+  padding: 0 6px;
+  color: var(--cc-error);
+  text-decoration: none;
+}
+
+.ca-classic .cb-tile-child + .cb-tile-child {
+  border-left: 1px solid var(--cc-border);
+}
+
+.ca-classic .cb-tile-name {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ca-classic .cb-group {
+  margin-bottom: 6px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+}
+
+.ca-classic .cb-group > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: var(--cc-card);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ca-classic .cb-group-body {
+  padding: 8px;
+}
+
+.ca-classic .cb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .cb-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ca-classic .cb-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 6px 16px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+}
+
+.ca-classic .cb-summary dt {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .cb-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ca-classic .cb-section {
+  margin: 12px 0 6px;
+  color: var(--cc-blue);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ca-classic .cb-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 4px 0 10px;
+}
+
+.ca-classic .cb-radios label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ca-classic .cb-lines {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--cc-white);
+}
+
+.ca-classic .cb-lines th,
+.ca-classic .cb-lines td {
+  padding: 4px 8px;
+  border: 1px solid var(--cc-grid-border);
+  text-align: left;
+}
+
+.ca-classic .cb-lines th {
+  background: var(--cc-grid-head);
+  font-weight: 600;
+}
+
+.ca-classic .cb-lines td.cb-num,
+.ca-classic .cb-lines th.cb-num {
+  text-align: right;
+}
+
+.ca-classic .cb-lines input {
+  width: 100%;
+  min-width: 70px;
+}
+
+/* ---- printed forms (patient statement, payment receipt) --------------------------- */
+
+.ca-classic .cb-paper {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 28px;
+  background: #fff;
+  box-shadow: var(--cc-shadow);
+  color: #000;
+  font-size: 12px;
+}
+
+.ca-classic .cb-paper h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.ca-classic .cb-paper h3 {
+  margin: 14px 0 6px;
+  padding: 4px 6px;
+  background: #e8eef7;
+  font-size: 13px;
+}
+
+.ca-classic .cb-paper-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.ca-classic .cb-paper table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-classic .cb-paper th,
+.ca-classic .cb-paper td {
+  padding: 3px 6px;
+  border: 1px solid #999;
+  text-align: left;
+}
+
+.ca-classic .cb-paper td.cb-num,
+.ca-classic .cb-paper th.cb-num {
+  text-align: right;
+}
+
+@media print {
+  .ca-classic .cc-side,
+  .ca-classic .cc-header,
+  .ca-classic .cc-title-panel,
+  .ca-classic .cc-footer,
+  .ca-classic .cb-no-print {
+    display: none !important;
+  }
+
+  .ca-classic .cb-paper {
+    box-shadow: none;
+  }
+}

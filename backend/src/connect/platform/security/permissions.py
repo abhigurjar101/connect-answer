@@ -21,11 +21,37 @@ Permission = Literal[
     "alerts.manage",
     "billing.read",
     "billing.manage",
+    "ai_usage.read",
+    "ai_usage.manage",
+    "jobs.read",
+    "jobs.manage",
+    "apps.manage",
+    "loader.read",
+    "loader.manage",
+    "integration_log.read",
 ]
 
-_READ: frozenset[Permission] = frozenset({"tenants.read", "alerts.read", "billing.read"})
+_READ: frozenset[Permission] = frozenset(
+    {
+        "tenants.read",
+        "alerts.read",
+        "billing.read",
+        "ai_usage.read",
+        "jobs.read",
+        "integration_log.read",
+    }
+)
 _BILLING: frozenset[Permission] = frozenset(
-    {"tenants.read", "alerts.read", "billing.read", "billing.manage"}
+    {
+        "tenants.read",
+        "alerts.read",
+        "billing.read",
+        "billing.manage",
+        "ai_usage.read",
+        "ai_usage.manage",
+        "jobs.read",
+        "integration_log.read",
+    }
 )
 _ADMIN: frozenset[Permission] = frozenset(
     {
@@ -39,6 +65,14 @@ _ADMIN: frozenset[Permission] = frozenset(
         "alerts.manage",
         "billing.read",
         "billing.manage",
+        "ai_usage.read",
+        "ai_usage.manage",
+        "jobs.read",
+        "jobs.manage",
+        "apps.manage",
+        "loader.read",
+        "loader.manage",
+        "integration_log.read",
     }
 )
 _ARCHIVE: frozenset[Permission] = frozenset({"tenants.archive"})
@@ -67,6 +101,16 @@ PERMISSION_LABELS: dict[Permission, str] = {
     "billing.read": "See plans, subscriptions, and invoices",
     "billing.manage": "Edit plans, set or cancel a subscription, retry and settle charges",
     "audit.read": "Read the audit log",
+    "ai_usage.read": "See what AI employees used and cost, by organization and month",
+    "ai_usage.manage": "Add model prices and set an organization's monthly AI limit",
+    "jobs.read": "See scheduled jobs and their runs",
+    "jobs.manage": "Run a job now and switch a job on or off for an organization",
+    "apps.manage": "Set which phone app versions still work",
+    "loader.read": "See staged loader batches and their reports",
+    "loader.manage": (
+        "Upload a client's records, see and fix staged rows, and load them into an organization"
+    ),
+    "integration_log.read": "See the log of calls to outside services, across organizations",
 }
 
 ROLE_LABELS: dict[str, tuple[str, str]] = {

@@ -1,0 +1,449 @@
+{
+ "totalCount": 1,
+ "count": 1,
+ "offset": 0,
+ "limit": 50,
+ "links": {
+  "self": {
+   "href": "https://api.availity.com/v1/configurations?type=270&payerId=BCBSF"
+  }
+ },
+ "configurations": [
+  {
+   "type": "270",
+   "payerId": "BCBSF",
+   "payerName": "FLORIDA BLUE",
+   "elements": {
+    "providerLastName": {
+     "type": "Text",
+     "label": "Provider Last Name",
+     "order": 0,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Please enter a valid Provider Last Name.",
+     "defaultValue": "AVAILITY",
+     "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+     "maxLength": 60
+    },
+    "providerFirstName": {
+     "type": "Text",
+     "label": "Provider First Name",
+     "order": 1,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Please enter a valid Provider First Name.",
+     "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,35}$",
+     "maxLength": 35
+    },
+    "providerType": {
+     "type": "Unsupported",
+     "label": "Provider Type",
+     "order": 2,
+     "allowed": false,
+     "required": false
+    },
+    "providerSpecialty": {
+     "type": "Unsupported",
+     "label": "Provider Specialty",
+     "order": 3,
+     "allowed": false,
+     "required": false
+    },
+    "providerNpi": {
+     "type": "Text",
+     "label": "Provider NPI",
+     "order": 4,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a valid National Provider Identifier (NPI) containing 10 numeric digits and beginning with a 1, 2, 3, or 4.",
+     "pattern": "^[1-4][0-9]{9}$",
+     "maxLength": 10
+    },
+    "providerTaxId": {
+     "type": "Text",
+     "label": "Provider Tax ID",
+     "order": 5,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a valid Tax ID containing nine numeric digits and no dashes.",
+     "pattern": "^[0-9]{9}$",
+     "maxLength": 9
+    },
+    "providerSSN": {
+     "type": "Unsupported",
+     "label": "Provider SSN",
+     "order": 6,
+     "allowed": false,
+     "required": false
+    },
+    "payerAssignedProviderId": {
+     "type": "Text",
+     "label": "Payer Assigned Provider ID",
+     "order": 7,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "The Payer Assigned Provider ID field may not exceed 12 characters. The Florida Blue Assigned Provider ID is 3 or 5 characters long.",
+     "pattern": "^[a-zA-Z0-9]{2,12}$",
+     "maxLength": 12
+    },
+    "submitterId": {
+     "type": "Text",
+     "label": "Submitter ID",
+     "order": 8,
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Please enter a valid Submitter ID.",
+     "pattern": "^[a-zA-Z0-9]{3,50}$",
+     "maxLength": 50
+    },
+    "providerPIN": {
+     "type": "Unsupported",
+     "label": "Provider PIN",
+     "order": 9,
+     "allowed": false,
+     "required": false
+    },
+    "providerCity": {
+     "type": "Unsupported",
+     "label": "Provider City",
+     "order": 10,
+     "allowed": false,
+     "required": false
+    },
+    "providerState": {
+     "type": "Unsupported",
+     "label": "Provider State",
+     "order": 11,
+     "allowed": false,
+     "required": false
+    },
+    "providerZipCode": {
+     "type": "Unsupported",
+     "label": "Provider ZIP Code",
+     "order": 12,
+     "allowed": false,
+     "required": false
+    },
+    "placeOfService": {
+     "type": "Unsupported",
+     "label": "Place of Service",
+     "order": 13,
+     "allowed": false,
+     "required": false
+    },
+    "asOfDate": {
+     "type": "Date",
+     "label": "As of Date",
+     "order": 14,
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Enter an as of date up to 24 months in the past and up to 12 months in the future.",
+     "defaultValue": "2026-11-29T02:02:14.284+00:00",
+     "min": "2024-11-28T05:00:00.000+00:00",
+     "max": "2027-11-29T04:59:59.999+00:00"
+    },
+    "toDate": {
+     "type": "Unsupported",
+     "label": "To Date",
+     "order": 15,
+     "allowed": false,
+     "required": false
+    },
+    "cardIssueDate": {
+     "type": "Unsupported",
+     "label": "Card Issue Date",
+     "order": 16,
+     "allowed": false,
+     "required": false
+    },
+    "serviceType": {
+     "type": "Enumeration",
+     "label": "Service Type",
+     "order": 17,
+     "settings": {
+      "codeSetId": "270EQ01BFL"
+     },
+     "allowed": true,
+     "required": true,
+     "errorMessage": "Service Type is required.",
+     "defaultValue": {
+      "code": "30",
+      "value": "Health Benefit Plan Coverage"
+     },
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "84",
+       "value": "Abortion"
+      },
+      {
+       "code": "64",
+       "value": "Acupuncture"
+      },
+      {
+       "code": "GY",
+       "value": "Allergy"
+      },
+      {
+       "code": "13",
+       "value": "Ambulatory Service Center Facility"
+      },
+      {
+       "code": "7",
+       "value": "Anesthesia"
+      },
+      {
+       "code": "BG",
+       "value": "Cardiac Rehabilitation"
+      },
+      {
+       "code": "78",
+       "value": "Chemotherapy"
+      },
+      {
+       "code": "33",
+       "value": "Chiropractic"
+      },
+      {
+       "code": "3",
+       "value": "Consultation"
+      },
+      {
+       "code": "35",
+       "value": "Dental Care"
+      },
+      {
+       "code": "5",
+       "value": "Diagnostic Lab"
+      },
+      {
+       "code": "73",
+       "value": "Diagnostic Medical"
+      },
+      {
+       "code": "4",
+       "value": "Diagnostic X-Ray"
+      },
+      {
+       "code": "76",
+       "value": "Dialysis"
+      },
+      {
+       "code": "DM",
+       "value": "Durable Medical Equipment"
+      },
+      {
+       "code": "12",
+       "value": "Durable Medical Equipment Purchase"
+      },
+      {
+       "code": "18",
+       "value": "Durable Medical Equipment Rental"
+      },
+      {
+       "code": "86",
+       "value": "Emergency Services"
+      },
+      {
+       "code": "82",
+       "value": "Family Planning"
+      },
+      {
+       "code": "CO",
+       "value": "Flu Vaccination"
+      },
+      {
+       "code": "60",
+       "value": "General Benefits"
+      },
+      {
+       "code": "BT",
+       "value": "Gynecological"
+      },
+      {
+       "code": "30",
+       "value": "Health Benefit Plan Coverage"
+      },
+      {
+       "code": "42",
+       "value": "Home Health Care"
+      },
+      {
+       "code": "45",
+       "value": "Hospice"
+      }
+     ]
+    },
+    "procedureCode": {
+     "type": "Unsupported",
+     "label": "Procedure Code",
+     "order": 18,
+     "allowed": false,
+     "required": false
+    },
+    "memberId": {
+     "type": "Text",
+     "label": "Patient ID",
+     "order": 19,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a patient ID that meets one of these criteria: 1) Begins with three character alpha-numeric prefix (no zeros or ones) followed by a maximum of 14 alpha-numeric characters. 2) Begins with R followed by 8 numbers. 3) Begins with H followed by 8 or 10 numbers.",
+     "pattern": "^((?:(?:[A-Za-z2-9]{2}[A-Za-z])|(?:[A-Za-z2-9][A-Za-z][A-Za-z2-9])|(?:[A-QS-Za-qs-z][A-Za-z2-9]{2}))[A-Za-z0-9]{1,14})$|^((R|r)[0-9]{8})$|^((H|h)[0-9]{8})$|^((H|h)[0-9]{10})$",
+     "maxLength": 17
+    },
+    "medicaidId": {
+     "type": "Unsupported",
+     "label": "Medicaid ID",
+     "order": 20,
+     "allowed": false,
+     "required": false
+    },
+    "patientLastName": {
+     "type": "Text",
+     "label": "Patient Last Name",
+     "order": 21,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+     "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,60}$",
+     "maxLength": 60
+    },
+    "patientFirstName": {
+     "type": "Text",
+     "label": "Patient First Name",
+     "order": 22,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+     "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,35}$",
+     "maxLength": 35
+    },
+    "patientMiddleName": {
+     "type": "Unsupported",
+     "label": "Patient Middle Name",
+     "order": 23,
+     "allowed": false,
+     "required": false
+    },
+    "patientSuffix": {
+     "type": "Text",
+     "label": "Suffix",
+     "order": 24,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a name containing letters, numbers, spaces, and any of the following special characters: ,;'-.?!&/\\#+=()",
+     "pattern": "^[a-zA-Z0-9\\s!&,()+'\\-./;?=#\\\\]{1,10}$",
+     "maxLength": 10
+    },
+    "patientBirthDate": {
+     "type": "Date",
+     "label": "Date of Birth",
+     "order": 25,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Enter a valid date that is not in the future.",
+     "min": "1870-01-01T05:00:00.000+00:00",
+     "max": "2026-11-29T04:59:59.999+00:00"
+    },
+    "patientGender": {
+     "type": "Unsupported",
+     "label": "Patient Gender",
+     "order": 26,
+     "allowed": false,
+     "required": false
+    },
+    "patientState": {
+     "type": "Unsupported",
+     "label": "Patient State of Residence",
+     "order": 27,
+     "allowed": false,
+     "required": false
+    },
+    "patientZipCode": {
+     "type": "Unsupported",
+     "label": "Patient ZIP Code",
+     "order": 28,
+     "allowed": false,
+     "required": false
+    },
+    "subscriberRelationship": {
+     "type": "Enumeration",
+     "label": "Patient's Relationship to Subscriber",
+     "order": 29,
+     "allowed": true,
+     "required": false,
+     "errorMessage": "Please enter a valid Relationship to Subscriber.",
+     "defaultValue": {
+      "code": "18",
+      "value": "Self"
+     },
+     "mode": "DropDown",
+     "values": [
+      {
+       "code": "18",
+       "value": "Self"
+      },
+      {
+       "code": "01",
+       "value": "Spouse"
+      },
+      {
+       "code": "19",
+       "value": "Child"
+      },
+      {
+       "code": "34",
+       "value": "Other Adult"
+      }
+     ]
+    },
+    "groupNumber": {
+     "type": "Unsupported",
+     "label": "Group Number",
+     "order": 30,
+     "allowed": false,
+     "required": false
+    },
+    "patientSSN": {
+     "type": "Unsupported",
+     "label": "Patient SSN",
+     "order": 31,
+     "allowed": false,
+     "required": false
+    }
+   },
+   "requiredFieldCombinations": {
+    "provider": [
+     [
+      "providerNpi"
+     ],
+     [
+      "providerTaxId"
+     ]
+    ],
+    "patient": [
+     [
+      "memberId",
+      "patientLastName",
+      "patientBirthDate"
+     ],
+     [
+      "patientLastName",
+      "patientFirstName",
+      "patientBirthDate"
+     ],
+     [
+      "memberId",
+      "patientLastName",
+      "patientFirstName"
+     ],
+     [
+      "memberId",
+      "patientFirstName",
+      "patientBirthDate"
+     ]
+    ]
+   }
+  }
+ ]
+}

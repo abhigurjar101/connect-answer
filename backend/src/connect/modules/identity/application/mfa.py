@@ -11,11 +11,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import UUID
 
 from connect.modules.identity.application.ports import AuthEventLog, MfaStore
-from connect.modules.identity.application.services import SignInPolicy
+from connect.modules.identity.application.services import ACCOUNT_UNLOCKED, SignInPolicy
 from connect.modules.identity.domain.mfa import (
     looks_like_recovery_code,
     matching_step,
@@ -35,6 +35,10 @@ ISSUER = "Connect Answer"
 WRONG_CODE = "That code is not right. Check the time on your phone and try the newest code."
 
 SecondFactor = Literal["totp", "recovery"]
+
+
+class OneTimeCodeCheck(Protocol):
+    async def check_sign_in(self, user_id: UUID, code: str) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,22 +174,36 @@ class SignInSecondStep:
         events: AuthEventLog,
         policy: SignInPolicy,
         clock: Callable[[], datetime] | None = None,
+        codes: OneTimeCodeCheck | None = None,
     ) -> None:
         self._mfa = mfa
         self._events = events
         self._policy = policy
         self._clock = clock or utcnow
+        self._codes = codes
+
+    async def locked(self, user_id: UUID, *, now: datetime) -> bool:
+        subject = hash_key(f"mfa:{user_id}")
+        since = now - self._policy.window
+        # An administrator's unlock clears the wrong codes before it.
+        unlocked = await self._events.latest(event_type=ACCOUNT_UNLOCKED, subject_hash=subject)
+        if unlocked is not None and unlocked > since:
+            since = unlocked
+        failures = await self._events.count_since(
+            event_type=MFA_FAILED, since=since, subject_hash=subject
+        )
+        return failures >= self._policy.max_failures_per_account
 
     async def execute(self, user_id: UUID, code: str, *, client_key: str) -> SecondStepOutcome:
         now = self._clock()
         subject = hash_key(f"mfa:{user_id}")
         client = hash_key(client_key)
-        failures = await self._events.count_since(
-            event_type=MFA_FAILED, since=now - self._policy.window, subject_hash=subject
-        )
-        if failures >= self._policy.max_failures_per_account:
+        if await self.locked(user_id, now=now):
             return "throttled"
         passed = await self._mfa.check(user_id, code) is not None
+        if not passed and self._codes is not None:
+            # A code sent by text message or email (final parity).
+            passed = await self._codes.check_sign_in(user_id, code)
         await self._events.record(
             event_type=MFA_PASSED if passed else MFA_FAILED,
             user_id=user_id,
@@ -194,3 +212,41 @@ class SignInSecondStep:
             occurred_at=now,
         )
         return "passed" if passed else "wrong"
+
+
+class FirstCode:
+    """During a sign-in to an organization that requires two-step sign-in, a person with no
+    authenticator adds one: its first code turns it on and passes the step. Wrong codes count
+    as the code step's do. Returns the new recovery codes, shown once."""
+
+    def __init__(
+        self,
+        *,
+        mfa: Mfa,
+        events: AuthEventLog,
+        policy: SignInPolicy,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._mfa = mfa
+        self._events = events
+        self._step = SignInSecondStep(mfa=mfa, events=events, policy=policy, clock=clock)
+        self._clock = clock or utcnow
+
+    async def execute(
+        self, user_id: UUID, code: str, *, client_key: str
+    ) -> list[str] | Literal["wrong", "throttled"]:
+        now = self._clock()
+        if await self._step.locked(user_id, now=now):
+            return "throttled"
+        try:
+            codes: list[str] | None = await self._mfa.confirm(user_id, code)
+        except ValidationError:
+            codes = None
+        await self._events.record(
+            event_type=MFA_FAILED if codes is None else MFA_PASSED,
+            user_id=user_id,
+            subject_hash=hash_key(f"mfa:{user_id}"),
+            client_hash=hash_key(client_key),
+            occurred_at=now,
+        )
+        return "wrong" if codes is None else codes

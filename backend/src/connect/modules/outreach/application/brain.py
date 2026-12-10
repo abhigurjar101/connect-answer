@@ -18,6 +18,7 @@ from connect.integrations.ports import PageError, PageReader
 from connect.modules.outreach.application.ports import (
     AgentStore,
     BrainStore,
+    FactRecall,
     PageStore,
     StyleStore,
     UsageStore,
@@ -72,6 +73,9 @@ OUT_OF_USES = {
 }
 
 
+RECALL_LIMIT = 20
+
+
 @dataclass(frozen=True, slots=True)
 class BrainView:
     facts: list[Fact]
@@ -113,8 +117,10 @@ class BrainDesk:
         pages: PageReader | None,
         seen: PageStore | None = None,
         clock: Callable[[], datetime] | None = None,
+        recall: FactRecall | None = None,
     ) -> None:
         self._seen = seen
+        self._recall = recall
         self._agents = agents
         self._brain = brain
         self._style = style
@@ -346,6 +352,10 @@ class BrainDesk:
         facts = await self._brain.facts(tenant_id)
         if not facts:
             return Answer(DONT_KNOW, known=False)
+        if self._recall is not None:
+            # Pinned facts always; then the nearest by meaning, not only shared words.
+            near = await self._recall.rank(tenant_id, asked, facts, RECALL_LIMIT)
+            facts = [f for f in facts if f.pinned] + [f for f in near if not f.pinned]
         await self._spend(tenant_id, "ask")
         settings = agent.settings
         business = settings.business_name or "the business"

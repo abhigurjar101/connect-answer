@@ -83,7 +83,7 @@ async def ready(
     )
 
 
-def _jobs() -> list[tuple[str, Callable[[Settings], Awaitable[int]], type, str]]:
+def _jobs() -> list[tuple[str, Callable[[Settings], Awaitable[object]], type, str]]:
     return [
         ("sending", jobs.send_outreach, SendDesk, "run_automatic"),
         ("replies", jobs.read_replies, ReplyDesk, "check"),

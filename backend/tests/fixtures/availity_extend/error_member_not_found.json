@@ -1,0 +1,13 @@
+{
+ "userMessage": "Your request was invalid.",
+ "developerMessage": "The request was invalid. See the 'errors' property for details.",
+ "reasonCode": 1001,
+ "statusCode": 400,
+ "errors": [
+  {
+   "field": "memberIdentifier",
+   "code": "INVALID_FIELD_VALUE",
+   "errorMessage": "Please enter a valid Member Identifier."
+  }
+ ]
+}

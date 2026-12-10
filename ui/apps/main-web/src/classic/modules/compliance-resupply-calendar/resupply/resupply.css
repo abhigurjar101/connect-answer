@@ -1,0 +1,220 @@
+/* The classic Resupply screens: the pieces the shared classic theme does not have (the
+   two-step stepper, phone capsules, the accordion panels and the footer button bar).
+   Every rule sits under .ca-classic. */
+
+.ca-classic .rs-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.ca-classic .rs-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cc-muted);
+  font-weight: 600;
+}
+
+.ca-classic .rs-step[aria-current="step"] {
+  color: var(--cc-text);
+}
+
+.ca-classic .rs-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.38);
+  color: var(--cc-white);
+  font-size: 12px;
+}
+
+.ca-classic .rs-step[aria-current="step"] .rs-step-dot,
+.ca-classic .rs-step[data-done="true"] .rs-step-dot {
+  background: var(--cc-blue);
+}
+
+.ca-classic .rs-step-line {
+  width: 48px;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.ca-classic .rs-step-body {
+  padding: 12px 16px;
+}
+
+.ca-classic .rs-contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.ca-classic .rs-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  background: var(--cc-white);
+  cursor: pointer;
+}
+
+.ca-classic .rs-capsule:has(input:checked) {
+  border-color: var(--cc-blue);
+  background: var(--cc-alice);
+}
+
+.ca-classic .rs-section-title {
+  display: block;
+  margin: 8px 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.ca-classic .rs-question {
+  margin: 8px 0 0 8px;
+}
+
+.ca-classic .rs-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 4px 0 4px 8px;
+}
+
+.ca-classic .rs-answers .cc-check {
+  min-width: 180px;
+}
+
+.ca-classic .rs-call-results {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.ca-classic .rs-error {
+  color: var(--cc-error);
+  font-weight: 600;
+}
+
+.ca-classic .rs-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.ca-classic .rs-btn-green {
+  background: var(--cc-success);
+  border-color: var(--cc-success);
+}
+
+.ca-classic .rs-panel {
+  margin-bottom: 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+}
+
+.ca-classic .rs-panel > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ca-classic .rs-panel > .rs-panel-body {
+  padding: 8px 16px 12px;
+}
+
+.ca-classic .rs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-classic .rs-table th,
+.ca-classic .rs-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--cc-grid-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ca-classic .rs-table th {
+  background: var(--cc-grid-head);
+  font-weight: 700;
+}
+
+.ca-classic .rs-table tfoot td {
+  font-weight: 700;
+}
+
+.ca-classic .rs-table input[type="number"] {
+  width: 64px;
+}
+
+.ca-classic .rs-note {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+}
+
+.ca-classic .rs-note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.ca-classic .rs-note-type {
+  color: var(--cc-icon);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ca-classic .rs-note-tag {
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--cc-alice);
+  font-size: 11px;
+}
+
+.ca-classic .rs-note[data-current="true"] {
+  border-color: var(--cc-blue);
+}
+
+.ca-classic .rs-note-text {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.ca-classic .rs-nav-tabs a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.ca-classic .rs-bucket-select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-white);
+  color: var(--cc-text);
+  font: inherit;
+}

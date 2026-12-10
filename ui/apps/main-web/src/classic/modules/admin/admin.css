@@ -1,0 +1,147 @@
+/* The admin module's own classic rules (the Admin dashboard cards and setup page
+   helpers). Everything sits under `.ca-classic`, like theme/classic.css. */
+
+.ca-classic .ca-admin-dashboard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+  padding: 0 12px 8px;
+}
+
+.ca-classic .ca-admin-setup {
+  flex: 0 0 calc(16% - 4px);
+  min-width: 200px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 1280px) {
+  .ca-classic .ca-admin-setup {
+    flex-basis: calc(24.33% - 9px);
+  }
+}
+
+@media (max-width: 960px) {
+  .ca-classic .ca-admin-setup {
+    flex-basis: calc(32.33% - 8px);
+  }
+}
+
+@media (max-width: 600px) {
+  .ca-classic .ca-admin-setup {
+    flex-basis: 100%;
+  }
+}
+
+.ca-classic .ca-admin-setup-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.ca-classic .ca-admin-setup-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ca-classic .ca-admin-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--cc-card);
+}
+
+.ca-classic .ca-admin-setup ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+
+.ca-classic .ca-admin-setup li a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 16px;
+  color: var(--cc-text);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ca-classic .ca-admin-setup li a span {
+  margin: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ca-classic .ca-admin-setup li a:hover,
+.ca-classic .ca-admin-setup li a:focus-visible {
+  background: rgba(var(--cc-blue-rgb), 0.06);
+}
+
+/* Setup pages */
+
+.ca-classic .ca-admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.ca-classic .ca-admin-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ca-classic .ca-admin-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.ca-classic .ca-admin-section-title {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--cc-blue);
+}
+
+.ca-classic .ca-admin-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cc-blue);
+  cursor: pointer;
+  text-decoration: underline;
+  font: inherit;
+}
+
+.ca-classic .ca-admin-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--cc-white);
+}
+
+.ca-classic .ca-admin-matrix th,
+.ca-classic .ca-admin-matrix td {
+  border: 1px solid var(--cc-grid-border);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.ca-classic .ca-admin-matrix th {
+  background: var(--cc-grid-head);
+  font-weight: 700;
+}

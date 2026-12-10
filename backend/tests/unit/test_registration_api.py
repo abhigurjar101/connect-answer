@@ -48,6 +48,7 @@ from connect.modules.identity.tests.fakes import (
     MemoryUsers,
     PlainHasher,
 )
+from connect.modules.orders.domain.events import ORDER_CREATED, ORDER_STATUS_CHANGED
 from connect.platform.common.errors import tenant_not_found
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.contracts import (
@@ -354,7 +355,7 @@ async def test_reset_password_changes_the_password_with_a_good_token(backend: Ba
     assert unknown.status_code == 404
 
 
-def test_the_worker_has_a_handler_for_every_account_event() -> None:
+def test_the_worker_has_a_handler_for_every_account_event_and_order_message() -> None:
     handlers = build_handlers(Settings(env="local"))
     assert set(handlers) == {
         EMAIL_REQUESTED.type,
@@ -363,6 +364,8 @@ def test_the_worker_has_a_handler_for_every_account_event() -> None:
         VERIFICATION_REQUESTED.type,
         PASSWORD_RESET_REQUESTED.type,
         PASSWORD_CHANGED.type,
+        ORDER_CREATED,
+        ORDER_STATUS_CHANGED,
     }
 
 

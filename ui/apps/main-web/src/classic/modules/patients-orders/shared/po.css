@@ -1,0 +1,190 @@
+/* The patients-orders module's own pieces of the classic look. Every rule is under
+   .ca-classic and starts with .po- so nothing reaches other modules. Colours come from the
+   classic theme's variables. */
+
+.ca-classic .po-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .po-toolbar .po-space {
+  flex: 1;
+}
+
+.ca-classic .po-small {
+  padding: 2px 8px;
+  min-height: 24px;
+  font-size: 12px;
+}
+
+.ca-classic .po-empty {
+  padding: 8px;
+  color: var(--cc-error);
+}
+
+.ca-classic .po-panel {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+  margin-bottom: 8px;
+}
+
+.ca-classic .po-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: var(--cc-alice);
+  color: var(--cc-blue);
+  font-weight: 700;
+  padding: 8px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ca-classic .po-panel-body {
+  padding: 8px 12px;
+}
+
+.ca-classic .po-note {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  margin: 0 0 12px 12px;
+  background: var(--cc-white);
+}
+
+.ca-classic .po-note[data-state="closed"] {
+  background: var(--cc-bg);
+}
+
+.ca-classic .po-note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--cc-border);
+  font-size: 13px;
+  color: var(--cc-muted);
+}
+
+.ca-classic .po-note-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--cc-icon);
+  color: var(--cc-white);
+}
+
+.ca-classic .po-note-type {
+  font-size: 15px;
+  color: var(--cc-icon);
+}
+
+.ca-classic .po-note-info {
+  flex: 1;
+}
+
+.ca-classic .po-note-info b {
+  color: var(--cc-text);
+}
+
+.ca-classic .po-note-tag {
+  border-radius: 10px;
+  background: var(--cc-alice);
+  color: var(--cc-blue);
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ca-classic .po-note-body {
+  padding: 8px 12px;
+}
+
+.ca-classic .po-note-text {
+  white-space: pre-wrap;
+  margin: 4px 0 0;
+}
+
+.ca-classic .po-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+.ca-classic .po-facts > div {
+  display: flex;
+  gap: 6px;
+}
+
+.ca-classic .po-facts dt {
+  font-weight: 700;
+}
+
+.ca-classic .po-facts dt::after {
+  content: ":";
+}
+
+.ca-classic .po-facts dd {
+  margin: 0;
+}
+
+/* Two columns: a grid on the left and a side panel on the right (bucket info panel). */
+.ca-classic .po-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 12px;
+  align-items: start;
+}
+
+.ca-classic .po-split.po-split-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1000px) {
+  .ca-classic .po-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-classic .po-section-title {
+  color: var(--cc-blue);
+  font-weight: 700;
+  font-size: 14px;
+  margin: 12px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ca-classic .po-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cc-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ca-classic .po-filters {
+  background: var(--cc-white);
+  box-shadow: var(--cc-shadow);
+  border-radius: var(--cc-radius);
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.ca-classic .po-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}

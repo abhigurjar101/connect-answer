@@ -49,6 +49,10 @@ def test_a_signature_verifies_only_for_its_purpose_and_message() -> None:
     assert not box.verify("google-state", "tenant.lead", signature)
     assert not box.verify("unsubscribe", "tenant.other", signature)
     assert not box.verify("unsubscribe", "tenant.lead", signature[:-2] + "AA")
+    # A signature from a link can hold anything: text that is not ASCII is refused, not
+    # an error.
+    assert not box.verify("unsubscribe", "tenant.lead", "é" * len(signature))
+    assert not box.verify("unsubscribe", "tenant.lead", "\ud800")
     assert not SecretBox(generate_key()).verify("unsubscribe", "tenant.lead", signature)
 
 

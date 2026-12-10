@@ -357,9 +357,11 @@ async def test_one_refused_message_does_not_stop_the_others() -> None:
     assert (result.sent, result.failed, result.stopped) == (2, 1, "")
     failed = [item for item in world.sends.rows.values() if item.status == "failed"]
     assert len(failed) == 1
-    # A failed email does not count against the limit, and the lead can be tried again.
+    # A failed email does not count against the limit, and the lead can be tried again
+    # once the first wait (15 minutes) is over.
     assert (await world.sender.overview(TENANT)).sent_today == 2
     assert (await world.sender.overview(TENANT)).waiting == 1
+    world.advance(minutes=15)
     assert (await world.sender.run(TENANT, administrator=True)).sent == 1
 
 

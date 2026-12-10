@@ -1,0 +1,49 @@
+{
+ "links": {
+  "self": {
+   "href": "https://api.availity.com/v1/coverages/9000000000000000001"
+  }
+ },
+ "id": "9000000000000000001",
+ "customerId": "0000001",
+ "controlNumber": "00000000001",
+ "status": "Request Error",
+ "statusCode": "19",
+ "createdDate": "2026-11-29T02:02:53.000+0000",
+ "updatedDate": "2026-11-29T02:02:53.000+0000",
+ "expirationDate": "2026-11-30T02:02:53.000+0000",
+ "asOfDate": "2026-11-29T05:00:00.000+0000",
+ "requestedServiceType": [
+  {
+   "code": "30",
+   "value": "Health Benefit Plan Coverage"
+  }
+ ],
+ "validationMessages": [
+  {
+   "code": "50",
+   "errorMessage": "Provider Ineligible for Inquiries - Please Correct and Resubmit",
+   "nestedEntityErrors": [],
+   "nestedErrors": []
+  }
+ ],
+ "subscriber": {
+  "memberId": "ZZT0001234"
+ },
+ "patient": {
+  "firstName": "Testa",
+  "lastName": "Sampleton",
+  "birthDate": "1957-03-04T05:00:00.000+0000"
+ },
+ "payer": {
+  "name": "FLORIDA BLUE",
+  "payerId": "BCBSF",
+  "thirdPartyAdministrator": false
+ },
+ "requestingProvider": {
+  "lastName": "AVAILITY",
+  "npi": "1234567893",
+  "submitterId": "12345"
+ },
+ "hasHRAInformation": false
+}

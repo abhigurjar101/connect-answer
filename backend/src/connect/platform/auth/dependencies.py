@@ -59,7 +59,17 @@ async def get_principal(
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> Principal:
     """A platform access token (from the BFF or the mobile app), then local development
-    headers, then a staff Entra token (D32: the API has no cookie sign-in of its own)."""
+    headers, then a staff Entra token (D32: the API has no cookie sign-in of its own).
+    The person is noted for the change trail of this request."""
+    # Imported here: persistence imports the tenancy context, which imports auth.
+    from connect.platform.persistence.change_trail import acting
+
+    principal = await _resolve_principal(request, settings)
+    acting("staff" if principal.kind == "staff" else "user", principal.user_id)
+    return principal
+
+
+async def _resolve_principal(request: Request, settings: Settings) -> Principal:
     from_token = await hydra_principal(request)
     if from_token is not None:
         return from_token

@@ -1,0 +1,68 @@
+/* Tenant Setup pages: the order type page's list on the left and detail on the right. */
+
+.ca-classic .ca-admin-split {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.ca-classic .ca-admin-tree {
+  flex: 0 0 20%;
+  min-width: 220px;
+}
+
+.ca-classic .ca-admin-split-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ca-classic .ca-admin-flush {
+  padding: 0;
+}
+
+.ca-classic .ca-admin-tree-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.ca-classic .ca-admin-tree-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.ca-classic .ca-admin-tree-list li > button:first-child {
+  flex: 1 1 auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--cc-text);
+}
+
+.ca-classic .ca-admin-tree-list li > button[aria-current="true"] {
+  background: rgba(var(--cc-blue-rgb), 0.08);
+  color: var(--cc-blue);
+  font-weight: 700;
+}
+
+.ca-classic .ca-admin-empty {
+  padding: 8px;
+  color: var(--cc-muted);
+}
+
+@media (max-width: 960px) {
+  .ca-classic .ca-admin-split {
+    flex-direction: column;
+  }
+
+  .ca-classic .ca-admin-tree {
+    flex-basis: auto;
+    width: 100%;
+  }
+}

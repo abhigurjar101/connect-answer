@@ -1,0 +1,13 @@
+{
+ "userMessage": "The request contains invalid data.",
+ "developerMessage": "Request validation failed. 1 field(s) have errors.",
+ "reasonCode": 1001,
+ "statusCode": 400,
+ "errors": [
+  {
+   "field": "providerNpi",
+   "code": "REQUIRED_FIELD_MISSING",
+   "errorMessage": "Field required"
+  }
+ ]
+}

@@ -1,0 +1,320 @@
+/* The classic Inventory screens' own pieces, on top of theme/classic.css. Every rule sits
+   under .ca-classic. */
+
+.ca-classic .inv-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ca-classic .inv-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.ca-classic .inv-row > .cc-card,
+.ca-classic .inv-row > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.ca-classic .inv-row > .inv-wide {
+  flex: 2.3 1 480px;
+}
+
+.ca-classic .inv-section-title {
+  margin: 4px 0 8px;
+  color: var(--cc-blue);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ca-classic .inv-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.ca-classic .cc-btn.inv-green {
+  border-color: #29a746;
+  background: #29a746;
+  color: #fff;
+}
+
+.ca-classic .cc-btn.inv-green:disabled {
+  opacity: 0.5;
+}
+
+.ca-classic .inv-chart-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.ca-classic .inv-chart-filters .cc-field {
+  min-width: 140px;
+}
+
+.ca-classic .inv-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 200px;
+  padding: 24px 4px 0;
+  border-bottom: 1px solid var(--cc-grid-border);
+  overflow-x: auto;
+}
+
+.ca-classic .inv-bar {
+  display: flex;
+  flex: 1 0 36px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  font-size: 11px;
+}
+
+.ca-classic .inv-bar span.inv-bar-fill {
+  display: block;
+  width: 70%;
+  min-height: 2px;
+  background: #dd4985;
+}
+
+.ca-classic .inv-bar-label {
+  max-width: 80px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--cc-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-classic .inv-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.ca-classic .inv-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.ca-classic .inv-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.ca-classic .inv-recent {
+  position: relative;
+}
+
+.ca-classic .inv-recent-tag {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  color: var(--cc-blue);
+  font-weight: 700;
+}
+
+.ca-classic .inv-lines {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--cc-grid-border);
+  background: var(--cc-white);
+}
+
+.ca-classic .inv-lines table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-classic .inv-lines th {
+  height: 32px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--cc-grid-border);
+  background: var(--cc-grid-head);
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ca-classic .inv-lines td {
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(186, 191, 199, 0.5);
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+.ca-classic .inv-lines input,
+.ca-classic .inv-lines select {
+  width: 100%;
+  min-width: 70px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--cc-input-border);
+  background: transparent;
+  font: inherit;
+}
+
+.ca-classic .inv-lines tfoot td {
+  background: var(--cc-grid-head);
+  font-weight: 700;
+}
+
+.ca-classic .inv-lines .inv-num {
+  text-align: right;
+}
+
+.ca-classic .inv-lines .inv-bad input,
+.ca-classic .inv-lines .inv-bad select {
+  border-bottom-color: var(--cc-error);
+}
+
+.ca-classic .inv-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cc-icon);
+  cursor: pointer;
+}
+
+.ca-classic .inv-icon-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.ca-classic .inv-icon-btn.inv-danger {
+  color: var(--cc-error);
+}
+
+.ca-classic .inv-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ca-classic .inv-addr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px 16px;
+}
+
+.ca-classic .inv-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.ca-classic .inv-muted {
+  color: var(--cc-muted);
+}
+
+.ca-classic .inv-note {
+  margin: 4px 0 8px;
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.ca-classic .inv-preview {
+  padding: 8px;
+  font-size: 12px;
+}
+
+.ca-classic .inv-preview h3 {
+  margin: 0 0 8px;
+  color: var(--cc-blue);
+}
+
+.ca-classic .inv-preview table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ca-classic .inv-preview th,
+.ca-classic .inv-preview td {
+  padding: 4px;
+  border: 1px solid var(--cc-grid-border);
+  text-align: left;
+}
+
+.ca-classic .inv-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cc-blue);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media print {
+  .ca-classic .inv-no-print {
+    display: none;
+  }
+}
+
+/* Product photos: small tiles with the main one marked. */
+.ca-classic .inv-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ca-classic .inv-photo {
+  width: 150px;
+  margin: 0;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  padding: 6px;
+  background: #fff;
+}
+
+.ca-classic .inv-photo img {
+  display: block;
+  width: 100%;
+  height: 110px;
+  object-fit: contain;
+}
+
+.ca-classic .inv-photo figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.ca-classic .inv-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.ca-classic .inv-notes li {
+  margin-bottom: 4px;
+}

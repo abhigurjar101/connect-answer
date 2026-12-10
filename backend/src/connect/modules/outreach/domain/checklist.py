@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from connect.modules.outreach.domain.agent import Settings
+from connect.modules.outreach.domain.agent import Settings, legal_gaps
 
 ItemState = Literal["done", "todo"]
 
@@ -37,13 +37,17 @@ class Checklist:
 def build_checklist(
     *, settings: Settings, active_leads: int, template_saved: bool, mailbox_connected: bool
 ) -> Checklist:
-    business = bool(settings.business_name and settings.mailing_address)
+    # The same details the law needs before Sam may write to real leads.
+    business = not legal_gaps(settings)
     return Checklist(
         items=(
             Item(
                 key="business",
                 title="Tell Sam about your business",
-                detail="Your business name and mailing address. Every email must show them.",
+                detail=(
+                    "Your business name, mailing address and the name your emails come "
+                    "from. The law says every email must show them."
+                ),
                 state="done" if business else "todo",
             ),
             Item(

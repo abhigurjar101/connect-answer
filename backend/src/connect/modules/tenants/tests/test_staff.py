@@ -200,11 +200,25 @@ class Portal:
 
 
 def test_roles_map_to_permissions() -> None:
-    assert SUPPORT.permissions == {"tenants.read", "alerts.read", "billing.read"}
+    assert SUPPORT.permissions == {
+        "tenants.read",
+        "alerts.read",
+        "billing.read",
+        "ai_usage.read",
+        "jobs.read",
+        "integration_log.read",
+    }
     assert "tenants.approve" in ADMIN.permissions
     assert "tenants.archive" not in ADMIN.permissions
     assert "tenants.archive" in SUPER.permissions
-    assert _staff().permissions == {"tenants.read", "alerts.read", "billing.read"}
+    assert _staff().permissions == {
+        "tenants.read",
+        "alerts.read",
+        "billing.read",
+        "ai_usage.read",
+        "jobs.read",
+        "integration_log.read",
+    }
     client = Principal(
         user_id=uuid4(),
         email="owner@example.test",

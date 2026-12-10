@@ -277,3 +277,69 @@ def read_table(filename: str, data: bytes) -> Table:
         ):
             return table
     return table_from_text(text)
+
+
+def _docx_text(data: bytes) -> str:
+    """A Word document's text, paragraph by paragraph. Line breaks inside a paragraph are
+    kept (a signature's lines stay apart); paragraphs are separated by a blank line, and
+    the items of one list by a single line break. Nothing else is changed."""
+    import docx
+
+    _check_zip(data)
+    try:
+        document = docx.Document(io.BytesIO(data))
+    except Exception as exc:
+        raise ValidationError("this Word file could not be opened") from exc
+    parts: list[str] = []
+    previous_list = False
+    for paragraph in document.paragraphs:
+        text = paragraph.text
+        if not text.strip():
+            previous_list = False
+            continue
+        style = (paragraph.style.name if paragraph.style is not None else "") or ""
+        is_list = "list" in style.lower()
+        if parts:
+            parts.append("\n" if is_list and previous_list else "\n\n")
+        parts.append(text)
+        previous_list = is_list
+    if not parts:
+        for table in document.tables:
+            for row in table.rows:
+                parts.append("\t".join(cell.text for cell in row.cells) + "\n")
+    return "".join(parts)
+
+
+def read_text(filename: str, data: bytes) -> str:
+    """The text of a document (Word, PDF, web page or plain text), with its line breaks,
+    for reading emails and instructions out of it. Raises `ValidationError` with a
+    sentence for the customer when it cannot be read."""
+    if not data:
+        raise ValidationError("this file is empty")
+    if len(data) > MAX_BYTES:
+        raise ValidationError("this file is larger than 5 MB. Split it into smaller files")
+    name = filename.strip().lower()
+    if name.endswith(".docx"):
+        return _docx_text(data)
+    if name.endswith(".pdf") or data[:5] == b"%PDF-":
+        from pypdf import PdfReader
+
+        try:
+            reader = PdfReader(io.BytesIO(data))
+            if reader.is_encrypted:
+                raise ValidationError("this PDF is locked with a password")
+            return "\n".join(page.extract_text() or "" for page in reader.pages[:MAX_PAGES])
+        except ValidationError:
+            raise
+        except Exception as exc:
+            raise ValidationError("this PDF could not be read") from exc
+    if name.endswith((".doc", ".ppt", ".pptx", ".zip", ".exe", ".png", ".jpg", ".jpeg", ".gif")):
+        raise ValidationError(
+            "Sam cannot read this kind of file. Save it as Word (.docx), PDF or text and try again"
+        )
+    text = _decode(data).replace("\r\n", "\n").replace("\r", "\n")
+    if name.endswith((".html", ".htm")):
+        parser = _Visible()
+        parser.feed(text)
+        return "".join(parser.parts)
+    return text

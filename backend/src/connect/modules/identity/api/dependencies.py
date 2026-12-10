@@ -11,7 +11,7 @@ Two kinds of work, on two kinds of database:
 
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
@@ -30,6 +30,7 @@ from connect.modules.identity.application.registration import (
     VerifyEmail,
 )
 from connect.modules.identity.application.services import SignIn, SignInPolicy
+from connect.modules.identity.domain.sign_in_settings import SignInSettings, lockout_for
 from connect.modules.identity.infrastructure.models import RegistrationEventRow
 from connect.modules.identity.infrastructure.pending import SqlPendingRegistrations
 from connect.modules.identity.infrastructure.repository import (
@@ -111,15 +112,27 @@ def sign_in_policy(settings: Settings) -> SignInPolicy:
     )
 
 
-def build_sign_in(session: AsyncSession, runtime: IdentityRuntime) -> SignIn:
-    """Signing in to one organization, on its own database (the BFF's login step)."""
+def build_sign_in(
+    session: AsyncSession, runtime: IdentityRuntime, *, policy: SignInPolicy | None = None
+) -> SignIn:
+    """Signing in to one organization, on its own database (the BFF's login step). `policy`
+    is the organization's own, when its sign-in settings change the lockout."""
     return SignIn(
         users=SqlUserRepository(session),
         credentials=SqlCredentialStore(session),
         sessions=SqlSessionStore(session),
         events=SqlAuthEventLog(session),
         hasher=runtime.hasher,
-        policy=runtime.policy,
+        policy=policy or runtime.policy,
+    )
+
+
+def organization_policy(base: SignInPolicy, settings: SignInSettings | None) -> SignInPolicy:
+    """The platform's policy with the organization's lockout count."""
+    return replace(
+        base,
+        max_failures_per_account=lockout_for(settings, base.max_failures_per_account),
+        password_max_days=settings.password_max_days if settings is not None else None,
     )
 
 

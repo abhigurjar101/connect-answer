@@ -36,6 +36,14 @@ $Log = Join-Path $Root "server.log"
 $Url = "postgresql+psycopg://connect:connect@localhost:$Port/connect"
 
 function Get-PostgresBin {
+    # An existing data directory only starts with the major version that created it.
+    $versionFile = Join-Path $Data "PG_VERSION"
+    if (Test-Path $versionFile) {
+        $major = (Get-Content $versionFile -TotalCount 1).Trim()
+        $matching = Join-Path "C:\Program Files\PostgreSQL" "$major\bin"
+        if (Test-Path $matching) { return $matching }
+        throw "The test data in $Data was made by PostgreSQL $major, which is not installed."
+    }
     $install = Get-ChildItem "C:\Program Files\PostgreSQL" -Directory -ErrorAction SilentlyContinue |
         Sort-Object { [int]($_.Name -replace "\D", "") } -Descending |
         Select-Object -First 1
