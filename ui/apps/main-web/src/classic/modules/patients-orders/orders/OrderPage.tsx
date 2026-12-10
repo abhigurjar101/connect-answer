@@ -1,8 +1,7 @@
-import { ChevronsLeft, ChevronsRight, ClipboardCheck, FileCheck2, FileSearch, FileText, MessagesSquare, NotebookPen, Receipt, ScanSearch, ScrollText, ShieldCheck, Stethoscope, Truck, Settings2, Stamp } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, ClipboardCheck, FileCheck2, FileSearch, FileText, MessagesSquare, NotebookPen, Receipt, ScrollText, ShieldCheck, Stethoscope, Truck, Settings2, Stamp } from "lucide-react";
 import { useMemo, useState, type ComponentType } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { ContextPanel } from "../../../../features/intelligence";
 import { LoadState, useClassicAccess, useClassicHeader } from "../../../components";
 import "../shared/po.css";
 import { RecordNotes } from "../shared/RecordNotes";
@@ -54,7 +53,6 @@ export function OrderPage() {
     { id: "validations", label: "Billing Validations", icon: ClipboardCheck },
     { id: "invoices", label: "Claims", icon: ScrollText, hidden: !access.can("billing.see") },
     { id: "orderAudit", label: "Order Audit", icon: FileSearch },
-    { id: "intelligence", label: "Connect Intelligence", icon: ScanSearch, hidden: !access.can("intelligence.see") },
   ];
   const shown = tabs.filter((tab) => !tab.hidden);
   const current = shown.find((tab) => tab.id === params.get("tab")) ?? shown.find((tab) => tab.id === "orderInfo")!;
@@ -88,8 +86,6 @@ export function OrderPage() {
         return <ClaimsTab order={found} canChange={access.canWrite("billing.claims.change")} />;
       case "orderAudit":
         return <AuditTab order={found} />;
-      case "intelligence":
-        return <ContextPanel screen="order" recordId={found.id} />;
       default:
         return <OrderInfoTab key={found.id} order={found} patient={person} canChange={canChange} />;
     }

@@ -5,14 +5,23 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AddressBody } from './addressBody';
+import type { BranchDetailsModel } from './branchDetailsModel';
 
 export interface BranchResponse {
-  /** @maxLength 200 */
-  name: string;
-  address?: AddressBody;
-  /** @maxLength 40 */
-  phone?: string;
-  /** @maxLength 30 */
-  npi?: string;
   id: string;
+  name: string;
+  address: AddressBody;
+  phone: string;
+  npi: string;
+  tax_id_last4: string;
+  ptan: string;
+  taxonomy_code: string;
+  time_zone: string;
+  default_billing: boolean;
+  active: boolean;
+  bank_account_last4: string;
+  details: BranchDetailsModel;
+  parent_branch_id?: string | null;
+  parent_from?: string | null;
+  parent_until?: string | null;
 }

@@ -201,7 +201,6 @@ Old menu order, then the old dashboard area's pages. "New API" is the feature he
 | Care Navigator (14) | `/classic/nurseNavigator/navigatorDashboard` | `chat-portals` | chat-portals | workqueue, messaging, contacts | none |
 | Facility Portal (15) | `/classic/labPortal/labPortalBucketList` | `chat-portals` | chat-portals | documents, orders (no facility portal API yet) | none |
 | Admin (16) | `/classic/admin/adminDashboard` | `admin` | admin | workspace setup, reference, rules, workflows, module settings, integrations | `/app/setup` |
-| AI Employees (16.5, new) | `/classic/employees`, `/classic/sam`, `/classic/intake`, `/classic/scribe`, `/classic/employees/usage` | `ai-employees` | classicshell (done) | employees, sam, intake, scribe | the same pages under `/app` |
 | Product Tour (17) | `/classic/product-tour` | `chat-portals` | chat-portals | none (static help) | none |
 | Header: notifications bell | `/classic/dashboard/user/notification` | `patients-orders` | patients-orders | workqueue (Needs you items) | `/app/workqueue` |
 | Header: chat | `/classic/chatDashboard` | `chat-portals` | chat-portals | messaging | `/app/messaging` |

@@ -16,6 +16,7 @@ export interface EmployeeResponse {
   points: string[];
   notice: string;
   available: boolean;
+  by_admin: boolean;
   monthly_price_cents: number | null;
   trial_days: number;
   can_hire: boolean;

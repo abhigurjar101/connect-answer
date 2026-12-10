@@ -24,4 +24,8 @@ export interface LeadResponse {
   template_id?: string | null;
   group_ids?: string[];
   shared_inbox?: boolean;
+  send_problem?: string;
+  org_id?: string | null;
+  org_name?: string;
+  moved?: string;
 }

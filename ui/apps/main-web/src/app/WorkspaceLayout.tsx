@@ -5,6 +5,8 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { env } from "../lib/env";
 import { workspaceAreas } from "./manifest";
 import { useSession } from "./session";
+import { UiSwitch } from "./uiMode/UiSwitch";
+import { useUiModeEntry } from "./uiMode/useUiMode";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
 /**
@@ -55,6 +57,7 @@ function Account() {
 
   return (
     <div className="az-user">
+      <UiSwitch shell="new" />
       <Link className="az-user-link" to="/app/account/security" title="Your account">
         <span className="az-user-email">{email}</span>
         <span className="az-avatar" aria-hidden="true">
@@ -112,6 +115,7 @@ function OpenTenant() {
 function Inside() {
   const { tenant, canManage } = useWorkspace();
   const { pathname } = useLocation();
+  useUiModeEntry("new");
   const areas = workspaceAreas(canManage);
   const { area, page, sub } = locate(areas, pathname);
   const crumbs: Crumb[] = [

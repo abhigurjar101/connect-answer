@@ -13,4 +13,5 @@ export interface TotalsResponse {
   hot: number;
   failed: number;
   waiting: number;
+  opens_counted?: boolean;
 }

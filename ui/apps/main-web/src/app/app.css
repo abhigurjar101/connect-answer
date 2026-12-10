@@ -11,6 +11,7 @@
 @import "@connect/ui-web/shell.css";
 @import "../features/employees/employees.css";
 @import "../features/sam/sam.css";
+@import "./uiMode/uiSwitch.css";
 @import "@connect/ui-web/styles.css";
 
 @source "../../../../packages/ui-web/src";

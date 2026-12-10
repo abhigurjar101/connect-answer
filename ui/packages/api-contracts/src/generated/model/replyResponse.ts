@@ -15,4 +15,5 @@ export interface ReplyResponse {
   kind: string;
   received_at: string;
   by_hand: boolean;
+  is_test?: boolean;
 }

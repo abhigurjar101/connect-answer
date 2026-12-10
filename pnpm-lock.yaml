@@ -219,6 +219,9 @@ importers:
       '@connect/forms':
         specifier: workspace:*
         version: link:../../packages/forms
+      '@connect/permissions':
+        specifier: workspace:*
+        version: link:../../packages/permissions
       '@connect/route-manifest':
         specifier: workspace:*
         version: link:../../packages/route-manifest

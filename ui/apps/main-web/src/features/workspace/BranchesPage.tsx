@@ -19,7 +19,16 @@ import { AddressFields, Field, formatAddress } from "./fields";
 import { Loading } from "./Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
 
-const empty: BranchInput = { name: "", address: emptyAddress, phone: "", npi: "" };
+const empty: BranchInput = {
+  name: "",
+  address: emptyAddress,
+  phone: "",
+  npi: "",
+  ptan: "",
+  taxonomy_code: "",
+  time_zone: "",
+  default_billing: false,
+};
 
 export function BranchesPage() {
   const { tenant, canManage } = useWorkspace();
@@ -169,6 +178,10 @@ export function BranchesPage() {
                         address: branch.address,
                         phone: branch.phone,
                         npi: branch.npi,
+                        ptan: branch.ptan,
+                        taxonomy_code: branch.taxonomy_code,
+                        time_zone: branch.time_zone,
+                        default_billing: branch.default_billing,
                       });
                       setNameError("");
                     }}

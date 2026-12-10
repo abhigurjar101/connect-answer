@@ -19,7 +19,6 @@ import {
   type StoredDocument,
 } from "../../../../features/documents/api";
 import { mapPayer } from "../../../../features/eligibility/api";
-import { ContextPanel } from "../../../../features/intelligence";
 import { useBranches, useWho } from "../../../../features/records/people";
 import { addDraft, approveRuleSet, fetchRuleSets, saveDraft, type RuleSet } from "../../../../features/rules/api";
 import { fetchDefinitions } from "../../../../features/workflows/api";
@@ -134,7 +133,6 @@ export function InsuranceProviderPage() {
           { id: "documents", label: "Documents", content: payer ? <DocumentsTab payer={payer} /> : null, hidden: adding },
           { id: "notes", label: "Notes", content: payer ? <NotesTab payer={payer} /> : null, hidden: adding },
           { id: "history", label: "History", content: payer ? <HistoryTab payer={payer} /> : null, hidden: adding },
-          { id: "intelligence", label: "Connect Intelligence", content: payer ? <ContextPanel screen="payer" recordId={payer.payer_id} /> : null, hidden: adding },
         ]}
       />
     </div>

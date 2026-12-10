@@ -7,4 +7,5 @@
 
 export type ReportTodayApiV1TenantsTenantIdSalesAgentReportTodayGetParams = {
   include_scanners?: boolean;
+  include_test?: boolean;
 };

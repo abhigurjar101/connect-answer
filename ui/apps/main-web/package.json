@@ -18,6 +18,7 @@
     "@connect/auth-core": "workspace:*",
     "@connect/cache-policy": "workspace:*",
     "@connect/forms": "workspace:*",
+    "@connect/permissions": "workspace:*",
     "@connect/route-manifest": "workspace:*",
     "@connect/telemetry": "workspace:*",
     "@connect/ui-web": "workspace:*",

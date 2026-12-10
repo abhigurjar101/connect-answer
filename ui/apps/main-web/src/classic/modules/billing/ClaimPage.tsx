@@ -61,7 +61,6 @@ import {
 import { ClaimCodingPanel } from "../../../features/billing/ClaimCoding";
 import { addPenalty } from "../../../features/billing/extrasApi";
 import { fetchEligibility } from "../../../features/coverage/api";
-import { ContextPanel } from "../../../features/intelligence";
 import { downloadDocument, fetchDocuments, readBase64, saveFile, sizeText, uploadDocument } from "../../../features/documents/api";
 import { messageOf } from "../../../lib/api";
 import {
@@ -1279,7 +1278,6 @@ export function ClaimPage() {
               { id: "documents", label: "Documents", content: <DocumentsTab claimId={claimId} /> },
               { id: "audit", label: "Audit", content: <HistoryTab claimId={claimId} /> },
               { id: "hold", label: "Hold", content: work.data ? <HoldTab claimId={claimId} work={work.data} onChanged={refresh} /> : <LoadState loading={work.isPending} error={work.error} /> },
-              { id: "intelligence", label: "Connect Intelligence", content: <ContextPanel screen="claim" recordId={claimId} /> },
             ]}
           />
         </>

@@ -9,6 +9,7 @@ import { emptyAddress, fetchProfile, saveProfile, type ProfileInput } from "./ap
 import { AddressFields, Field } from "./fields";
 import { Loading } from "./Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
+import { OrganizationLook } from "../../app/uiMode/OrganizationLook";
 
 const empty: ProfileInput = {
   legal_name: "",
@@ -176,6 +177,7 @@ export function ProfilePage() {
           onRetry={() => setAttempt((count) => count + 1)}
         />
       )}
+      {canManage ? <OrganizationLook /> : null}
     </section>
   );
 }

@@ -11,7 +11,6 @@ describe("the classic module registry", () => {
   it("finds every module folder and they agree with each other", () => {
     expect(classicModules.map((module) => module.id).sort()).toEqual([
       "admin",
-      "ai-employees",
       "billing",
       "chat-portals",
       "compliance-resupply-calendar",
@@ -24,7 +23,7 @@ describe("the classic module registry", () => {
     expect(problems(classicModules)).toEqual([]);
   });
 
-  it("builds the old left menu in its order, with the AI employees before Product Tour", () => {
+  it("builds the old left menu in its order", () => {
     const tree = navTree(classicModules, everyone);
     expect(tree.map((node) => node.title)).toEqual([
       "Dashboard",
@@ -42,7 +41,6 @@ describe("the classic module registry", () => {
       "Care Navigator",
       "Facility Portal",
       "Admin",
-      "AI Employees",
       "Product Tour",
     ]);
     expect(tree[0]!.children.map((node) => node.title)).toEqual(["User", "Closed"]);
@@ -74,9 +72,9 @@ describe("the classic module registry", () => {
     expect(classicRouteMap.toClassic("/app")).toBe("/classic/dashboard/user");
     expect(classicRouteMap.toNew("/classic/dashboard/user")).toBe("/app");
     expect(classicRouteMap.toClassic("/app/orders/o-1")).toBe("/classic/dashboard/user/orders/o-1");
-    expect(classicRouteMap.toNew("/classic/intake/cases/c-9")).toBe("/app/intake/cases/c-9");
+    expect(classicRouteMap.toNew("/classic/dashboard/user/orders/o-9")).toBe("/app/orders/o-9");
     expect(classicRouteMap.toClassic("/app/claims")).toBe("/classic/billing/billingDashboard");
-    expect(classicRouteMap.toClassic("/app/sam/")).toBe("/classic/sam");
+    expect(classicRouteMap.toClassic("/app/payables/")).toBe("/classic/ap/apDashboard");
     // No equivalent: the switch opens the other look's home page instead.
     expect(classicRouteMap.toClassic("/app/workflows")).toBeNull();
     expect(classicRouteMap.toNew("/classic/product-tour")).toBeNull();
@@ -134,6 +132,5 @@ describe("the classic module registry", () => {
     const tree = navTree(classicModules, everyone);
     expect(activeItem(tree, "/classic/billing/billingDashboard/deposit")?.id).toBe("billing");
     expect(activeItem(tree, "/classic/dashboard/user/orders/1")?.id).toBe("user");
-    expect(activeItem(tree, "/classic/employees/usage")?.id).toBe("aiUsage");
   });
 });

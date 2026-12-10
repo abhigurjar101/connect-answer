@@ -6,6 +6,6 @@
  */
 
 export interface RoleBody {
-  /** @maxLength 20 */
+  /** @maxLength 32 */
   role: string;
 }

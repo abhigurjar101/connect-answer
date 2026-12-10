@@ -15,6 +15,12 @@ export interface ConnectModulesTenantsApiSetupSchemasProfileResponse {
   npi?: string;
   address?: AddressBody;
   go_live_date?: string | null;
+  /** @maxLength 40 */
+  phone?: string;
+  /** @maxLength 40 */
+  fax?: string;
+  /** @maxLength 254 */
+  email?: string;
   complete: boolean;
   medical: boolean;
   updated_at: string | null;

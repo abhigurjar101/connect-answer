@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AddressBody } from './addressBody';
+import type { BranchDetailsModel } from './branchDetailsModel';
 
 export interface BranchBody {
   /** @maxLength 200 */
@@ -14,4 +15,14 @@ export interface BranchBody {
   phone?: string;
   /** @maxLength 30 */
   npi?: string;
+  tax_id?: string | null;
+  /** @maxLength 30 */
+  ptan?: string;
+  /** @maxLength 20 */
+  taxonomy_code?: string;
+  /** @maxLength 64 */
+  time_zone?: string;
+  default_billing?: boolean;
+  details?: BranchDetailsModel | null;
+  bank_account?: string | null;
 }

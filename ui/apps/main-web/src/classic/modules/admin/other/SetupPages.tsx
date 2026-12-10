@@ -10,7 +10,6 @@ import {
 } from "@connect/api-contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 
 import { fetchDocuments, readBase64, saveFile } from "../../../../features/documents/api";
 import { fetchDocumentKinds, fetchFaxes, triageFax, type Fax } from "../../../../features/intake/api";
@@ -154,7 +153,6 @@ function FaxList() {
               </button>
             ) : null}
             {chosen ? <span>Chosen: {chosen.sender || words(chosen.state)}</span> : null}
-            <Link to="/classic/intake">Open Intake</Link>
           </GridButtons>
         }
       />
@@ -796,9 +794,6 @@ export function AiConfigPage() {
   const categories = Object.entries(kinds.data ?? {}).map(([value, label]) => ({ value, label }));
   return (
     <div className="ca-admin-page">
-      <p className="cc-field-hint">
-        The AI employees (Intake, Sam, Scribe) are set up under <Link to="/classic/employees">AI Employees</Link>.
-      </p>
       <Tabs
         label="AI Config"
         items={[

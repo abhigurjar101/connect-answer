@@ -129,8 +129,8 @@ describe("the New look switch", () => {
 
   it("sends a person who chose classic to the same page there when they open the new look", async () => {
     ops.getPreferencesApiV1MePreferencesGet.mockResolvedValue(answer("classic", null, "classic"));
-    show("/app/intake/cases/c-1");
-    await waitFor(() => expect(path()).toBe("/classic/intake/cases/c-1"));
+    show("/app/orders/c-1");
+    await waitFor(() => expect(path()).toBe("/classic/dashboard/user/orders/c-1"));
   });
 
   it("leaves a page with no classic equivalent where it is", async () => {

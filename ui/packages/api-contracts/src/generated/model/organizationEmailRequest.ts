@@ -6,14 +6,11 @@
  */
 
 /**
- * Forgot password: which organization's account, and its email address (D30, D33).
+ * Forgot password: the email address, and optionally which organization (D30, D33).
  */
 export interface OrganizationEmailRequest {
-  /**
-     * @minLength 3
-     * @maxLength 40
-     */
-  organization: string;
+  /** @maxLength 40 */
+  organization?: string;
   /** @maxLength 254 */
   email: string;
 }
