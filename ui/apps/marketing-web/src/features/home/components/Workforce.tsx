@@ -70,13 +70,6 @@ export function Workforce() {
           <WorkflowLive workflow={current} run={workflowRuns[current.id]} preview={preview} />
           <div className="workflow-foot">
             <p className="workflow-handoff">{current.handoff}</p>
-            <button
-              type="button"
-              className="text-link workflow-ask"
-              data-open-chat={`Tell me about the ${current.label.toLowerCase()} workflow`}
-            >
-              Ask about this workflow <ArrowIcon />
-            </button>
           </div>
         </div>
 

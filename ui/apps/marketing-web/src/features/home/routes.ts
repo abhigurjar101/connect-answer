@@ -1,6 +1,6 @@
 import type { FeatureManifest } from "@connect/route-manifest";
 
-/** The public site. The website chat (concierge) is mounted by these pages. */
+/** The public site. */
 export const homeRoutes: FeatureManifest = {
   feature: "home",
   routes: [
