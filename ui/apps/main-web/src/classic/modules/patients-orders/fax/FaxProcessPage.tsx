@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, RotateCw, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import { useWorkspace } from "../../../../app/WorkspaceContext";
 import {
@@ -240,7 +240,7 @@ function Summary({ fax, page, canChange, onChanged }: { fax: Fax; page: number; 
     onError: (caught) => toast.error(messageOf(caught)),
   });
   const columns: GridColumn<CaseCard>[] = [
-    { id: "number", header: "Order No", cell: (card) => <Link to={`/app/intake/cases/${card.id}`}>{card.number}</Link>, value: (card) => card.number },
+    { id: "number", header: "Order No", cell: (card) => card.number, value: (card) => card.number },
     { id: "patient", header: "Patient Name" },
     { id: "stage_label", header: "Order Status" },
     { id: "reason_label", header: "Waiting On", value: (card) => card.reason_label || card.waiting_for },

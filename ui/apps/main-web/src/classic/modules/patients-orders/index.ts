@@ -68,7 +68,6 @@ export default defineClassicModule({
     {
       path: `${USER}/incomingFax`,
       title: "Incoming Fax",
-      newPath: "/app/intake",
       lazy: () => import("./fax/IncomingFaxPage").then((m) => m.IncomingFaxPage),
     },
     {

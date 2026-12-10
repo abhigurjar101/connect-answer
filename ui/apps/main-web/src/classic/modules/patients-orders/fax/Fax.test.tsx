@@ -193,7 +193,7 @@ describe("Process Document", () => {
     ready();
     showClassic(<FaxProcessPage />, { at: `/fax/${fax.id}`, path: "/fax/:faxId" });
     expect(await screen.findByRole("button", { name: "Page 2" }, { timeout: 10_000 })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "IN-1001" })).toBeTruthy();
+    expect(screen.getAllByText("IN-1001").length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Assigned To"), { target: { value: "u1" } });
     fireEvent.click(within(screen.getByRole("region", { name: "Document Details" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.triageFax).toHaveBeenCalledWith("t1", fax.id, { priority: "FPT001", tag: "", comment: "", assigned_to: "u1" }));
