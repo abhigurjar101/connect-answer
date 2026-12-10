@@ -22,7 +22,7 @@
     "quiet-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8824, 0.8824, 0.8824], "hex": "#e1e1e1" }, "$description": "Secondary button hover, progress tracks" },
     "row-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9647, 0.9647, 0.9647], "hex": "#f6f6f6" } },
     "raised-hover": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9843, 0.9843, 0.9843], "hex": "#fbfbfb" } },
-    "accent-wash": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9804, 0.9725, 0.9922], "hex": "#faf8fd" }, "$description": "The next checklist step" },
+    "accent-wash": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9647, 0.9804, 1], "hex": "#f6faff" }, "$description": "The next checklist step" },
     "disabled-fill": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9529, 0.9529, 0.9529], "hex": "#f3f3f3" } },
     "disabled-text": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.6275, 0.6275, 0.6275], "hex": "#a0a0a0" } },
     "success": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0627, 0.4863, 0.0627], "hex": "#107c10" } },
