@@ -1,0 +1,195 @@
+/* "How this works" pages of the AI employees. A plain flowchart in the manner of an Azure
+   DevOps pipeline: flat boxes with a thin rule, joined by thin arrows, numbered. Only the
+   theme's tokens and currentColor are used, so it follows the page's light or dark colours,
+   and forced-colours mode keeps the borders. */
+
+.hiw-page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.hiw-table th,
+.hiw-table td {
+  vertical-align: top;
+}
+
+.hiw-flow {
+  margin: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.hiw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  color: var(--az-subtle);
+  font-size: 0.85rem;
+}
+
+.hiw-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.hiw-key-box {
+  display: inline-block;
+  inline-size: 1.4rem;
+  block-size: 0.9rem;
+  border: 1px solid var(--az-rule-strong);
+  border-radius: 2px;
+  background: var(--az-surface);
+}
+
+.hiw-key-box[data-optional="true"] {
+  border: 1px dashed var(--az-input);
+}
+
+.hiw-lane {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.hiw-lane-title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.hiw-lane-text {
+  margin: 0;
+}
+
+.hiw-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hiw-step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  inline-size: 11.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--az-rule-strong);
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+  color: var(--az-text);
+  box-shadow: var(--az-shadow);
+}
+
+.hiw-step[data-optional="true"] {
+  border: 1px dashed var(--az-input);
+  box-shadow: none;
+}
+
+/* The arrow from the box before: a thin line and a small head, drawn in the gap. */
+.hiw-step + .hiw-step::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--space-6) + 4px);
+  inset-block-start: 50%;
+  inline-size: calc(var(--space-6) - 9px);
+  border-block-start: 1px solid var(--az-mark);
+}
+
+.hiw-step + .hiw-step::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -9px;
+  inset-block-start: calc(50% - 3.5px);
+  inline-size: 6px;
+  block-size: 6px;
+  border-block-start: 1px solid var(--az-mark);
+  border-inline-end: 1px solid var(--az-mark);
+  transform: rotate(45deg);
+}
+
+.hiw-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.3rem;
+  block-size: 1.3rem;
+  border: 1px solid var(--az-rule-strong);
+  border-radius: 50%;
+  color: var(--az-subtle);
+  font-size: 0.75rem;
+}
+
+.hiw-step-text {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.hiw-step-text strong {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hiw-who,
+.hiw-tag {
+  color: var(--az-subtle);
+  font-size: 0.8rem;
+}
+
+.hiw-tag {
+  font-style: italic;
+}
+
+.hiw-person {
+  flex: none;
+  color: var(--az-subtle);
+  line-height: 0;
+}
+
+.hiw-person-icon {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.hiw-note {
+  margin: var(--space-3) 0 0;
+}
+
+/* Phone width: one column, the arrow pointing down between boxes. */
+@media (max-width: 640px) {
+  .hiw-steps {
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .hiw-step {
+    inline-size: auto;
+  }
+
+  .hiw-step + .hiw-step::before {
+    inset-inline-start: 1.6rem;
+    inset-block-start: calc(-1 * var(--space-5) + 3px);
+    inline-size: 0;
+    block-size: calc(var(--space-5) - 8px);
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--az-mark);
+  }
+
+  .hiw-step + .hiw-step::after {
+    inset-inline-start: calc(1.6rem - 3px);
+    inset-block-start: -9px;
+    transform: rotate(135deg);
+  }
+}
+
+@media (forced-colors: active) {
+  .hiw-step,
+  .hiw-key-box {
+    border-color: CanvasText;
+  }
+}
