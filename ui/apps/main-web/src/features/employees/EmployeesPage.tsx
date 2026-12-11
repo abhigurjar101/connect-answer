@@ -10,7 +10,6 @@ import { Loading } from "../workspace/Loading";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { cancelEmployee, fetchTeam, hireEmployee, type Employee, type Team } from "./api";
 import { EmployeeIcon } from "./EmployeeIcon";
-import { GuideLink, employeeGuide } from "./guides";
 import { ScreenNote } from "../records/kit";
 import { employeesNotes } from "./notes";
 
@@ -357,13 +356,6 @@ export function EmployeesPage() {
               )}
               {employee.notice && !(employee.by_admin && employee.hired) ? (
                 <p className="emp-note">{employee.notice}</p>
-              ) : null}
-              {/* Before hiring too: what the employee does, stage by stage. An employee
-                  with no page yet shows no link. */}
-              {employeeGuide[employee.key] ? (
-                <p className="emp-guide">
-                  <GuideLink who={employee.key} name={employee.name} />
-                </p>
               ) : null}
 
               {employee.available ? (

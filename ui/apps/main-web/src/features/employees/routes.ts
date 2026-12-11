@@ -16,7 +16,6 @@ export const employeesRoutes: FeatureManifest = {
         pages: [
           { to: "/app/employees", label: "Directory" },
           { to: "/app/sam", label: "Sam" },
-          { to: "/app/sam/how-it-works", label: "How Sam works" },
         ],
       },
     },

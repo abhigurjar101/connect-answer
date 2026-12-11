@@ -86,11 +86,6 @@
   line-height: 1.5;
 }
 
-.emp-guide {
-  margin: 0;
-  font-size: 0.92rem;
-}
-
 .emp-card-foot {
   display: grid;
   gap: var(--space-4);

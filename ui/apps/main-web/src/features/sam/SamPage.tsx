@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { messageOf } from "../../lib/api";
 import { EmployeeIcon } from "../employees/EmployeeIcon";
-import { GuideLink } from "../employees/guides";
 import { Field, useToast } from "@connect/ui-web";
 import { useWorkspace } from "../../app/WorkspaceContext";
 import {
@@ -88,9 +87,6 @@ function Locked({ paid }: { paid: boolean }) {
         {paid
           ? "Ask an administrator of your organization to open Sam once. After that everyone on your team can use it."
           : "Sam writes to your leads by email and tells you who is interested. You can hire Sam on the AI employees page."}
-      </p>
-      <p>
-        <GuideLink who="outbound_sales" name="Sam" />
       </p>
       {paid ? null : (
         <Link className="button" to="/app/employees">
@@ -222,7 +218,7 @@ export function SettingsForm({ sam, onSaved }: { sam: SamOverview; onSaved: (nex
       </div>
 
       <div className="ad-card ad-card-pad sam-card">
-        <h2>How Sam works</h2>
+        <h2>Sending rules</h2>
         <label className="sam-switch">
           <input
             type="checkbox"
@@ -413,8 +409,7 @@ export function SamPage() {
           <div>
             <h1>Sam</h1>
             <p className="ad-sub">
-              Outbound Sales · AI employee · <Link to="/app/agency">Agency overview</Link> ·{" "}
-              <GuideLink who="outbound_sales" name="Sam" />
+              Outbound Sales · AI employee · <Link to="/app/agency">Agency overview</Link>
             </p>
           </div>
         </div>

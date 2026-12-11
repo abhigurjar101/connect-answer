@@ -108,14 +108,13 @@ describe("EmployeesPage", () => {
     expect(await screen.findByRole("button", { name: "Hire Sam" })).toBeTruthy();
   });
 
-  it("lists only Sam, with a link to how Sam works", async () => {
+  it("lists only Sam", async () => {
     const other: Employee = { ...SAM, key: "other", name: "Someone", points: ["Does something"] };
     api.fetchTeam.mockResolvedValue({ ...team(), employees: [SAM, other] });
     show();
-    const sam = await screen.findByRole("link", { name: "Find out how this works: Sam" });
-    expect(sam.getAttribute("href")).toBe("/app/sam/how-it-works");
+    await screen.findByRole("button", { name: "Hire Sam" });
     expect(screen.getByRole("button", { name: "Hire Sam" })).toBeTruthy();
     expect(screen.queryByText("Someone")).toBeNull();
-    expect(screen.getAllByRole("link", { name: /Find out how this works/ })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /how this works/i })).toBeNull();
   });
 });

@@ -9,11 +9,6 @@ export const samRoutes: FeatureManifest = {
       lazy: () => import("./SamPage").then((m) => ({ Component: m.SamPage })),
     },
     {
-      // "How Sam works": open before hiring too, from the AI employees page.
-      path: "/app/sam/how-it-works",
-      lazy: () => import("./GuidePage").then((m) => ({ Component: m.SamGuidePage })),
-    },
-    {
       // Every client this browser is signed in to (agencies).
       path: "/app/agency",
       lazy: () => import("./AgencyPage").then((m) => ({ Component: m.AgencyPage })),
