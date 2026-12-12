@@ -139,6 +139,54 @@ Other quality issues in the new schema:
   - refuse stale writes with 409;
   - write audit entries.
 
+## When intake is complete
+
+An order leaves intake as "ready to fulfil" only when every step below is done or explicitly waived by a person with the right permission. Qualification, prior authorization and eligibility are the core; the others are what make it safe to deliver and bill.
+
+| # | Step | New code today |
+|---|---|---|
+| 1 | Document received and classified; pages split per patient and order; source recorded (fax, e-order, portal) | Exists for fax |
+| 2 | Patient matched or created, duplicates checked | Exists (rules reused) |
+| 3 | Ordering doctor verified: NPI, PECOS enrollment, exclusion lists | Partial |
+| 4 | Items and HCPCS codes, quantity, modifiers, diagnosis codes valid for the item | Partial (quantity rule missing) |
+| 5 | Insurance captured and payer matched; primary and secondary order set | Partial (policy capture and dedupe missing) |
+| 6 | Eligibility and benefits verified; Medicare same-or-similar checked | Partial (adapters, simulator) |
+| 7 | **Qualification against the LCD or payer policy**: clinical criteria and documents (written order, face-to-face, medical records, refill evidence) | Partial: 6 LCDs |
+| 8 | **Prior authorization** decided, requested, approved and linked, or marked not needed with the reason | Partial |
+| 9 | Patient cost estimated; ABN signed when Medicare may deny | Missing |
+| 10 | Missing documents chased with the doctor until complete | Partial |
+| 11 | Patient contacted: delivery confirmed, consent and contact preferences recorded | Partial |
+| 12 | Turnaround clock stopped; order handed to fulfilment and billing with every document linked | Missing |
+
+Every step writes to the audit trail; every AI-filled value keeps its evidence; every correction feeds learning.
+
+**Score today: 4/10** on the owner brief's "Ready against client expectations" card. The steps stand at 2 existing, 8 partial and 2 missing. The target is every step at least a first working version, with qualification, eligibility and prior authorization complete for the demo payers and items.
+
+## Services wired in from the first version (D-11)
+
+Intake ships with each of these behind its final interface, so it is never reopened to add them:
+
+| Service | First version in December |
+|---|---|
+| Audit trail | Every patient, order, policy and intake write, with a history panel and a fast history query |
+| Learning from corrections | Every review-card correction stored; approved corrections become hints for the next fax |
+| Problem reporting | Report a problem on any screen or AI result; learn or raise an Azure Boards ticket |
+| Alerts and tracing | Exported traces; alerts on failed or missed jobs, error spikes, stuck cases |
+| Events and reactions | Policy added starts eligibility; status change notifies the patient |
+| AI gateway and assistant | Every model call metered and registered; assistant on the order screen |
+| Usage meters | AI tokens, API calls, users and sessions |
+| Permissions and scoping | Menus and cards from permissions; module gating; branch scope |
+| Data safety | UUIDv7, concurrency tokens, tenant time zone |
+
+The full table, with the interface fixed now and what is deepened later, is in the build plan section "Built in once".
+
+The [capability checklist](../capability-checklist.md) adds 11 "design now" items to these tables, pending decision O-12:
+- **Audit:** PHI read logging.
+- **Patient:** consent and contact preferences, retention class and legal hold, patient language.
+- **Physician:** PECOS and exclusion status.
+- **Order and intake case:** turnaround timestamps, and source type on the intake case.
+- **Cross-cutting:** FHIR mapping, AI kill switch, and tenant workflow mapped to system states.
+
 ## Target schema
 
 - **Patient:** `patient`, `patient_address`, `patient_contact`, emergency contact, consent.

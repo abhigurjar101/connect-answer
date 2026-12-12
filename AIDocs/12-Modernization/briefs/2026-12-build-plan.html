@@ -65,7 +65,7 @@ th{font-weight:800}
 <div class="in">
 <div>
 <p class="small">Engineering plan · Connect Answer AI · 12 December 2026 · For the development team</p>
-<h1>Keep the platform, rebuild the patient, order and insurance core, demo by 28 December</h1>
+<h1>Keep the platform, rebuild the patient, order and insurance core, demo by 31 December</h1>
 <p class="lead">Three developers, three workstreams, one frozen scope. The platform stays and gets its gaps closed. Patient, order and insurance are rebuilt in place on a relational schema behind the ports the intake engine already uses, so the intake AI keeps working while its storage is replaced underneath it.</p>
 <p><b>Gate:</b> on Tuesday 22 December we decide go or fallback for the demo (see <a href="#risks">risks</a>).</p>
 </div>
@@ -109,7 +109,7 @@ th{font-weight:800}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#evidence">Evidence</a><a href="#findings">Findings</a><a href="#layers">Keep, rebuild, add</a><a href="#schema">Core schema</a><a href="#streams">Workstreams</a><a href="#schedule">Schedule</a><a href="#demo">Demo path</a><a href="#done">Definition of done</a><a href="#risks">Risks</a><a href="#after">January–February</a><a href="#open">Open decisions</a>
+<a href="#evidence">Evidence</a><a href="#findings">Findings</a><a href="#layers">Keep, rebuild, add</a><a href="#once">Built in once</a><a href="#designnow">Design now</a><a href="#schema">Core schema</a><a href="#streams">Workstreams</a><a href="#schedule">Schedule</a><a href="#demo">Demo path</a><a href="#done">Definition of done</a><a href="#risks">Risks</a><a href="#after">January–February</a><a href="#open">Open decisions</a>
 </nav>
 
 <section class="band" id="evidence">
@@ -160,6 +160,33 @@ th{font-weight:800}
 <li>The branch <code>origin/intake-employee-plan-and-next-steps</code> is a reference source for intake screens, not a merge target: its migration chain diverges from <code>main</code>.</li>
 <li>Old modules are deleted once their rebuilt replacement passes the definition of done.</li>
 </ul>
+</div>
+</section>
+
+<section class="band alt" id="once">
+<div class="in">
+<h2>Built in once: every service intake touches is wired in from the first version</h2>
+<p>If intake ships without one of these, it has to be reopened later to wire it in. So each one gets its final interface in December and a first working version; later releases deepen the service behind the same interface without touching intake.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Service</th><th>December first version, wired into intake</th><th>Interface fixed now</th><th>Deepened later</th></tr></thead>
+<tbody id="oncet"></tbody>
+</table>
+</div>
+<p class="small" style="margin-top:10px">Not wired into intake in December because intake does not depend on them: records archive, contracts and caps, control-plane screens, reports beyond the dashboard, the MySQL loader. The fax collector already has source adapters; the January ingestion pipeline wraps it rather than replacing it.</p>
+</div>
+</section>
+
+<section class="band" id="designnow">
+<div class="in">
+<h2>Design now: industry must-haves that change the December schema</h2>
+<p>The capability checklist (<code>AIDocs/12-Modernization/capability-checklist.md</code>) lists 52 capabilities: 27 must, 18 should and 7 good to have, by tier and timing. These 11 must items change the patient, order or intake tables or a service interface, so they go in now. Their full behaviour follows in Q1. Estimate: 4–6 developer-days, taken from the rehearsal buffer once the product owner agrees (O-12).</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Item</th><th>December change</th><th>Owner</th></tr></thead>
+<tbody id="dnt"></tbody>
+</table>
+</div>
 </div>
 </section>
 
@@ -331,12 +358,38 @@ const L=[
 ["Observability and alerting","a","Add","OTel export to Application Insights, log context, Azure Monitor alerts to Teams and email, job heartbeats"],
 ["Self-learning loop","a","Add","Every correction stored with context; approved hints applied; evaluation gate before promotion"]
 ];
+const ON=[
+["Audit trail","Audit writer in the unit of work records every patient, order, policy and intake write with who, when, before and after; history API and panel; history query on about 100,000 seeded changes answers in under 300 ms","`audit.record(entity, id, changes, actor)`; history query by entity","Signed checkpoints, write-once export, every module"],
+["Learning from corrections","Each correction on a review card is stored with its context (field, old and new value, source page, model); approved corrections become hints applied to the next similar fax; golden set re-run before a hint is promoted","`feedback.record_correction(...)`; hint store","Automatic evaluation-gated promotion, per-tenant tuning"],
+["Report a problem, get it fixed","A Report a problem action on every screen and every AI result; triage sends learnable cases to the hint store and everything else to an Azure Boards work item (or in-app ticket) carrying ids and context, never PHI","`feedback.report(...)` returning learn or ticket","AI agent drafts the fix for a developer to review"],
+["Alerts and tracing","Traces exported to Application Insights; tenant key and correlation id on every log line; alerts to Teams and email for failed jobs, missed job runs, API error spikes and stuck intake cases","Alert rule registry; job heartbeat","Error-budget alerts, operations screen in the staff portal"],
+["Events and reactions","Event catalog for patient, order, policy and intake; reaction registry with two rules: policy added starts an eligibility check (simulator), order status change notifies the patient (email)","Event names and payload shape (ids only); `reactions.register(...)`","Workflow runtime flows for qualification, authorization, doctor messages"],
+["AI gateway and assistant","Every model call through the metered gateway with a prompt and model registry; assistant panel on the order screen using read-only tools under the user's permissions","Gateway call shape; tool registry","Agents that act, more tools, other screens"],
+["Usage meters","One usage event table for AI tokens, API calls, active users and sessions per tenant; dashboard widget","`usage.record(kind, amount)`","Contracts, caps and billing from the same events"],
+["Permissions and scoping","Access snapshot drives menus and cards; module gating; branch scope on every read by id","`needs(code, level)`, `/me/access`","Step-up sign-in for sensitive actions"],
+["Data safety","UUIDv7, concurrency token with 409, tenant time zone","Base model mixin","Applied to every rebuilt module"]
+];
+document.getElementById('oncet').innerHTML=ON.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<b>'+esc(c)+'</b>':cd(c)}</td>`).join('')}</tr>`).join('');
+const DN=[
+["1.1 PHI read logging","The audit writer also records reads of patient, order, policy and document records; one history API for reads and writes","Dev 1 (A4)"],
+["1.2 Consent ledger","`patient_consent` and `patient_contact_preference` tables; messaging checks them before any send","Dev 2 (B1)"],
+["1.3 AI disclosure by state","Tenant setting by patient state; the message composer adds the notice and a human contact","Dev 1 (A9)"],
+["1.6 Retention and legal hold","`retention_class` and `legal_hold` on patient, order and document","Dev 2 (B1)"],
+["1.7 Doctor screening","PECOS, NPPES and exclusion status with check date on the physician record; warning on the order","Dev 2 (B2)"],
+["1.11 Language","i18n keys in every new screen; patient language on the patient record","Dev 3 (C1)"],
+["2.1 Turnaround clock","`received_at`, `due_at` and stage timestamps on order and intake case; breach events and dashboard card","Dev 2 (B2), Dev 3 (C5)"],
+["3.1 One intake case for every source","Source type on the intake case (fax, e-order, HL7, FHIR, portal, email)","Dev 1 (A8)"],
+["3.2 FHIR mapping","Mapping notes per core table; resource id map table","Dev 2 (B1)"],
+["4.1 AI governance","Kill switch per tenant and feature in the gateway; register entries for intake features","Dev 1 (A9)"],
+["6.1 Tenant workflow","Tenant workflow states mapped to system order states","Dev 2 (B2)"]
+];
+document.getElementById('dnt').innerHTML=DN.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<b>'+esc(c)+'</b>':cd(c)}</td>`).join('')}</tr>`).join('');
 const LT={k:'Keep',r:'Rebuild',a:'Add'};
 document.getElementById('lay').innerHTML=L.map(([l,c,d,t])=>`<tr><td><b>${esc(l)}</b></td><td><span class="tag ${c}">${esc(d)}</span></td><td>${esc(t)}</td></tr>`).join('');
 const W=[
-["var(--brown)","A · Platform and security","Developer 1",["A1 Staff access scoped to granted tenants, emergency access logged; Hydra audience mandatory outside local","A2 `GET /me/access` snapshot (permissions + enabled modules); `require_module` folded into `needs()`; branch-scope helper for reads by id","A3 UUIDv7, `concurrency_token` mixin with 409, tenant time-zone helper","A4 Business audit writer in the unit of work, history query API","A5 OTel exporter, tenant_key and correlation_id in logs, Azure Monitor alerts to Teams and email, job heartbeat and failure alerts","A6 Redis cache for access snapshot, settings and reference lists","A7 UI and database tests in CI; dead Alembic line removed","A8 Week 2: wire intake engine ports to the new core with Developer 2"]],
-["#2f7f97","B · Core data and modules","Developer 2",["B1 Patient, order, insurance and directory schema with per-column sealing and blind indexes; review on 16 Dec","B2 Rebuild contacts/patients, orders and coverage: models, repositories, services, API; reuse rule functions","B3 Add the seven missing rules with tests","B4 Shared reference catalogues: HCPCS, ICD, place of service, statuses, order types","B5 Demo seed: two branches, order types, payers, physicians, fee schedules, users in three roles","B6 MySQL mapping specification for the core tables"]],
-["var(--mag)","C · Screens and AI surfaces","Developer 3",["C1 Design tokens, Base UI facades, data grid, query key builder, tenant-safe cache clearing","C2 App shell in classic placement with permission and module driven menu and dashboard cards","C3 Patient, order and insurance screens on the generated client","C4 Intake review queue and review card: low-confidence fields, correction captured","C5 Audit history panel, alert and AI usage widgets on the dashboard","C6 Playwright smoke test of the demo path"]]
+["var(--brown)","A · Platform and security","Developer 1",["A1 Staff access scoped to granted tenants, emergency access logged; Hydra audience mandatory outside local","A2 `GET /me/access` snapshot (permissions + enabled modules); `require_module` folded into `needs()`; branch-scope helper for reads by id","A3 UUIDv7, `concurrency_token` mixin with 409, tenant time-zone helper","A4 Business audit writer in the unit of work, history query API","A5 OTel exporter, tenant_key and correlation_id in logs, Azure Monitor alerts to Teams and email, job heartbeat and failure alerts","A7 UI and database tests in CI; dead Alembic line removed","A8 Week 2: wire intake engine ports to the new core with Developer 2","A9 Feedback service: corrections, hint promotion with golden-set check, problem reports with learn-or-ticket triage to Azure Boards","A10 Usage events for AI tokens, API calls, users and sessions","A6 Redis cache moves to January: not visible in the demo"]],
+["#2f7f97","B · Core data and modules","Developer 2",["B1 Patient, order, insurance and directory schema with per-column sealing and blind indexes; review on 16 Dec","B2 Rebuild contacts/patients, orders and coverage: models, repositories, services, API; reuse rule functions","B3 Add the seven missing rules with tests","B4 Shared reference catalogues: HCPCS, ICD, place of service, statuses, order types","B5 Demo seed: two branches, order types, payers, physicians, fee schedules, users in three roles","B6 MySQL mapping specification for the core tables","B7 Event catalog and reaction registry with two rules: policy added starts eligibility, status change notifies the patient","B8 Audit seed of about 100,000 changes for the history speed check"]],
+["var(--mag)","C · Screens and AI surfaces","Developer 3",["C1 Design tokens, Base UI facades, data grid, query key builder, tenant-safe cache clearing","C2 App shell in classic placement with permission and module driven menu and dashboard cards","C3 Patient, order and insurance screens on the generated client","C4 Intake review queue and review card: low-confidence fields, correction captured","C5 Audit history panel, alert and AI usage widgets on the dashboard","C6 Playwright smoke test of the demo path","C7 Report a problem action on every screen and AI result; assistant panel on the order screen; usage widget"]]
 ];
 document.getElementById('ws').innerHTML=W.map(([c,t,o,items])=>`<div class="card ws" style="--c:${c}"><h3>${esc(t)}</h3><p class="small">${esc(o)}</p><ul>${items.map(i=>`<li>${cd(i)}</li>`).join('')}</ul></div>`).join('');
 const D=['Mo 14','Tu 15','We 16','Th 17','Fr 18','Sa 19','Su 20','Mo 21','Tu 22','We 23','Th 24','Fr 25','Sa 26','Su 27','Mo 28','Tu 29','We 30','Th 31'];
@@ -348,24 +401,31 @@ const G=[
 ["A","A3 UUIDv7, concurrency, time zone",2,5],
 ["A","A4 Business audit writer",5,8],
 ["A","A5 Observability and alerts",6,10],
-["A","A6 Redis cache, A7 CI",9,12],
+["A","A7 CI gates",4,6],
 ["A","A8 Wire intake ports to new core",8,13],
+["A","A9 Feedback, hints, tickets",10,15],
+["A","A10 Usage events",13,15],
 ["B","B1 Core schema design and review",0,3],
 ["B","B2 Rebuild patient, order, insurance",3,10],
 ["B","B3 Missing rules",8,11],
 ["B","B4 Reference catalogues, B5 demo seed",10,13],
 ["B","B6 MySQL mapping spec",12,14],
+["B","B7 Events and two reaction rules",11,14],
+["B","B8 Audit volume seed",13,14],
 ["C","C1 Design system and data layer",0,4],
 ["C","C2 Shell, dynamic menu and cards",3,7],
 ["C","C3 Patient, order, insurance screens",6,11],
 ["C","C4 Intake review queue and card",10,13],
-["C","C5 Audit and alert widgets, C6 smoke test",12,14],
+["C","C5 Audit and alert widgets",12,14],
+["C","C7 Report a problem, assistant, usage",13,15],
+["C","C6 Smoke test of the demo path",15,16],
 ["All","Gate: fax flows into new core",8,9],
-["All","Hardening, rehearsal, demo",14,18]
+["All","Hardening and rehearsal",15,17],
+["All","Demo",17,18]
 ];
 const N=18;
 document.getElementById('rows').innerHTML=G.map(([s,t,a,b])=>`<div class="gr"><span>${esc(t)}</span><div class="track"><i class="${s}" style="left:${a/N*100}%;width:${(b-a)/N*100}%"></i></div></div>`).join('');
-const P=["Staff create a client organization in the staff portal; the database is provisioned and seeded","A client administrator signs in with two-step sign-in","Two users with different roles see different menus and dashboard cards","A fax arrives; the AI reads it and creates the patient, order and insurance policy","Uncertain fields appear on a review card; the user corrects one","The correction is stored and shown applied on the next similar fax","The patient's history shows every change, who made it and when","A forced job failure raises an alert in Teams and on the dashboard","The dashboard shows AI usage for the organization"];
+const P=["Staff create a client organization in the staff portal; the database is provisioned and seeded","A client administrator signs in with two-step sign-in","Two users with different roles see different menus and dashboard cards","A fax arrives; the AI reads it and creates the patient, order and insurance policy","The new policy starts an eligibility check on its own; the order status change emails the patient","Uncertain fields appear on a review card; the user corrects one","The correction is stored and shown applied on the next similar fax","A user reports a wrong result on another screen; it becomes an Azure Boards work item with its context","The patient's history shows every change, who made it and when, answered in a fraction of a second over 100,000 changes","The assistant on the order screen answers a question using only what the user may see","A forced job failure raises an alert in Teams and on the dashboard","The dashboard shows AI tokens, API calls and active users for the organization"];
 document.getElementById('path').innerHTML=P.map(p=>`<li>${esc(p)}</li>`).join('');
 const R=[
 ["Rewiring ports to the new core takes longer than planned","Demo AI path not on new tables","Gate on 22 Dec; fallback keeps existing modules for the AI path"],
@@ -373,15 +433,17 @@ const R=[
 ["OCR and model keys or quotas in the dev subscription","Faxes not read during demo","Confirm Azure Document Intelligence and Azure OpenAI quotas in week 1; recorded fallback run"],
 ["Demo environment not live on Azure","No hosted demo","Decide by 16 Dec: Azure dev environment or a prepared machine running docker compose"],
 ["Scope creep from new requests","Nothing finished","Scope frozen; requests go to the January list"],
+["The built-in-once services and the design-now items added on 12 Dec use the remaining slack","Rehearsal shrinks to 29–30 Dec, or to 30 Dec alone with all 11 design-now items","Redis cache moved to January; each service ships as a first version behind its final interface; cut order if late: assistant panel, then second reaction rule"],
 ["Holiday days and fatigue","Lost days","Plan 25 Dec as a half day; keep 29–31 Dec for rehearsal and buffer"]
 ];
 document.getElementById('risk').innerHTML=R.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
 const LA=[
-["January: finish the foundation",["Split the intake engine into stage services behind its step map","Event catalog, reaction rules and the workflow runtime's first flows (insurance added → eligibility; status change → notify)","Ingestion pipeline and the MySQL loader for patient, order and insurance; per-tenant dry runs and reconciliation","Self-learning: feedback store to evaluation-gated promotion; escalation to a developer ticket","Usage meters for API calls, users and sessions; contracts and caps per tenant","Control-plane screens in the staff portal; credentials screen with rotation","Rate limiting, upload malware scanning, outbound SSRF guard","Document reading benchmark: cloud service versus self-hosted OCR on real faxes"]],
+["January: finish the foundation",["Split the intake engine into stage services behind its step map","Event catalog, reaction rules and the workflow runtime's first flows (insurance added → eligibility; status change → notify)","Ingestion pipeline and the MySQL loader for patient, order and insurance; per-tenant dry runs and reconciliation","Self-learning: automatic evaluation-gated promotion of hints; AI drafts fixes for developer tickets","Redis cache for access snapshot, settings and reference lists","Usage meters for API calls, users and sessions; contracts and caps per tenant","Control-plane screens in the staff portal; credentials screen with rotation","Rate limiting, upload malware scanning, outbound SSRF guard","Document reading benchmark: cloud service versus self-hosted OCR on real faxes"]],
 ["February: pilot and next modules",["First client pilot on patient and order intake with migrated data","Reset the tenant migration chain to a clean baseline before real data, if agreed","Rebuild the next module to the same standard, in priority order","Records archive design; built-in reports and charts beyond the dashboard","Retire the frozen modules as replacements land"]]
 ];
 document.getElementById('later').innerHTML=LA.map(([t,i])=>`<div class="card"><h3>${esc(t)}</h3><ul>${i.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
 const O=[
+["O-12 Design-now items from the capability checklist","Take all 11 in December from the rehearsal buffer; if refused, keep at least read logging, consent ledger, turnaround clock and one intake case for every source","Product owner, 14 Dec"],
 ["Eligibility in the December demo","Show it with the clearinghouse simulator if B2 is on time; otherwise as the next step","Product owner, 16 Dec"],
 ["Demo environment","Azure dev environment; prepared docker compose machine as backup","Team, 16 Dec"],
 ["Cross-module foreign keys for core entities inside a tenant database","Allow for patient, order, insurance and directory; keep port boundaries in code","Architect, 15 Dec"],

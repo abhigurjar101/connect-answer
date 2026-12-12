@@ -13,6 +13,7 @@ Start with [decisions.md](./decisions.md). It records what is decided and what i
 | File | What it is |
 |---|---|
 | [expectations.md](./expectations.md) | What the owner, clients and team expect from the new platform, and the old system's pain points it must fix |
+| [capability-checklist.md](./capability-checklist.md) | What a modern DME platform needs beyond what clients asked: 52 capabilities in must, should and good tiers, with old and new status, timing and sources; 11 marked "design now" |
 | [decisions.md](./decisions.md) | Decision log: taken, open, and who decides |
 | [reviews/2026-12-12-code-review.md](./reviews/2026-12-12-code-review.md) | First full review of the new code: platform, intake, UI, security, rules parity, demo readiness |
 | [modules/patient-order-insurance.md](./modules/patient-order-insurance.md) | Gap analysis and plan for patient, order and insurance intake, the first module rebuilt |

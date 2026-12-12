@@ -101,7 +101,7 @@ footer{font-size:14px;color:var(--soft)}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#today">Where we stand</a><a href="#verdict">The decision</a><a href="#promise">What clients get</a><a href="#how">How we will work</a><a href="#decisions">Decisions</a><a href="#milestones">Milestones</a>
+<a href="#today">Where we stand</a><a href="#verdict">The decision</a><a href="#promise">What clients get</a><a href="#industry">Beyond the asks</a><a href="#how">How we will work</a><a href="#decisions">Decisions</a><a href="#milestones">Milestones</a>
 </nav>
 
 <section class="band" id="today">
@@ -140,9 +140,19 @@ footer{font-size:14px;color:var(--soft)}
 </div>
 </div>
 
-<h3 style="margin-top:28px">How each area scores today</h3>
+<h3 style="margin-top:28px">Two different scores: what is built, and how ready it is for what clients expect</h3>
+<p>A high score on the first list does not mean the platform is ready. It means the base the blueprint asked for is well built. Measured against what our clients and the product owner expect, the platform is at the start of its journey.</p>
+<div class="two">
+<div>
+<h3>Built against the blueprint</h3>
 <div class="score" id="score"></div>
-<p class="small">Scores are our judgement from the code review, out of 10.</p>
+</div>
+<div>
+<h3>Ready against client expectations</h3>
+<div class="score" id="score2"></div>
+</div>
+</div>
+<p class="small">Scores are our judgement from the code review, out of 10. The expectations list covers only the items raised so far; the full set is larger. Items marked * are industry must-haves from our capability checklist that clients have not raised yet.</p>
 </div>
 </section>
 
@@ -180,7 +190,29 @@ footer{font-size:14px;color:var(--soft)}
 </div>
 </section>
 
-<section class="band alt" id="how">
+<section class="band alt" id="industry">
+<div class="in">
+<h2>Beyond what has been asked: what a modern DME platform must have</h2>
+<p>Clients have not asked for these yet, but competitors already show them, or regulation and payers expect them. We checked them against the old app, the new code and current US rules. 52 capabilities in all: 27 must, 18 should, 7 good to have. Most of them are missing in the old app.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Area</th><th>Must have (examples)</th><th>Must</th><th>Should</th><th>Good</th></tr></thead>
+<tbody>
+<tr><td><b>Compliance and trust</b></td><td>A log of who viewed each patient record, not only who changed it; a consent and do-not-contact record before any AI call or text; the state-required notice when AI writes to a patient; screening doctors and staff against Medicare enrollment and exclusion lists; retention and legal hold</td><td>8</td><td>3</td><td>0</td></tr>
+<tr><td><b>Intake to cash</b></td><td>A 48-hour clock on every order; a documentation check against each payer's rules before delivery; current prior authorization code lists; the patient's cost known before delivery; resupply to Medicare timing rules; proof of delivery; CPAP usage tracking</td><td>9</td><td>5</td><td>0</td></tr>
+<tr><td><b>Connecting with others</b></td><td>Electronic orders from doctors' systems, not only fax; a data model that speaks the national FHIR standard, which payers must use for prior authorization from January 2027</td><td>2</td><td>2</td><td>0</td></tr>
+<tr><td><b>AI</b></td><td>A register of every AI feature with an owner, accuracy target and an off switch per client; the evidence behind every AI-filled value; accuracy shown per client</td><td>3</td><td>3</td><td>4</td></tr>
+<tr><td><b>Patients and referral sources</b></td><td>A portal for doctors to order, sign and track; electronic signatures</td><td>2</td><td>2</td><td>1</td></tr>
+<tr><td><b>Running the service</b></td><td>Client configuration without code; switching features on per client; full data export when a client leaves</td><td>3</td><td>3</td><td>2</td></tr>
+</tbody>
+</table>
+</div>
+<p style="margin-top:14px"><b>Built in now, completed later.</b> 11 of the must items change how patient and order data is stored. If we skip them now, intake would be reopened later. So December adds their place in the data and the services, and the full behaviour follows module by module. This uses about 4–6 developer-days of the rehearsal buffer and needs your agreement.</p>
+<p class="small">Full list with reasons and sources: <code>AIDocs/12-Modernization/capability-checklist.md</code>. Regulatory items are our reading of current rules, not legal advice.</p>
+</div>
+</section>
+
+<section class="band" id="how">
 <div class="in">
 <h2>How we will work: foundation first, small steps, AI-assisted with guardrails</h2>
 <div class="two">
@@ -188,6 +220,7 @@ footer{font-size:14px;color:var(--soft)}
 <h3>Order of work</h3>
 <ul>
 <li><b>Foundation first.</b> Security, data standards, audit, monitoring and the AI services are completed before modules depend on them, so nothing is rewritten halfway.</li>
+<li><b>Built in once.</b> Everything patient and order intake touches (audit trail, learning from corrections, problem reporting, alerts, events, usage metering, permissions) is wired in from the first version. Later releases make each service deeper without reopening intake.</li>
 <li><b>Patient, order and insurance next.</b> They are the centre of the product; every later module builds on them.</li>
 <li><b>One module at a time after that,</b> each meeting the same quality bar before it is called done.</li>
 </ul>
@@ -206,7 +239,7 @@ footer{font-size:14px;color:var(--soft)}
 </div>
 </section>
 
-<section class="band" id="decisions">
+<section class="band alt" id="decisions">
 <div class="in">
 <h2>Decisions taken, and the ones still open</h2>
 <div class="two">
@@ -227,11 +260,11 @@ footer{font-size:14px;color:var(--soft)}
 </div>
 </section>
 
-<section class="band alt" id="milestones">
+<section class="band" id="milestones">
 <div class="in">
 <h2>Milestones</h2>
 <div class="ms">
-<div class="m"><b>End of December</b>Live demonstration on the new platform: sign-in, permission-driven menus and dashboard, patient, order and insurance intake from fax with AI review and correction.</div>
+<div class="m"><b>End of December</b>Live demonstration on the new platform: sign-in, permission-driven menus and dashboard, patient, order and insurance intake from fax with AI review, a correction the system learns from, a reported problem that becomes a developer ticket, the full audit history, an alert, and AI usage per client.</div>
 <div class="m"><b>January</b>Remaining foundation services, moving existing client data, self-learning, alerts and usage meters completed and hardened.</div>
 <div class="m"><b>February</b>First client pilot on patient and order intake; next modules begin to the same standard.</div>
 </div>
@@ -247,7 +280,10 @@ footer{font-size:14px;color:var(--soft)}
 {
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const score=[["Platform foundation",8],["Sign-in and security",7],["Business rules",7],["Intake AI",7],["Patient and order data design",3],["Screens and user experience",3],["Monitoring and alerts",2],["Moving existing data",1]];
-document.getElementById('score').innerHTML=score.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><div class="bar"><i class="${v<4?'hi':''}" style="width:${v*10}%"></i></div><b>${v}/10</b></div>`).join('');
+const score2=[["Qualification against LCDs",5],["Document reading",5],["Eligibility and benefits",5],["AI intake, end to end (all 12 steps)",4],["Prior authorization",4],["Audit trail",3],["AI across the product",3],["Permission-driven screens",3],["Self-learning from feedback",2],["Alerts before users notice",2],["Events that trigger follow-up",2],["Patient consent and AI notices *",2],["Usage meters and contracts",2],["Built-in reports",2],["48-hour turnaround measured on every order *",1],["Data ingestion and archive",1],["Report a problem, get it fixed",0]];
+const bars=a=>a.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><div class="bar"><i class="${v<4?'hi':''}" style="width:${v*10}%"></i></div><b>${v}/10</b></div>`).join('');
+document.getElementById('score').innerHTML=bars(score);
+document.getElementById('score2').innerHTML=bars(score2);
 const T={a:['t1','In place'],d:['t3','December'],n:['t2','Next phase']};
 const pr=[
 ["Secure sign-in and permissions everywhere","Each person sees only what their role allows, in menus, dashboard cards, screens and AI answers","d"],
@@ -260,15 +296,17 @@ const pr=[
 ["Client set-up from a control panel","New client databases are created automatically today; full staff screens for set-up and maintenance follow","n"],
 ["Usage meters and contracts","AI tokens, API calls, users and sessions measured per client and tied to its agreement; AI token metering already exists","n"],
 ["Moving existing client data","A tested route from today's database into the new one, client by client","n"],
-["Events that trigger follow-up work","A new insurance starts its checks; a status change notifies the patient or doctor","n"],
+["Events that trigger follow-up work","A new insurance starts its checks; a status change notifies the patient or doctor. December shows the first rules; more follow","d"],
+["Report a problem, get it fixed","Any user can flag a wrong result on any screen; the system learns from it or raises a ticket for the developers with the context attached","d"],
+["AI on every screen","An assistant and insights on patient and order screens in December, the rest of the product as each module is rebuilt","d"],
 ["Lower-cost document reading","Reading faxes, including handwriting, with less reliance on paid AI models","n"],
 ["Records archive","Older records moved aside to keep the system fast, retrievable on demand","n"],
 ["Modern, familiar screens","Same layout staff know, cleaner design, AI help on the screen","d"]
 ];
 document.getElementById('promises').innerHTML=pr.map(([a,b,s])=>`<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td><span class="tag ${T[s][0]}">${T[s][1]}</span></td></tr>`).join('');
-const taken=["Keep the new platform and its project; do not start over","Rebuild patient, order, insurance and fax intake on a properly designed database, reusing the existing rules and intake AI","Foundation work comes before module work","The December demonstration covers patient, order and insurance intake; the AI employee waits","Screens keep the old layout with a modern look; permissions drive menus and dashboard cards","Client set-up and maintenance live in the staff portal; client administrators stay in the main application","Converted modules beyond patient and order are frozen and rebuilt later to the same standard","Demonstrations use demonstration data, never real patient records"];
+const taken=["Keep the new platform and its project; do not start over","Rebuild patient, order, insurance and fax intake on a properly designed database, reusing the existing rules and intake AI","Foundation work comes before module work","Every service intake touches (audit, learning, problem reporting, alerts, events, metering, permissions) is wired in from the first version so intake is never reopened","The December demonstration covers patient, order and insurance intake; the AI employee waits","Screens keep the old layout with a modern look; permissions drive menus and dashboard cards","Client set-up and maintenance live in the staff portal; client administrators stay in the main application","Converted modules beyond patient and order are frozen and rebuilt later to the same standard","Demonstrations use demonstration data, never real patient records"];
 document.getElementById('taken').innerHTML=taken.map(t=>`<li>${esc(t)}</li>`).join('');
-const open=[["Is the eligibility check part of the December demonstration, or shown as the next step?","Product owner"],["Which document-reading approach to fund: cloud service only, or our own models on a modest GPU server","Product owner, architect"],["Where alerts go: Teams, email, SMS, and who is on call","Project manager"],["Which client pilots first in February","Product owner"],["The three developers dedicated to this work, and who owns each area","Project manager"],["Policy for staff emergency access to client data","Product owner, security"],["Usage limits and pricing per client agreement","Product owner"]];
+const open=[["Accept the must, should and good tiers, and spend 4–6 developer-days of the December buffer on the 11 built-in-now items","Product owner, 14 Dec"],["Is the eligibility check part of the December demonstration, or shown as the next step?","Product owner"],["Which document-reading approach to fund: cloud service only, or our own models on a modest GPU server","Product owner, architect"],["Where alerts go: Teams, email, SMS, and who is on call","Project manager"],["Which client pilots first in February","Product owner"],["The three developers dedicated to this work, and who owns each area","Project manager"],["Policy for staff emergency access to client data","Product owner, security"],["Usage limits and pricing per client agreement","Product owner"]];
 document.getElementById('open').innerHTML=open.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('');
 }
 </script>

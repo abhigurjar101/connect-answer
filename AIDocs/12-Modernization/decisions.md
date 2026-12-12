@@ -16,6 +16,8 @@ Numbered `D-NN` to keep them apart from the blueprint adoption decisions `D1`–
 | D-08 | 2026-12-12 | Converted modules outside patient, order and insurance, and the Classic UI, are frozen and rebuilt later to the same standard. | They copy the old system and were never reviewed piece by piece. | Review; pending owner approval |
 | D-09 | 2026-12-12 | Demonstrations use demonstration data only, never real patient records. | PHI. | Team |
 | D-10 | 2026-12-12 | Small reviewed pull requests, CI gates for backend, database and UI, no new file over 800 lines. | A single 922k-line commit could not be reviewed. | Team |
+| D-11 | 2026-12-12 | Built in once: every service a module touches gets its final interface and a first working version before or with that module. For intake in December that means the audit trail, learning from corrections, problem reporting with learn-or-ticket triage, alerts and tracing, events and reactions, the AI gateway and assistant, usage meters, permissions and scoping, and data safety. Later releases deepen each service behind the same interface. | Shipping intake without them means reopening and reworking intake to wire them in later. | Product owner |
+| D-12 | 2026-12-12 | Report two scores: built against the blueprint, and ready against client expectations. | A high blueprint score was being read as "the platform is ready". | Product owner |
 
 ## Open
 
@@ -31,6 +33,7 @@ Numbered `D-NN` to keep them apart from the blueprint adoption decisions `D1`–
 | O-08 | Which client pilots in February | | Product owner | January |
 | O-09 | The three developers and their areas | | Project manager | 2026-12-13 |
 | O-10 | Usage limits and pricing per client agreement | | Product owner | January |
+| O-12 | Design-now items from the [capability checklist](./capability-checklist.md): 11 must items that change the December schema or interfaces | Take all 11 from the rehearsal buffer (4–6 developer-days); at minimum PHI read logging, consent ledger, turnaround clock, one intake case for every source. | Product owner | 14 Dec |
 | O-11 | AI providers beyond Azure OpenAI for non-PHI work (Anthropic is used today for outreach and concierge) | Keep PHI on Azure OpenAI in our subscription; allow others for non-PHI with a vendor and BAA check (ADR-010). | Product owner | January |
 
 ## Blueprint documentation fixes to make

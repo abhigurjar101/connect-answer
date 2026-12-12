@@ -6,6 +6,58 @@
 
 Keep the repository and the platform. Rebuild patient, order, insurance and fax intake in place on a relational schema, reusing the domain rule functions and the intake AI logic. Freeze the other converted modules and the Classic UI. Confidence about 80%; the main uncertainty is the timeline, not the direction.
 
+## Two scores
+
+The scores below are out of 10 and come from the review. They measure different things. Do not read the first list as readiness.
+
+| Built against the blueprint | Score | Ready against client expectations | Score |
+|---|---|---|---|
+| Platform foundation | 8 | Qualification against LCDs | 5 |
+| Sign-in and security | 7 | Document reading | 5 |
+| Business rules | 7 | Eligibility and benefits | 5 |
+| Intake AI | 7 | AI intake, end to end (all 12 steps) | 4 |
+| Patient and order data design | 3 | Prior authorization | 4 |
+| Screens and user experience | 3 | Audit trail | 3 |
+| Monitoring and alerts | 2 | AI across the product | 3 |
+| Moving existing data | 1 | Permission-driven screens | 3 |
+| | | Self-learning from feedback | 2 |
+| | | Alerts before users notice | 2 |
+| | | Events that trigger follow-up | 2 |
+| | | Patient consent and AI notices * | 2 |
+| | | Usage meters and contracts | 2 |
+| | | Built-in reports | 2 |
+| | | 48-hour turnaround measured on every order * | 1 |
+| | | Data ingestion and archive | 1 |
+| | | Report a problem, get it fixed | 0 |
+
+The expectations list covers only the items raised so far ([expectations.md](../expectations.md)); the full set is larger. December raises the intake-related rows to first working versions under decision D-11.
+
+Changes to the list:
+- **Client set-up (control plane)** is not scored here. It stays in the staff portal, as in the old system.
+
+**AI intake, end to end: 4.** This row is the roll-up of the 12 steps in "When intake is complete":
+- 2 steps exist: receiving and classifying the document, and matching the patient.
+- 8 are partial.
+- 2 are missing: patient cost with ABN, and the hand-off with the turnaround clock stopped.
+
+The AI reading itself is strong (intake AI scores 7 against the blueprint). The score is held down by the steps around it.
+
+Three core intake rows. Qualification, eligibility and prior authorization are the core of complete intake. See "When intake is complete" in [the module note](../modules/patient-order-insurance.md).
+
+- **Eligibility and benefits: 5.**
+  - **Exists:** Availity and DigiDMS eligibility adapters (`integrations/eligibility`), Availity and Optum clearinghouse adapters, and coverage eligibility services and routes. The same-or-similar check runs through a browser agent on the DME portal (`integrations/dme/bonafide.py`). A simulator is available.
+  - **Missing:** the benefit detail is cut to 4 figures, so there is no remaining deductible or coinsurance for a patient cost estimate. Also missing: primary and secondary order, a re-check before delivery, and proof against live payers. The adapters have not been run against live payers in this review.
+- **Qualification against LCDs: 5.**
+  - **Exists:** `modules/intake/domain/lcd_seeds.py` seeds questions for 6 Medicare LCDs: L33370, L33718, L33788, L33797, L33820, L33822. That covers nebulizers, PAP, manual wheelchairs, oxygen, hospital beds and glucose monitors. The questions include the written order, face-to-face and refill evidence. There is also an LCD version check (`domain/lcd.py`), the rules studio and diagnosis mapping.
+  - **Missing:** other LCDs, such as orthoses, support surfaces and CGM supplies. Also commercial and Medicare Advantage policies, and automatic LCD updates.
+- **Prior authorization: 4.**
+  - **Exists:** authorizations with lines, usage and log, and `decide_authorization`.
+  - **Missing:** the CMS required list and probationary list kept current, the Medicare exemption (old rule 36), the guard against cancelling an authorization linked to an open order (old rule 38), and electronic submission to payers.
+
+Items marked * are industry must-haves from the [capability checklist](../capability-checklist.md) that clients have not raised yet:
+- **Patient consent and AI notices** (1.2, 1.3): 2. Consent fragments exist in contacts, messaging and outreach; there is no single ledger and no state AI notice.
+- **48-hour turnaround measured on every order** (2.1): 1. A few `due_at` fields exist; there is no clock, stage timers or breach view.
+
 ## History and size
 
 - 61 commits since 2026-11-12, almost all by one developer, AI-assisted.
