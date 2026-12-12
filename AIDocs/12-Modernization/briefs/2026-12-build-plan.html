@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Answer AI build plan</title>
+<meta name="claude:search" content="Engineering plan for the Connect Answer AI platform: code review findings with file references, the keep-rebuild-add decision per layer, the patient order and insurance schema redesign, three parallel workstreams, a day-by-day December schedule shown as a Gantt chart, definition of done, guardrails, risks and the January to February backlog.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef1);--soft:light-dark(#4a5a63,#a9bcc4);--sea:light-dark(#bfe3ee,#163342);--sea2:light-dark(#e3f2f6,#122a36);--brown:light-dark(#a8551b,#e19a62);--mag:light-dark(#d6127e,#ff5fae);--line:light-dark(#d9dccd,#25404d);--card:light-dark(#ffffff,#11252f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(26px,3.5vw,54px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1200px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,48px);line-height:1.05;margin:0 0 16px}
+h2{font-weight:800;font-size:clamp(23px,2.8vw,30px);line-height:1.12;margin:0 0 12px}
+h3{font-weight:800;font-size:18px;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:74ch}
+code{font-family:"Overpass Mono",ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere;background:var(--sea2);padding:1px 4px;border-radius:4px}
+.hero{background:var(--sea)}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,52px);align-items:center}
+@media(max-width:900px){.hero .in{grid-template-columns:minmax(0,1fr)}}
+.lead{font-size:18px}
+nav.scroll{display:flex;gap:6px 18px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-size:15px}
+nav a{color:var(--ink);text-decoration:none;white-space:nowrap;padding:8px 0}
+nav a:hover,nav a:focus-visible{color:var(--mag)}
+.scroll{overflow-x:auto}
+figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+svg{max-width:100%;height:auto;display:block}
+.alt{background:var(--sea2)}
+ul,ol{margin:0;padding-left:20px}li{margin:4px 0;max-width:74ch}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:800}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.k{background:var(--sea);color:var(--ink)}.r{background:var(--brown);color:#fff}.a{background:var(--mag);color:#fff}
+.hi{color:var(--mag);font-weight:800}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h3{margin-top:0}
+.gantt{min-width:720px}
+.gh,.gr{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:center;gap:10px}
+.gh{font-size:12.5px;color:var(--soft);margin-bottom:4px}
+.days{display:grid;grid-template-columns:repeat(18,minmax(0,1fr))}
+.days span{text-align:center;border-left:1px solid var(--line)}
+.days span.we{background:var(--sea2)}
+.gr{padding:4px 0;border-top:1px solid var(--line);font-size:14px}
+.track{position:relative;height:22px}
+.track i{position:absolute;top:3px;height:16px;border-radius:5px;background:var(--brown)}
+.track i.A{background:var(--brown)}.track i.B{background:#2f7f97}.track i.C{background:var(--mag)}.track i.All{background:var(--ink)}
+.lg{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:10px 0}
+.lg span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.small{font-size:14px;color:var(--soft)}
+.ws{border-top:5px solid var(--c)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="in">
+<div>
+<p class="small">Engineering plan · Connect Answer AI · 12 December 2026 · For the development team</p>
+<h1>Keep the platform, rebuild the patient, order and insurance core, demo by 28 December</h1>
+<p class="lead">Three developers, three workstreams, one frozen scope. The platform stays and gets its gaps closed. Patient, order and insurance are rebuilt in place on a relational schema behind the ports the intake engine already uses, so the intake AI keeps working while its storage is replaced underneath it.</p>
+<p><b>Gate:</b> on Tuesday 22 December we decide go or fallback for the demo (see <a href="#risks">risks</a>).</p>
+</div>
+<figure>
+<svg viewBox="0 0 560 330" role="img" aria-label="The intake engine calls patient, order and insurance through ports wired in the hosts. The new core modules implement the same ports on a new relational schema, so the engine does not change for the demo.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Overpass,sans-serif" fill="currentColor" font-size="13">
+<rect x="20" y="20" width="200" height="70" rx="9" fill="var(--card)" stroke="currentColor"/>
+<text x="120" y="50" text-anchor="middle" font-weight="800">Intake engine (kept)</text>
+<text x="120" y="70" text-anchor="middle" font-size="12">AI reading, review, retries</text>
+<rect x="20" y="130" width="200" height="56" rx="9" fill="var(--sea)" stroke="currentColor"/>
+<text x="120" y="156" text-anchor="middle" font-weight="800">Ports in hosts/*.py</text>
+<text x="120" y="174" text-anchor="middle" font-size="12">same signatures</text>
+<line x1="120" y1="90" x2="120" y2="128" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="128" y="114" font-size="12">calls</text>
+<rect x="300" y="20" width="240" height="166" rx="9" fill="var(--brown)" opacity=".13" stroke="var(--brown)" stroke-width="2"/>
+<text x="420" y="46" text-anchor="middle" font-weight="800">Rebuilt core modules</text>
+<text x="420" y="74" text-anchor="middle">patients / contacts</text>
+<text x="420" y="96" text-anchor="middle">orders</text>
+<text x="420" y="118" text-anchor="middle">coverage (insurance)</text>
+<text x="420" y="146" text-anchor="middle" font-size="12">domain rule functions reused</text>
+<text x="420" y="166" text-anchor="middle" font-size="12">new repos, services, API</text>
+<line x1="222" y1="158" x2="298" y2="120" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="232" y="128" font-size="12">implemented by</text>
+<rect x="300" y="226" width="240" height="84" rx="9" fill="var(--sea)" stroke="currentColor"/>
+<text x="420" y="254" text-anchor="middle" font-weight="800">New relational schema</text>
+<text x="420" y="274" text-anchor="middle" font-size="12">typed columns, FKs, PHI sealed per column</text>
+<text x="420" y="292" text-anchor="middle" font-size="12">blind indexes, unique legacy ids</text>
+<line x1="420" y1="188" x2="420" y2="224" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="20" y="226" width="200" height="84" rx="9" fill="var(--mag)" opacity=".13" stroke="var(--mag)" stroke-width="2"/>
+<text x="120" y="254" text-anchor="middle" font-weight="800">New screens</text>
+<text x="120" y="274" text-anchor="middle" font-size="12">classic layout, new design system</text>
+<text x="120" y="292" text-anchor="middle" font-size="12">generated client only</text>
+<line x1="222" y1="268" x2="298" y2="190" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)" stroke-dasharray="4 3"/>
+<text x="236" y="222" font-size="12">API</text>
+</g>
+</svg>
+<figcaption>Rebuilding behind the existing ports keeps the intake AI working through the swap; the engine is split into stage services in January.</figcaption>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#evidence">Evidence</a><a href="#findings">Findings</a><a href="#layers">Keep, rebuild, add</a><a href="#schema">Core schema</a><a href="#streams">Workstreams</a><a href="#schedule">Schedule</a><a href="#demo">Demo path</a><a href="#done">Definition of done</a><a href="#risks">Risks</a><a href="#after">January–February</a><a href="#open">Open decisions</a>
+</nav>
+
+<section class="band" id="evidence">
+<div class="in">
+<h2>Evidence: the review ran the checks and read the code</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Check</th><th>Result</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Ruff, import-linter</td><td>Clean; 147 of 147 contracts kept</td><td>Module boundaries are enforced in CI</td></tr>
+<tr><td>Pyright (strict)</td><td>0 errors</td><td>After <code>uv sync --all-packages --group dev</code></td></tr>
+<tr><td>Pytest</td><td>4,524 passed, 471 skipped</td><td>Skipped are database tests: no <code>CONNECT_TEST_DATABASE_URL</code> locally</td></tr>
+<tr><td>main-web <code>tsc</code>, ESLint</td><td>Clean</td><td>Vitest: 60 of 359 failed on this machine (Node 26, jsdom storage); not in CI</td></tr>
+<tr><td>Size</td><td>~522k lines source, 64k tests, 240k TS (half generated)</td><td>Commit <code>d2478181</code> (10 Dec) added 921,816 lines in 2,474 files</td></tr>
+<tr><td>Rules parity (.NET vs Python)</td><td>39 of 43 present; 22 same or better, 17 different, 4 missing</td><td>Patient, order, insurance and fax intake rules</td></tr>
+<tr><td>Schema parity</td><td>~45% of ~750 legacy columns have a home; 15–20% typed</td><td>Legacy source: <code>DBManagement/BaseDB/BASE_DDL.sql</code> (791 tables)</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="findings">
+<div class="in">
+<h2>Findings that shape the plan</h2>
+<p>Paths are under <code>backend/src/connect/</code> unless shown otherwise.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Severity</th><th>Finding</th><th>Where</th><th>Plan item</th></tr></thead>
+<tbody id="find"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="layers">
+<div class="in">
+<h2>Keep, rebuild, add: the decision per layer</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Layer</th><th>Decision</th><th>Detail</th></tr></thead>
+<tbody id="lay"></tbody>
+</table>
+</div>
+<h3>Rules for frozen code</h3>
+<ul>
+<li>Classic UI (<code>ui/apps/main-web/src/classic</code>, 81k lines) and the converted modules billing, inventory, scheduling, payables, outreach, resupply, compliance, crm and the rest: no new features. Bug fixes only if a demo path needs them.</li>
+<li>The branch <code>origin/intake-employee-plan-and-next-steps</code> is a reference source for intake screens, not a merge target: its migration chain diverges from <code>main</code>.</li>
+<li>Old modules are deleted once their rebuilt replacement passes the definition of done.</li>
+</ul>
+</div>
+</section>
+
+<section class="band alt" id="schema">
+<div class="in">
+<h2>The patient, order and insurance schema: relational first, PHI sealed per column</h2>
+<div class="cols">
+<div class="card">
+<h3>Design principles</h3>
+<ul>
+<li>Business fields are typed columns: dates are <code>date</code>/<code>timestamptz</code>, money is <code>numeric(12,2)</code>, statuses are FK to reference lists.</li>
+<li>Only PHI is sealed, one column at a time, with a blind index where equality search is needed (member id, DOB + last name).</li>
+<li>Diagnoses are rows: <code>order_diagnosis</code> and <code>order_item_diagnosis</code>, so ICD and LCD checks run in SQL.</li>
+<li>The ordering physician is a FK to the directory, not text. Inside one tenant database, FKs across modules are allowed for the core entities.</li>
+<li>Order status and workflow keep the legacy richness: a tenant workflow table mapped to a small set of system states.</li>
+<li>Every migrated table has <code>legacy_id</code> with a unique index per kind.</li>
+<li>UUIDv7 keys, <code>concurrency_token</code> on every mutable root, created/modified columns on every table including items.</li>
+</ul>
+</div>
+<div class="card">
+<h3>Core tables to design</h3>
+<ul>
+<li>Patient: <code>patient</code>, <code>patient_address</code>, <code>patient_contact</code>, emergency contact, consent.</li>
+<li>Insurance: <code>payer</code>, <code>patient_policy</code> (priority, dates, subscriber), <code>order_policy</code>, <code>authorization</code> + lines.</li>
+<li>Order: <code>order</code>, <code>order_item</code> (product FK, HCPCS, modifiers, quantity, price), <code>order_diagnosis</code>, <code>order_status_history</code>, document links.</li>
+<li>Directory: <code>physician</code>, <code>facility</code>, <code>branch</code>.</li>
+<li>Reference: order type, status, workflow, place of service, reasons; HCPCS and ICD from a shared catalogue.</li>
+</ul>
+<h3>Dropped from legacy</h3>
+<p>About 25–30% of in-scope columns: <code>SYNC_*</code>, <code>AIRVIEW_*</code>, <code>CUSTOM1</code>, repeated company, version and migration columns, duplicated contact and authorization fields, the 30-column benefit grid (kept as an eligibility result).</p>
+</div>
+<div class="card">
+<h3>Rules carried over and to add</h3>
+<p>Reused as they are: <code>match_patient</code>, <code>is_duplicate</code>, <code>clean_person</code>, <code>clean_items</code>, <code>price</code>/<code>fee_line</code>, <code>decide_order_type</code>, <code>decide_authorization</code>, <code>check_overlap</code>, <code>check_benefit_order</code>, insurance <code>defaults</code>/<code>choose</code>, <code>branch_choice</code>, the checks registry.</p>
+<p>Missing, to add: policy capture and dedupe from fax (#33), policy shortening updates orders (#30), auth cancel guard on open orders (#38), Medicare prior-auth exemption (#36), tenant default order type (#13), fax quantity on items (#14), payer match self-pay fallback (#32).</p>
+</div>
+</div>
+<p class="small" style="margin-top:14px">MySQL to Postgres migration: the mapping specification is written in December alongside the schema; the loader itself is built in January on the ingestion pipeline, because sealing has to go through the services.</p>
+</div>
+</section>
+
+<section class="band" id="streams">
+<div class="in">
+<h2>Three workstreams, one developer each, AI agents inside each stream</h2>
+<div class="cols" id="ws"></div>
+<p class="small" style="margin-top:12px">The original author reviews every intake change; the engine is too large for anyone else to change safely alone.</p>
+</div>
+</section>
+
+<section class="band alt" id="schedule">
+<div class="in">
+<h2>Schedule: 14 to 31 December</h2>
+<p>Extended hours and weekend days are assumed; 25 December is planned as a half day. Each bar is one task; colour is the owning stream.</p>
+<div class="lg"><span style="--c:var(--brown)">A Platform</span><span style="--c:#2f7f97">B Core data</span><span style="--c:var(--mag)">C Screens</span><span style="--c:var(--ink)">Whole team</span></div>
+<div class="scroll">
+<div class="gantt">
+<div class="gh"><span></span><div class="days" id="days"></div></div>
+<div id="rows"></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="demo">
+<div class="in">
+<h2>The demo path every task serves</h2>
+<ol id="path"></ol>
+<p class="small" style="margin-top:10px">Demonstration data only. Fax input from the built-in simulator or a test mailbox.</p>
+</div>
+</section>
+
+<section class="band alt" id="done">
+<div class="in">
+<h2>Definition of done and guardrails</h2>
+<div class="cols">
+<div class="card">
+<h3>A change is done when</h3>
+<ul>
+<li>Lint, pyright strict, import contracts, unit and database tests pass in CI.</li>
+<li>UI typecheck, lint and tests run in CI and pass.</li>
+<li>Every new route declares <code>needs(code, level)</code>, checks branch scope on reads by id, and returns 409 on a stale <code>concurrency_token</code>.</li>
+<li>Writes to core entities produce audit entries; no PHI in logs or events.</li>
+<li>OpenAPI regenerated and the Orval client updated; no hand-written API types or <code>apiCall</code> paths in new screens.</li>
+<li>Rules ported from legacy have a test that names the legacy rule.</li>
+</ul>
+</div>
+<div class="card">
+<h3>Guardrails</h3>
+<ul>
+<li>Pull requests under about 1,500 changed lines, generated files excluded; one reviewer minimum.</li>
+<li>No file over 800 lines in new code (CI check).</li>
+<li>No commit straight to <code>main</code>; short-lived branches.</li>
+<li>AI agents work from a written task with acceptance tests; a person reviews every merge.</li>
+<li>Migrations reviewed by a second developer; touching audit, identity or permissions needs the security reviewer.</li>
+<li>Scope is frozen until 28 December; new asks go to the January list.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="risks">
+<div class="in">
+<h2>Risks and the 22 December gate</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Risk</th><th>Effect</th><th>Response</th></tr></thead>
+<tbody id="risk"></tbody>
+</table>
+</div>
+<p style="margin-top:14px"><span class="hi">Gate, 22 December:</span> a fax must flow through the engine into the new patient, order and insurance tables in the dev environment. If it does not, the demo shows the AI intake from the existing modules and the new core through its own screens, and the wiring finishes in the first week of January.</p>
+</div>
+</section>
+
+<section class="band alt" id="after">
+<div class="in">
+<h2>January to February: the rest of the foundation, then the pilot</h2>
+<div class="cols" id="later"></div>
+</div>
+</section>
+
+<section class="band" id="open">
+<div class="in">
+<h2>Open technical decisions</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Decision</th><th>Recommendation</th><th>By</th></tr></thead>
+<tbody id="od"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cd=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+const F=[
+["Critical","Staff principals skip every tenant and permission check","`platform/auth/principal.py:21`, `platform/auth/permissions.py:116`, `platform/security/policies.py:25`","A1"],
+["High","No branch or record scoping on reads by id; orders and intake unscoped","`modules/orders/api/action_routes.py:421`, `modules/contacts/application/contacts.py:203`","A2"],
+["High","Module and plan gating never enforced (`require_module` unused)","`platform/security/policies.py:20`","A2"],
+["High","No optimistic concurrency; background pass can overwrite a person's save","`modules/intake/infrastructure/repository.py:1701`","A3, B2"],
+["High","Patient and order business data inside sealed JSON; dates as text; diagnoses not relational","`modules/orders/infrastructure/models.py`, `t_0025_orders.py`","B1"],
+["High","Field change trail written inside the transaction; misses ~600 Core/SQL writes","`platform/persistence/change_trail.py:157`","A4"],
+["High","Intake `Engine` class is 10,533 lines with ~250 methods","`modules/intake/application/engine.py`","January split"],
+["Medium","Hydra audience check optional and off by default","`platform/config/settings.py:88`","A1"],
+["Medium","Members cannot read their own permissions, so the UI shows everything","`ui/apps/main-web/src/classic/shell/access.ts:28`","A2, C2"],
+["Medium","Tracing has no exporter; logs lack tenant_key and correlation_id","`platform/observability/telemetry.py:12`, `hosts/api/app.py:304`","A5"],
+["Medium","IDs are UUIDv4","`platform/common/ids.py:7`","A3"],
+["Medium","UTC or server dates in billing and scheduling","`modules/billing/application/claims.py:254`","A3 (core), January (rest)"],
+["Medium","Tenant switch leaves old tenant data in the query cache","`ui/packages/cache-policy/src/index.ts:66`","C1"],
+["Medium","633 hand-written API calls and 1,046 hand-written types next to the generated client","`ui/apps/main-web/src/features/*/api.ts`","C1 rule"],
+["Medium","Redis adapter exists but nothing uses it; settings, permissions, reference read per request","`integrations/cache/redis.py`","A6"],
+["Medium","UI checks not in CI; database tests not run in CI","`azure-pipelines.yml`","A7"],
+["Low","Dead Alembic line still wired; immutability check guards it","`backend/alembic.ini:2`, `scripts/compliance/check-migrations-immutable.sh:5`","A7"],
+["Low","No demo seed; new tenants start empty","`database/*/seed_data/`","B5"]
+];
+document.getElementById('find').innerHTML=F.map(([s,f,w,p])=>`<tr><td><span class="tag ${s==='Critical'?'a':s==='High'?'r':'k'}">${esc(s)}</span></td><td>${cd(f)}</td><td>${cd(w)}</td><td>${esc(p)}</td></tr>`).join('');
+const L=[
+["Tenancy, persistence, provisioner, migrations runner","k","Keep","Close gaps: UUIDv7, concurrency base, tenant time helper, dead Alembic line removed"],
+["Sign-in (Hydra, BFF, MFA, passkeys), route RBAC","k","Keep","Fix staff scoping, audience, add /me snapshot, module gating, branch scope"],
+["Audit chain, field encryption, outbox, jobs, scheduler","k","Keep","Business audit capture moves out of the flush hook to an explicit unit-of-work writer"],
+["Deploy, IaC, CI","k","Keep","Add UI and database tests to CI"],
+["AI services: metered model wrapper, golden-set evaluation, copilot","k","Keep","Add prompt and model registry, generic review card, feedback store"],
+["Patient, order, insurance modules","r","Rebuild in place","New schema, repositories, services and API; domain rule functions reused; same ports"],
+["Intake engine","k","Keep for demo","Rewired to new core through ports; split into stage services in January"],
+["UI foundation: workspace, packages, api-client, generated contracts, BFF sign-in","k","Keep","Add design tokens, Base UI facades, data-grid adoption, query key builder"],
+["Patient, order, insurance, intake and dashboard screens","r","Rebuild","Classic placement, new design system, permission-driven nav and cards"],
+["Observability and alerting","a","Add","OTel export to Application Insights, log context, Azure Monitor alerts to Teams and email, job heartbeats"],
+["Self-learning loop","a","Add","Every correction stored with context; approved hints applied; evaluation gate before promotion"]
+];
+const LT={k:'Keep',r:'Rebuild',a:'Add'};
+document.getElementById('lay').innerHTML=L.map(([l,c,d,t])=>`<tr><td><b>${esc(l)}</b></td><td><span class="tag ${c}">${esc(d)}</span></td><td>${esc(t)}</td></tr>`).join('');
+const W=[
+["var(--brown)","A · Platform and security","Developer 1",["A1 Staff access scoped to granted tenants, emergency access logged; Hydra audience mandatory outside local","A2 `GET /me/access` snapshot (permissions + enabled modules); `require_module` folded into `needs()`; branch-scope helper for reads by id","A3 UUIDv7, `concurrency_token` mixin with 409, tenant time-zone helper","A4 Business audit writer in the unit of work, history query API","A5 OTel exporter, tenant_key and correlation_id in logs, Azure Monitor alerts to Teams and email, job heartbeat and failure alerts","A6 Redis cache for access snapshot, settings and reference lists","A7 UI and database tests in CI; dead Alembic line removed","A8 Week 2: wire intake engine ports to the new core with Developer 2"]],
+["#2f7f97","B · Core data and modules","Developer 2",["B1 Patient, order, insurance and directory schema with per-column sealing and blind indexes; review on 16 Dec","B2 Rebuild contacts/patients, orders and coverage: models, repositories, services, API; reuse rule functions","B3 Add the seven missing rules with tests","B4 Shared reference catalogues: HCPCS, ICD, place of service, statuses, order types","B5 Demo seed: two branches, order types, payers, physicians, fee schedules, users in three roles","B6 MySQL mapping specification for the core tables"]],
+["var(--mag)","C · Screens and AI surfaces","Developer 3",["C1 Design tokens, Base UI facades, data grid, query key builder, tenant-safe cache clearing","C2 App shell in classic placement with permission and module driven menu and dashboard cards","C3 Patient, order and insurance screens on the generated client","C4 Intake review queue and review card: low-confidence fields, correction captured","C5 Audit history panel, alert and AI usage widgets on the dashboard","C6 Playwright smoke test of the demo path"]]
+];
+document.getElementById('ws').innerHTML=W.map(([c,t,o,items])=>`<div class="card ws" style="--c:${c}"><h3>${esc(t)}</h3><p class="small">${esc(o)}</p><ul>${items.map(i=>`<li>${cd(i)}</li>`).join('')}</ul></div>`).join('');
+const D=['Mo 14','Tu 15','We 16','Th 17','Fr 18','Sa 19','Su 20','Mo 21','Tu 22','We 23','Th 24','Fr 25','Sa 26','Su 27','Mo 28','Tu 29','We 30','Th 31'];
+document.getElementById('days').innerHTML=D.map((d,i)=>`<span class="${/Sa|Su/.test(d)?'we':''}">${esc(d)}</span>`).join('');
+const G=[
+["All","Kick-off, scope freeze, CI and environment",0,1],
+["A","A1 Staff scoping, audience",0,2],
+["A","A2 Access snapshot, module gating, branch scope",1,5],
+["A","A3 UUIDv7, concurrency, time zone",2,5],
+["A","A4 Business audit writer",5,8],
+["A","A5 Observability and alerts",6,10],
+["A","A6 Redis cache, A7 CI",9,12],
+["A","A8 Wire intake ports to new core",8,13],
+["B","B1 Core schema design and review",0,3],
+["B","B2 Rebuild patient, order, insurance",3,10],
+["B","B3 Missing rules",8,11],
+["B","B4 Reference catalogues, B5 demo seed",10,13],
+["B","B6 MySQL mapping spec",12,14],
+["C","C1 Design system and data layer",0,4],
+["C","C2 Shell, dynamic menu and cards",3,7],
+["C","C3 Patient, order, insurance screens",6,11],
+["C","C4 Intake review queue and card",10,13],
+["C","C5 Audit and alert widgets, C6 smoke test",12,14],
+["All","Gate: fax flows into new core",8,9],
+["All","Hardening, rehearsal, demo",14,18]
+];
+const N=18;
+document.getElementById('rows').innerHTML=G.map(([s,t,a,b])=>`<div class="gr"><span>${esc(t)}</span><div class="track"><i class="${s}" style="left:${a/N*100}%;width:${(b-a)/N*100}%"></i></div></div>`).join('');
+const P=["Staff create a client organization in the staff portal; the database is provisioned and seeded","A client administrator signs in with two-step sign-in","Two users with different roles see different menus and dashboard cards","A fax arrives; the AI reads it and creates the patient, order and insurance policy","Uncertain fields appear on a review card; the user corrects one","The correction is stored and shown applied on the next similar fax","The patient's history shows every change, who made it and when","A forced job failure raises an alert in Teams and on the dashboard","The dashboard shows AI usage for the organization"];
+document.getElementById('path').innerHTML=P.map(p=>`<li>${esc(p)}</li>`).join('');
+const R=[
+["Rewiring ports to the new core takes longer than planned","Demo AI path not on new tables","Gate on 22 Dec; fallback keeps existing modules for the AI path"],
+["Intake engine knowledge sits with one person","Slow or unsafe changes","Original author reviews every intake change; no engine refactor before January"],
+["OCR and model keys or quotas in the dev subscription","Faxes not read during demo","Confirm Azure Document Intelligence and Azure OpenAI quotas in week 1; recorded fallback run"],
+["Demo environment not live on Azure","No hosted demo","Decide by 16 Dec: Azure dev environment or a prepared machine running docker compose"],
+["Scope creep from new requests","Nothing finished","Scope frozen; requests go to the January list"],
+["Holiday days and fatigue","Lost days","Plan 25 Dec as a half day; keep 29–31 Dec for rehearsal and buffer"]
+];
+document.getElementById('risk').innerHTML=R.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const LA=[
+["January: finish the foundation",["Split the intake engine into stage services behind its step map","Event catalog, reaction rules and the workflow runtime's first flows (insurance added → eligibility; status change → notify)","Ingestion pipeline and the MySQL loader for patient, order and insurance; per-tenant dry runs and reconciliation","Self-learning: feedback store to evaluation-gated promotion; escalation to a developer ticket","Usage meters for API calls, users and sessions; contracts and caps per tenant","Control-plane screens in the staff portal; credentials screen with rotation","Rate limiting, upload malware scanning, outbound SSRF guard","Document reading benchmark: cloud service versus self-hosted OCR on real faxes"]],
+["February: pilot and next modules",["First client pilot on patient and order intake with migrated data","Reset the tenant migration chain to a clean baseline before real data, if agreed","Rebuild the next module to the same standard, in priority order","Records archive design; built-in reports and charts beyond the dashboard","Retire the frozen modules as replacements land"]]
+];
+document.getElementById('later').innerHTML=LA.map(([t,i])=>`<div class="card"><h3>${esc(t)}</h3><ul>${i.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+const O=[
+["Eligibility in the December demo","Show it with the clearinghouse simulator if B2 is on time; otherwise as the next step","Product owner, 16 Dec"],
+["Demo environment","Azure dev environment; prepared docker compose machine as backup","Team, 16 Dec"],
+["Cross-module foreign keys for core entities inside a tenant database","Allow for patient, order, insurance and directory; keep port boundaries in code","Architect, 15 Dec"],
+["Reset tenant migration chain before the first real client","Yes: only development data exists today","Architect, January"],
+["Self-hosted OCR and models","Decide after the January benchmark; keep the cloud service for December","Product owner, January"],
+["Alert channels and on-call","Teams channel plus email; one on-call developer per week","Project manager, 18 Dec"],
+["Staff emergency access policy","Per-tenant grant with reason and expiry, every access audited","Product owner, 15 Dec"]
+];
+document.getElementById('od').innerHTML=O.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>
