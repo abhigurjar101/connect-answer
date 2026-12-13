@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextGen Platform — Technical Architecture</title>
+<style>
+/* Layout: technical reference — sticky sidebar TOC, wide reading column, expandable specs, highlighted code. */
+:root{
+  --bg:#f6f7f9; --surface:#fff; --sunk:#eef1f5; --ink:#111a27; --muted:#5a6578; --line:#dde2ea;
+  --accent:#1d5fd6; --accent-soft:#e8effd; --ai:#0b8a7e; --ai-soft:#e3f4f1;
+  --prop:#8a5a00; --prop-soft:#fdf2dc; --ok:#1d7a4c; --ok-soft:#e4f3ea; --crit:#b42a33; --crit-soft:#fbe9ea;
+  --code-bg:#f3f5f9; --k:#7a2fbf; --s:#0f7a3a; --n:#b0570e; --c:#7b8494; --f:#1d5fd6; --t:#a3266b;
+  --display:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+  --body:"Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c1219; --surface:#141c27; --sunk:#10171f; --ink:#e4e9f1; --muted:#9aa6b9; --line:#26303d;
+  --accent:#7ba8f5; --accent-soft:#1a2942; --ai:#5fd0c2; --ai-soft:#11302c;
+  --prop:#f0c36b; --prop-soft:#33280f; --ok:#7dd3a5; --ok-soft:#14301f; --crit:#f28c93; --crit-soft:#3a1d21;
+  --code-bg:#0f1620; --k:#c99bf5; --s:#86d6a2; --n:#f2b479; --c:#7f8a9c; --f:#8db4f7; --t:#f08cbf; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1219; --surface:#141c27; --sunk:#10171f; --ink:#e4e9f1; --muted:#9aa6b9; --line:#26303d;
+  --accent:#7ba8f5; --accent-soft:#1a2942; --ai:#5fd0c2; --ai-soft:#11302c;
+  --prop:#f0c36b; --prop-soft:#33280f; --ok:#7dd3a5; --ok-soft:#14301f; --crit:#f28c93; --crit-soft:#3a1d21;
+  --code-bg:#0f1620; --k:#c99bf5; --s:#86d6a2; --n:#f2b479; --c:#7f8a9c; --f:#8db4f7; --t:#f08cbf; color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15.5px;line-height:1.6}
+a{color:var(--accent)}
+.layout{display:grid;grid-template-columns:280px minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;overflow:auto;background:var(--surface);border-right:1px solid var(--line);padding:20px 14px 30px}
+aside .brand{font-family:var(--display);font-weight:700;font-size:16px;padding:0 8px}
+aside .sub{font-size:12px;color:var(--muted);padding:2px 8px 12px}
+aside input{width:100%;margin:0 0 10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px}
+aside nav a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--ink);font-size:13.5px}
+aside nav a span{color:var(--muted);min-width:1.8em;font-variant-numeric:tabular-nums}
+aside nav a:hover{background:var(--sunk)}
+aside nav a.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+aside .docs{margin-top:16px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+aside .docs a{display:block;padding:4px 8px;color:var(--muted);text-decoration:none}
+main{padding:36px max(20px,env(safe-area-inset-right)) 80px max(20px,env(safe-area-inset-left));min-width:0}
+.col{max-width:1040px;margin:0 auto;display:grid;gap:52px}
+h1,h2,h3,h4{font-family:var(--display);margin:0;line-height:1.25;text-wrap:balance}
+h1{font-size:clamp(28px,3.6vw,40px)} h2{font-size:clamp(22px,2.5vw,28px)} h3{font-size:18px} h4{font-size:15px}
+p{margin:0;max-width:80ch}
+section{display:grid;gap:16px;min-width:0}
+.sec-head{display:grid;gap:4px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.num{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.lead{font-size:17px;color:var(--muted)}
+.kind{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.block{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px 16px;display:grid;gap:8px;min-width:0}
+.block>.lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.principle>.lbl{color:var(--ok)} .convention>.lbl{color:var(--accent)} .spec>.lbl{color:var(--ai)}
+.principle{border-left:3px solid var(--ok)} .convention{border-left:3px solid var(--accent)} .spec{border-left:3px solid var(--ai)}
+ul,ol{margin:0;padding-left:20px;display:grid;gap:4px;max-width:82ch}
+.chip{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;white-space:nowrap;vertical-align:middle}
+.c-dec{background:var(--ok-soft);color:var(--ok)} .c-prop{background:var(--prop-soft);color:var(--prop)}
+.c-open{background:var(--accent-soft);color:var(--accent)} .c-def{background:var(--sunk);color:var(--muted);border:1px solid var(--line)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--sunk);font-weight:600}
+tr:last-child td{border-bottom:0}
+td code,p code,li code{font-family:var(--mono);font-size:.88em;background:var(--sunk);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre.code{margin:0;background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.55;tab-size:4}
+pre.code code{background:none;padding:0;font-family:inherit}
+.hljs-keyword,.hljs-built_in,.hljs-literal{color:var(--k)} .hljs-string,.hljs-regexp{color:var(--s)} .hljs-number{color:var(--n)}
+.hljs-comment{color:var(--c);font-style:italic} .hljs-title,.hljs-title.function_{color:var(--f)} .hljs-type,.hljs-meta,.hljs-attr,.hljs-variable{color:var(--t)}
+details.x{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.x>summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style:none;display:flex;gap:10px;align-items:center}
+details.x>summary::-webkit-details-marker{display:none}
+details.x>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+details.x[open]>summary::before{transform:rotate(90deg)}
+details.x>div{padding:0 16px 16px;display:grid;gap:12px}
+summary:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.diagram{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto}
+.diagram figcaption{font-size:12.5px;color:var(--muted);margin-top:8px}
+pre.mermaid{margin:0;font-family:var(--mono);font-size:12px;white-space:pre;color:var(--muted);text-align:center}
+.nomermaid{display:none;font-size:12px;color:var(--prop)}
+body.no-mermaid .nomermaid{display:block} body.no-mermaid pre.mermaid{text-align:left}
+.callout{border-left:4px solid var(--prop);background:var(--prop-soft);border-radius:0 10px 10px 0;padding:12px 16px;display:grid;gap:6px}
+.callout.info{border-color:var(--accent);background:var(--accent-soft)}
+.callout.crit{border-color:var(--crit);background:var(--crit-soft)}
+.mobilebar{display:none}
+footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:920px){.layout{grid-template-columns:1fr} aside{display:none}
+  .mobilebar{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);padding:9px max(16px,env(safe-area-inset-right)) 9px max(16px,env(safe-area-inset-left))}
+  .mobilebar a{white-space:nowrap;font-size:12.5px;text-decoration:none;color:var(--muted);padding:3px 9px;border:1px solid var(--line);border-radius:999px}}
+@media print{aside,.mobilebar{display:none}.layout{grid-template-columns:1fr}details.x{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand">NextGen Platform</div>
+  <div class="sub">Technical Architecture &amp; Engineering Guide · v1.0 · 18 Nov 2026</div>
+  <input id="filter" type="search" placeholder="Filter sections…" aria-label="Filter sections">
+  <nav aria-label="Sections" id="toc">
+    <a href="#read"><span>0</span>How to read</a>
+    <a href="#stack"><span>1</span>Technology stack</a>
+    <a href="#repo"><span>2</span>Repository structure</a>
+    <a href="#backend"><span>3</span>Backend architecture</a>
+    <a href="#data"><span>4</span>Database &amp; multi-tenancy</a>
+    <a href="#ai"><span>5</span>AI &amp; agentic architecture</a>
+    <a href="#agents"><span>6</span>Agents, skills, tools, plugins</a>
+    <a href="#rag"><span>7</span>RAG &amp; vector search</a>
+    <a href="#frontend"><span>8</span>Frontend architecture</a>
+    <a href="#auth"><span>9</span>Authentication &amp; RBAC</a>
+    <a href="#infra"><span>10</span>Infrastructure &amp; DevOps</a>
+    <a href="#security"><span>11</span>Security &amp; readiness</a>
+    <a href="#observability"><span>12</span>Monitoring &amp; observability</a>
+    <a href="#standards"><span>13</span>Engineering standards</a>
+    <a href="#adr"><span>14</span>Architecture decisions</a>
+    <a href="#reconcile"><span>15</span>Reconciliation &amp; open items</a>
+  </nav>
+  <div class="docs">
+    <a href="README.md#not-in-this-package" title="Not included in the final package">← 2 · Vision &amp; architecture</a>
+    <a href="README.md#not-in-this-package" title="Not included in the final package">4 · Implementation guide →</a>
+    <a href="README.md">Documentation index</a>
+  </div>
+</aside>
+<main>
+<section id="decision-reconciliation" style="margin:24px 0;padding:20px;border:1px solid var(--line,#ccd);border-radius:12px">
+  <h2>Decision reconciliation — 18 November 2026</h2>
+  <p><strong>Authority:</strong> This update reconciles the technical architecture with the approved ADR-001…010 decisions (v2, 18 November 2026). All ten are approved; ADR-004 approves Azure as the strategic cloud with SKUs, topology and budget held as implementation gates. ADR-011–013 (accepted) bind object storage, email and cache to Azure. Application repository layout is defined by document 03; the tree in §2 below is the blueprint layout.</p>
+  <ul>
+    <li><strong>Backend:</strong> Python modular monolith; canonical Api, Bff, ContinuousWorker, Scheduler, WorkflowWorker, and optional Intelligence worker processes.</li>
+    <li><strong>Tenancy:</strong> database-per-tenant; shared control plane contains routing/placement metadata only. Shared-table/RLS tenancy is not the v1 model.</li>
+    <li><strong>Messaging:</strong> PostgreSQL transactional outbox/inbox and PostgreSQL-backed jobs/workflow first. RabbitMQ is optional and excluded from the base deployment until fan-out, independent consumers, routing/back-pressure, or decoupling justify it.</li>
+    <li><strong>Frontend:</strong> four applications — Marketing Web, Admin Portal, Main Application, and Mobile App (React Native/Expo). This does not imply four backend services or clusters.</li>
+    <li><strong>Cloud:</strong> Azure is the approved strategic cloud under ADR-004. Reuse suitable Azure governance/network/security/monitoring foundations; isolate the new platform's compute and PostgreSQL data plane. Existing .NET/MySQL continues unchanged. AWS is a portability mapping, not a parallel production target.</li>
+    <li><strong>Azure bindings:</strong> PostgreSQL 18 Flexible Server (zone-redundant HA) with built-in PgBouncer 1.25.x and <code>pgbouncer.max_prepared_statements</code> set explicitly; object storage through the <code>ObjectStore</code> port with an Azure Blob adapter (ADR-011); email provider resolved per tenant by <code>EmailService</code> — Microsoft Graph first, Google/SMTP later (ADR-012); Azure Managed Redis in production with Valkey for local/CI (ADR-013); Key Vault via workload identity.</li>
+    <li><strong>Coexistence:</strong> no runtime integration with the existing .NET/MySQL application in v1; staff sign in to <code>admin-web</code> through the platform login app federated to Entra ID.</li>
+    <li><strong>AI/PHI:</strong> transcript retention as encrypted tenant data does not itself authorize sending PHI to an LLM. Model disclosure requires an explicitly approved use case, applicable BAA/vendor approval, and technical controls.</li>
+  </ul>
+  <h3>ADR status</h3>
+  <p>001 Approved · 002 Approved · 003 Approved · <strong>004 Azure strategic cloud approved; resource/cost validation remains</strong> · 005 Approved · 006 Approved · 007 Approved · 008 Approved (four apps) · 009 Approved · 010 Approved · 011 Accepted (Azure Blob) · 012 Accepted (per-tenant email integrations) · 013 Accepted (Azure Managed Redis). See the ADR numbering crosswalk in the decision pack v2.</p>
+</section>
+
+<nav class="mobilebar" aria-label="Sections">
+  <a href="#stack">Stack</a><a href="#repo">Repo</a><a href="#backend">Backend</a><a href="#data">Data</a><a href="#ai">AI</a><a href="#agents">Agents</a><a href="#rag">RAG</a><a href="#frontend">Frontend</a><a href="#auth">Auth</a><a href="#infra">Infra</a><a href="#security">Security</a><a href="#observability">Observability</a><a href="#standards">Standards</a><a href="#adr">ADRs</a>
+</nav>
+<div class="col">
+
+<header style="display:grid;gap:12px">
+  <div class="num" style="color:var(--accent)">Document 3 of 4 · Architects, tech leads, backend, frontend, AI and DevOps engineers</div>
+  <h1>Technical architecture &amp; developer engineering guide</h1>
+  <p class="lead">The technical reference for building the NextGen Platform. It condenses the authoritative blueprint in <code>AIDocs/PythonPlatform/</code> and ADRs 014–017; where this document and a source disagree, the source wins and the conflict is listed in <a href="#reconcile">§15</a>.</p>
+</header>
+
+<!-- 0 -->
+<section id="read">
+  <div class="sec-head"><div class="num">§0</div><h2>How to read this document</h2></div>
+  <div class="kind">
+    <div class="block principle"><div class="lbl">Architecture principle</div><p>A rule that shapes the system. Changing one needs an ADR.</p></div>
+    <div class="block convention"><div class="lbl">Implementation convention</div><p>How we write code. Changing one needs a design-note amendment and a reviewer.</p></div>
+    <div class="block spec"><div class="lbl">Technical specification</div><p>Exact values: versions, columns, timeouts, codes. Changing one needs a PR touching the source doc.</p></div>
+  </div>
+  <p>Status chips: <span class="chip c-dec">Decided</span> in the blueprint · <span class="chip c-prop">Proposed</span> new in this document set, needs an ADR (<a href="#adr">§14</a>) · <span class="chip c-open">Open</span> recommended default in force · <span class="chip c-def">Deferred</span> by ADR 017 until a trigger fires.</p>
+</section>
+
+<!-- 1 -->
+<section id="stack">
+  <div class="sec-head"><div class="num">§1</div><h2>Technology stack and architectural decisions</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Concern</th><th>Choice</th><th>Version policy</th><th>Status · source</th></tr></thead>
+    <tbody>
+      <tr><td>Backend language</td><td>Python</td><td><b>3.14</b> (3.13–3.14 supported); 3.15 at 3.15.1+</td><td><span class="chip c-dec">Decided</span> 02</td></tr>
+      <tr><td>API framework</td><td>FastAPI + Uvicorn (Gunicorn + <code>uvicorn_worker.UvicornWorker</code> on api/bff)</td><td>Latest minor, lockfile-pinned</td><td><span class="chip c-dec">Decided</span> 02, 21</td></tr>
+      <tr><td>Validation / settings</td><td>Pydantic v2, pydantic-settings</td><td>v2</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Database</td><td>PostgreSQL, database-per-tenant + control plane + Platform DB</td><td><b>18</b>; 19 at 19.1+</td><td><span class="chip c-dec">Decided</span> ADR 014, 017</td></tr>
+      <tr><td>ORM / migrations</td><td>SQLAlchemy 2.0 async (asyncpg) + Alembic</td><td>2.0.x</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Pooling</td><td>PgBouncer, transaction mode, <code>max_prepared_statements=200</code></td><td><b>≥ 1.24</b></td><td><span class="chip c-dec">Decided</span> 17 §4</td></tr>
+      <tr><td>Vectors</td><td>pgvector in the tenant DB</td><td>Extension version pinned per PG major</td><td><span class="chip c-dec">Decided</span> 02 §2.2</td></tr>
+      <tr><td>Messaging</td><td>PostgreSQL transactional outbox/inbox and PostgreSQL-backed work dispatch; RabbitMQ optional</td><td>RabbitMQ 4.x only if justified</td><td><span class="chip c-dec">Decided</span> — broker not required by default (ADR-005)</td></tr>
+      <tr><td>Jobs / schedules</td><td>Platform-owned Postgres job store; Taskiq executes</td><td>—</td><td><span class="chip c-dec">Decided</span> 02 §2.4</td></tr>
+      <tr><td>Workflow</td><td>Platform-owned SQL-leased runtime; Temporal only for multi-day flows</td><td>Temporal deferred</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Cache / backplane</td><td>Redis-protocol cache via <code>redis.asyncio</code> + process L1; Valkey locally/CI; Azure Managed Redis in production (ADR-013)</td><td>Valkey 8.x (local)</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Object storage</td><td><code>ObjectStore</code> port: Azure Blob adapter in production (ADR-011); S3-compatible adapter for MinIO locally and AWS portability</td><td>—</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Authorization server</td><td>Ory Hydra (headless, OpenID-certified) + platform login/consent app; Authlib for JOSE/validation</td><td>Hydra v2.x, pinned by digest</td><td><span class="chip c-dec">Decided</span> ADR 015</td></tr>
+      <tr><td>Malware scan</td><td>ClamAV behind a <code>MalwareScanner</code> contract</td><td>—</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Intelligence</td><td>FastAPI worker: RapidOCR, PyMuPDF, FastEmbed; Docling under evaluation</td><td>—</td><td><span class="chip c-dec">Decided</span> · Docling <span class="chip c-open">Open</span></td></tr>
+      <tr><td>LLM access</td><td>AI gateway module</td><td>Provider by ADR</td><td><span class="chip c-prop">PD-1</span></td></tr>
+      <tr><td>Telemetry</td><td>OpenTelemetry → OTLP; structlog</td><td>—</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Quality</td><td>ruff (incl. ASYNC + banned-api), mypy strict ratchet, pytest, import-linter, schemathesis</td><td>—</td><td><span class="chip c-dec">Decided</span> 21</td></tr>
+      <tr><td>Packaging</td><td>uv workspaces, committed <code>uv.lock</code></td><td>—</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Frontend</td><td>React 19.2 + TS strict + Vite 8 + React Compiler; Tailwind 4; Base UI under <code>ui-web</code> facades; TanStack Query/Table/Virtual; RHF + Zod; ECharts; React Router v7 Data Mode</td><td>pnpm lockfile</td><td><span class="chip c-dec">Decided</span> 11</td></tr>
+      <tr><td>Mobile</td><td>React Native + Expo Router</td><td>Expo <b>SDK 56</b> (New Architecture only)</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>API types</td><td>Orval from FastAPI OpenAPI (incl. generated permission map)</td><td>—</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Deploy</td><td>One image per host; Kubernetes + Kustomize; OpenTofu/Terraform; Argo CD or Flux; Kyverno</td><td>—</td><td><span class="chip c-dec">Decided</span> 02 §5</td></tr>
+      <tr><td>Supply chain</td><td>cosign keyless, SLSA provenance, CycloneDX SBOM, pip-audit/OSV, Trivy</td><td>—</td><td><span class="chip c-dec">Decided</span> 22 §7</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout info"><b>Rejected for v1:</b> Django as API framework, MongoDB as system of record, GraphQL as primary API, Next.js portals, shared-schema/RLS tenancy, self-hosted Redis (license policy — Azure Managed Redis as a managed service is accepted in ADR-013), Celery Beat/APScheduler as schedule owner, an in-house OAuth server.</div>
+</section>
+
+<!-- 2 -->
+<section id="repo">
+  <div class="sec-head"><div class="num">§2</div><h2>Repository and solution structure</h2></div>
+  <div class="kind">
+    <div class="block principle"><div class="lbl">Principle</div><p>A new capability is a <b>module</b>, never a new host. A host exists only for a new deployable process. Sample is the only module template.</p></div>
+    <div class="block convention"><div class="lbl">Convention</div><p>Each module: <code>*_contract</code> (DTOs, interfaces, codes) · <code>*_service</code> (routers, services, handlers) · optional <code>*_data</code> · <code>tests</code>. Registered by <code>add_{module}_module()</code> per host facet.</p></div>
+  </div>
+<pre class="code"><code class="language-plaintext">repo/
+├── AIDocs/                       # blueprint + ADRs (authoritative)
+├── docs/                         # these four deliverables
+├── backend/
+│   ├── pyproject.toml            # uv workspace root
+│   ├── packages/                 # domain · repositories · data · infrastructure · security · testing
+│   ├── modules/                  # sample · users · account_lifecycle · mfa · communication · notifications
+│   │                             # documents · reporting · approvals · entitlements · webhooks · audit
+│   │                             # privacy · search · localization · metering · integration_registry
+│   ├── integrations/             # sample_provider · twilio_sms
+│   ├── hosts/                    # api · bff · continuous_worker · scheduler · workflow_worker
+│   ├── workers/intelligence/     # the ONLY workers/ root
+│   └── tests/architecture/       # import-linter contracts
+├── ui/                           # pnpm: apps/{marketing-web,main-web,admin-web,mobile} + packages/*
+├── db/postgres/{tenant,platform,control}/migrations
+├── deploy/{docker,k8s,config}/
+└── tools/                        # new-module · start-dev · verify-* · connection-budget · deploy</code></pre>
+  <figure class="diagram">
+<pre class="mermaid">
+flowchart LR
+  hosts["hosts.*"] --> infra["infrastructure"]
+  hosts --> sec["security"]
+  hosts --> msvc["modules.*.service"]
+  msvc --> mcon["modules.*.contract"]
+  msvc --> repos["repositories"]
+  msvc --> dom["domain"]
+  mcon --> dom
+  mdata["modules.*.data"] --> repos
+  data["data"] --> repos
+  repos --> dom
+  infra --> data
+  sec --> dom
+  msvc -. "forbidden" .-x msvc2["other module service/data"]
+</pre>
+    <div class="nomermaid">Mermaid unavailable offline; source shown.</div>
+    <figcaption>Figure 2.1 — Allowed dependency directions, enforced by import-linter (<a href="PythonPlatform/03-repository-structure.md">03 §3</a>).</figcaption>
+  </figure>
+  <details class="x"><summary>Forbidden imports (architecture tests fail the build)</summary><div>
+    <ul>
+      <li>hosts → <code>data</code> / repository implementations for business features</li>
+      <li>module A service → module B service or data (use B's contract)</li>
+      <li>contracts → FastAPI, SQLAlchemy, Valkey, RabbitMQ, cloud SDKs</li>
+      <li><code>hosts.api</code> and <code>modules.*.service</code> → <code>pandas</code>, <code>polars</code>, <code>fitz</code>, <code>PIL</code>, <code>rapidocr</code>, <code>onnxruntime</code>, <code>openpyxl</code>, <code>xlsxwriter</code>, <code>reportlab</code> (CPU-bound; they live in workers)</li>
+      <li>Constructing <code>httpx.AsyncClient</code> outside the shared <code>SafeAsyncTransport</code> factory</li>
+      <li><code>ui</code> → intelligence worker</li>
+    </ul>
+    <p><span class="chip c-open">Open</span> Fresh repository (preferred) vs in-place cutover inside the current repo (<a href="PythonPlatform/03-repository-structure.md">03 §1</a>). The guide assumes the fresh-repo tree; an in-place cutover adds only the reference-only <code>src/</code>.</p>
+  </div></details>
+</section>
+
+<!-- 3 -->
+<section id="backend">
+  <div class="sec-head"><div class="num">§3</div><h2>Backend architecture</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Host</th><th>Composes</th><th>Process model</th><th>DB route</th></tr></thead>
+    <tbody>
+      <tr><td><code>api</code></td><td>platform, persistence, security, HTTP pipeline, module HTTP facets</td><td>Gunicorn + UvicornWorker × 2 per pod</td><td>PgBouncer (transaction)</td></tr>
+      <tr><td><code>bff</code></td><td>session, CSRF, proxy to api</td><td>Gunicorn + UvicornWorker × 2</td><td>PgBouncer (transaction), control plane only</td></tr>
+      <tr><td><code>continuous_worker</code></td><td>outbox dispatcher, handlers, intelligence client</td><td>1 asyncio process (Taskiq), prefetch 32</td><td>Direct DSN (dispatcher) in v1</td></tr>
+      <tr><td><code>scheduler</code></td><td>job store, job facets</td><td>1 process, leader-elected, Recreate deploy</td><td>Direct DSN in v1</td></tr>
+      <tr><td><code>workflow_worker</code></td><td>workflow runtime, definitions</td><td>1 asyncio process per pod</td><td>PgBouncer (transaction) — leases are rows</td></tr>
+      <tr><td><code>intelligence</code></td><td>OCR/ML models</td><td>1 Uvicorn + spawn process pool</td><td>No database</td></tr>
+    </tbody>
+  </table></div>
+  <figure class="diagram">
+<pre class="mermaid">
+flowchart LR
+  R["Request"] --> T["Tenant resolution<br/>(verified host / X-Tenant-Key)"] --> S["Tenant state check<br/>(16 §2)"] --> A["Authn<br/>JWT + stamp"] --> Z["Authz<br/>functionality + level"] --> V["Validation<br/>400 field errors"] --> SV["Service"] --> RA["Record authz<br/>after load"] --> UOW["Repository / UoW<br/>+ outbox row"] --> OUT["ApiResponse<br/>real status"]
+</pre>
+    <div class="nomermaid">Mermaid unavailable offline; source shown.</div>
+    <figcaption>Figure 3.1 — HTTP request path (<a href="PythonPlatform/08-hosts-modules-and-runtime.md">08 §5</a>).</figcaption>
+  </figure>
+  <div class="kind">
+    <div class="block principle"><div class="lbl">Principle</div><ul><li>Routers authorize, call one service method, return the result status. No business logic in HTTP.</li><li>Services return results for expected failures; they do not throw.</li><li>R1: nothing blocks the event loop. R2: CPU-bound work leaves async hosts.</li></ul></div>
+    <div class="block spec"><div class="lbl">Specification</div><ul><li>Status codes: 200/400/401/402/403/404/409/429/503 per <a href="PythonPlatform/16-tenant-lifecycle-and-control-plane.md">16 §2</a>.</li><li>Stale concurrency token → 409. Validation → 400 (never 422).</li><li>Routes <code>/api/v{n}</code>; breaking change = new version.</li></ul></div>
+  </div>
+  <details class="x" open><summary>Code: result envelope, validation handler, guarded route</summary><div>
+<pre class="code"><code class="language-python"># packages/domain/nextgen/domain/api_response.py
+from typing import Generic, TypeVar
+from pydantic import BaseModel
+
+T = TypeVar("T")
+
+class FieldError(BaseModel):
+    field: str          # dotted path, e.g. "address.postcode"
+    code: str           # rule id, e.g. "string_too_short"
+    message: str        # safe text: never echoes the submitted value
+
+class ApiResponse(BaseModel, Generic[T]):
+    success: bool
+    status: int
+    code: str | None = None
+    message: str | None = None
+    data: T | None = None
+    errors: list[FieldError] = []
+    correlation_id: str | None = None</code></pre>
+<pre class="code"><code class="language-python"># packages/infrastructure/nextgen/infrastructure/http/errors.py
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+def install_validation_handler(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def _to_400(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [
+            FieldError(field=".".join(str(p) for p in e["loc"][1:]), code=e["type"], message=e["msg"])
+            for e in exc.errors()
+        ]
+        body = ApiResponse[None](success=False, status=400, code="validation_failed",
+                                 errors=errors, correlation_id=request.state.correlation_id)
+        return JSONResponse(status_code=400, content=body.model_dump())   # a raw 422 is a bug</code></pre>
+<pre class="code"><code class="language-python"># packages/security/nextgen/security/permissions.py
+from fastapi import Depends
+from nextgen.domain.access import AccessLevel
+
+def guarded(code: str, level: AccessLevel) -> dict:
+    """Route kwargs: runs the check as a dependency AND emits x-required-permission into OpenAPI."""
+    return {
+        "dependencies": [Depends(require_permission(code, level))],
+        "openapi_extra": {"x-required-permission": {"code": code, "level": level.name}},
+    }
+
+# modules/sample/sample_service/routers.py
+@router.get("/notes", response_model=ApiResponse[Page[NoteDto]], **guarded("sample.notes", AccessLevel.READ))
+async def list_notes(query: NoteQuery = Depends(), svc: NoteService = Depends(note_service)):
+    result = await svc.list(query)
+    return result.to_response()          # real HTTP status from the result</code></pre>
+  </div></details>
+  <details class="x"><summary>Async and runtime rules (21)</summary><div>
+    <div class="tbl"><table>
+      <thead><tr><th>CPU time of one operation</th><th>Where it runs</th></tr></thead>
+      <tbody>
+        <tr><td>&lt; 10 ms</td><td>Inline on the loop</td></tr>
+        <tr><td>10–50 ms</td><td>Inline, measured and justified in review</td></tr>
+        <tr><td>50 ms – 2 s</td><td><code>anyio.to_thread</code> only if the library releases the GIL; else process pool</td></tr>
+        <tr><td>&gt; 2 s or any artifact</td><td>Job → <b>202</b> + job id</td></tr>
+        <tr><td>OCR / ML inference</td><td><code>intelligence</code> host only</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li>Every <code>await</code> on an external resource has a timeout; every fan-out is bounded by a <code>Semaphore</code>.</li>
+      <li>No fire-and-forget: tasks are held in a set or a <code>TaskGroup</code>; work that must survive a restart is an outbox row or a job.</li>
+      <li>No module-level clients or engines; create in lifespan. Gunicorn <code>--preload</code> off. Process pools use <code>spawn</code>.</li>
+      <li>No unbounded <code>.all()</code>; exports stream with <code>yield_per</code> or keyset pages; &gt; 50 000 rows → job.</li>
+      <li><code>asyncio</code> debug mode on in staging with <code>slow_callback_duration=0.1</code>.</li>
+    </ul>
+  </div></details>
+</section>
+
+<!-- 4 -->
+<section id="data">
+  <div class="sec-head"><div class="num">§4</div><h2>Database and multi-tenant architecture</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Database</th><th>Holds</th><th>Count (v1)</th></tr></thead>
+    <tbody>
+      <tr><td>Control plane</td><td><code>tenant_registry</code>, <code>tenant_host</code>, <code>tenant_cluster</code> (1 row), <code>tenant_lifecycle_event</code>, <code>tenant_operation</code>, <code>tenant_deletion_certificate</code>, <code>platform_flag</code></td><td>1 per region</td></tr>
+      <tr><td>Platform DB</td><td><code>job_definition</code>, <code>job_trigger</code>, <code>job_fire</code>, <code>job_tenant_binding</code>, <code>tenant_work_item</code>, <code>audit_admin_trail</code></td><td>1 per region</td></tr>
+      <tr><td>Tenant DB <code>t_{key}</code></td><td>Identity, RBAC, configuration, outbox/inbox, audit, module tables (<a href="PythonPlatform/05a-module-table-contracts.md">05a</a>)</td><td>1 per tenant, ≤ 100 on one cluster</td></tr>
+    </tbody>
+  </table></div>
+  <div class="kind">
+    <div class="block spec"><div class="lbl">Conventions (05 §2)</div><ul><li><code>snake_case</code>; <code>TIMESTAMPTZ</code> UTC; UUIDv7 PK minted in the app.</li><li>Concurrency token on administered rows → 409.</li><li>Soft delete opt-in, partial unique index <code>WHERE NOT is_deleted</code>.</li><li>Small enums: <code>SMALLINT</code> + <code>CHECK</code>.</li></ul></div>
+    <div class="block spec"><div class="lbl">Hot tables</div><ul><li>Monthly <code>RANGE</code> partitions: <code>audit_entry</code>, <code>outbox_message</code>, <code>inbox_message</code>, <code>notification_item</code>, <code>webhook_delivery</code>, <code>user_session</code>.</li><li>PK <code>(id, time)</code>; BRIN on time; retention = <code>DETACH</code> + <code>DROP</code>.</li><li><code>seq</code> identity only on <code>outbox_message</code> and <code>change_set</code>.</li></ul></div>
+    <div class="block principle"><div class="lbl">Principle</div><ul><li>Expand → transition → contract in separate releases; app runs on schema N-1 and N.</li><li>Forward-only migrations; PITR to a named restore point for data damage.</li><li>Definition sync is a runner step, never host start.</li></ul></div>
+  </div>
+  <figure class="diagram">
+<pre class="mermaid">
+erDiagram
+  auth_feature ||--o{ auth_functionality : "1:N"
+  auth_functionality ||--o{ role_permission : grants
+  auth_functionality ||--o{ user_permission : overrides
+  role ||--o{ role_permission : has
+  role ||--o{ user_role : assigned
+  app_user ||--o{ user_role : has
+  app_user ||--o{ user_permission : has
+  app_user ||--o{ user_session : opens
+  app_user ||--o{ api_key : owns
+  api_key ||--o{ api_key_functionality : scopes
+  auth_functionality ||--o{ api_key_functionality : limits
+</pre>
+    <div class="nomermaid">Mermaid unavailable offline; source shown.</div>
+    <figcaption>Figure 4.1 — Identity and RBAC tables in every tenant database (05a §3–4, §13).</figcaption>
+  </figure>
+  <details class="x"><summary>Engine cache, pooling and timeouts (17)</summary><div>
+    <div class="tbl"><table>
+      <thead><tr><th>Setting</th><th>api</th><th>workers</th><th>migration runner</th></tr></thead>
+      <tbody>
+        <tr><td><code>TenantEngineCache.max_engines</code> (LRU)</td><td>150</td><td>64</td><td>1 per slot</td></tr>
+        <tr><td>Idle dispose</td><td>300 s</td><td>900 s</td><td>immediate</td></tr>
+        <tr><td><code>pool_size</code> / <code>max_overflow</code></td><td>1 / 3</td><td>1 / 1</td><td><code>NullPool</code></td></tr>
+        <tr><td><code>pool_timeout</code> → 503 <code>tenant_database_busy</code></td><td>5 s</td><td>10 s</td><td>—</td></tr>
+        <tr><td><code>pool_recycle</code>, <code>pool_pre_ping</code></td><td>900 s, on</td><td>900 s, on</td><td>—</td></tr>
+        <tr><td>Role <code>statement_timeout</code></td><td>15 s</td><td>120 s</td><td>0 (per-statement <code>SET LOCAL</code>)</td></tr>
+        <tr><td>Role <code>lock_timeout</code> / <code>idle_in_transaction_session_timeout</code></td><td>3 s / 15 s</td><td>5 s / 60 s</td><td>3 s / 300 s</td></tr>
+      </tbody>
+    </table></div>
+<pre class="code"><code class="language-python"># packages/data/nextgen/data/engine_cache.py  (shape, not final code)
+class TenantEngineCache:
+    """One per process, created in lifespan. LRU-bounded; single-flight creation per tenant key."""
+    def __init__(self, *, max_engines: int, idle_dispose_after: float, factory: EngineFactory) -> None: ...
+
+    async def acquire(self, tenant: ResolvedTenant) -> AsyncEngine:
+        # 1. hit -> touch LRU, return
+        # 2. miss -> per-key asyncio.Lock; build engine via factory (secret from store, TLS verify-full)
+        # 3. over max_engines -> evict LRU engine: drain 30 s, then await engine.dispose()
+        # 4. per-tenant circuit breaker open -> raise TenantDatabaseUnavailable (503, Retry-After 30)
+        ...
+
+    async def invalidate(self, tenant_key: str) -> None:   # on tenant.invalidated:{key}
+        ...</code></pre>
+    <p>PgBouncer ≥ 1.24 with <code>max_prepared_statements=200</code>: asyncpg keeps its statement cache. Banned under transaction pooling: <code>LISTEN</code>, session advisory locks, bare <code>SET</code>, <code>WITH HOLD</code> cursors, temp tables reused across transactions, SQL-level <code>PREPARE</code>.</p>
+  </div></details>
+  <details class="x"><summary>Migration runner (v1: sequential) and expand/contract gate</summary><div>
+    <ol>
+      <li>Claim tenant: <code>UPDATE tenant_registry SET migration_lease_owner=…, migration_lease_expires_at=now()+'15 min' WHERE id = (SELECT … FOR UPDATE SKIP LOCKED LIMIT 1)</code>.</li>
+      <li><code>pg_create_restore_point('pre-migration-&lt;rev&gt;')</code> on the cluster.</li>
+      <li>Open a direct-DSN engine (<code>NullPool</code>) → <code>alembic upgrade head</code> (<code>transaction_per_migration=True</code>).</li>
+      <li>Definition sync (upsert by code, never delete; deactivate missing). Re-apply role GUCs, audit grants, autovacuum settings.</li>
+      <li>Reconcile <code>INVALID</code> indexes; <code>ANALYZE</code> after backfills.</li>
+      <li>Record <code>schema_version</code>; dispose engine. Failure: retry ×3 (1/5/15 min) → <code>quarantined</code>, tenant keeps serving on N-1.</li>
+    </ol>
+    <p>CI rejects a revision that mixes additive and destructive operations, and bans <code>RENAME COLUMN</code>/<code>RENAME TABLE</code>, rewriting type changes, and <code>NOT NULL</code> without a validated constraint (<a href="PythonPlatform/17-tenant-fleet-data-access.md">17 §5.2</a>).</p>
+  </div></details>
+</section>
+
+<!-- 5 -->
+<section id="ai">
+  <div class="sec-head"><div class="num">§5</div><h2>AI and agentic architecture</h2></div>
+  <div class="callout"><b>Status.</b> Document intelligence and embeddings are <span class="chip c-dec">Decided</span>. Everything about LLMs, agents, tools, skills, plugins and RAG is <span class="chip c-prop">Proposed</span> (PD-1…PD-6). The blueprint currently says the agent stack is out "unless a Python design asks" (04 §7) and the tool registry is Open (ADR 012). Do not implement proposed items until their ADR is accepted.</div>
+  <figure class="diagram">
+<pre class="mermaid">
+flowchart TB
+  subgraph Decided
+    DOC["documents module"] -- "outbox: document.uploaded" --> CW["continuous_worker"]
+    CW -- "mTLS: storage key + job id" --> INT["intelligence host<br/>RapidOCR · PyMuPDF · FastEmbed"]
+    INT -- "metadata only" --> JOB[("document_ai_job")]
+  end
+  subgraph Proposed["Proposed (PD-1..PD-6)"]
+    API["api: /api/v1/agents/runs"] --> WF["workflow_worker<br/>agent run = workflow_instance"]
+    WF --> GW["ai_gateway module"]
+    GW --> MOD["approved model endpoints"]
+    WF --> TR["tool registry<br/>module contracts"]
+    WF --> APR["approvals module"]
+    TR --> RAG["retrieval: pgvector + FTS"]
+    TR --> MCP["plugins: MCP servers via integration registry + egress guard"]
+  end
+  classDef p stroke-dasharray: 5 4
+  class API,WF,GW,MOD,TR,APR,RAG,MCP p
+</pre>
+    <div class="nomermaid">Mermaid unavailable offline; source shown.</div>
+    <figcaption>Figure 5.1 — Decided document intelligence path (solid) and proposed agentic layer (dashed).</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>Component</th><th>Responsibility</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td><code>intelligence</code> host</td><td>OCR, classify, barcode, extract, embeddings; accepts a storage key, never a DB; returns metadata; egress denied; mTLS ingress from workers only</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td><code>ai_gateway</code> module</td><td>Single client for model calls: per-tenant model allow-list, request redaction against the never-store list, timeouts/retries, token metering to <code>usage_event</code>, kill switch per tenant</td><td><span class="chip c-prop">PD-1</span></td></tr>
+      <tr><td>Agent runtime</td><td>Runs agents as <code>workflow_instance</code> (definition <code>agent.run</code>, versioned); each LLM/tool call is an idempotent activity; step and token budgets; poison state on loop</td><td><span class="chip c-prop">PD-2</span></td></tr>
+      <tr><td>Tool / skill / plugin registry</td><td>See <a href="#agents">§6</a></td><td><span class="chip c-prop">PD-3</span></td></tr>
+      <tr><td>Retrieval</td><td>See <a href="#rag">§7</a></td><td><span class="chip c-prop">PD-4</span></td></tr>
+      <tr><td>Approvals + audit</td><td>Write tools create an <code>approval_request</code>; audit carries the agent run id</td><td><span class="chip c-prop">PD-5</span></td></tr>
+      <tr><td>Evaluation</td><td>Per-skill eval sets in <code>ai-lab</code>; eval pass rate as a release gate; spans carry metrics, not content</td><td><span class="chip c-prop">PD-6</span></td></tr>
+    </tbody>
+  </table></div>
+  <details class="x"><summary>Intelligence host sizing (21 §7)</summary><div>
+    <ul>
+      <li>1 Uvicorn async process + <code>ProcessPoolExecutor(max_workers=cpu_limit-1, mp_context="spawn")</code>; ORT <code>intra_op_num_threads=1</code>; <code>OMP/MKL/OPENBLAS_NUM_THREADS=1</code>.</li>
+      <li>Models loaded once per child; <code>max_tasks_per_child=200</code>; bounded queue → 429 + <code>Retry-After</code>.</li>
+      <li>Separate node pool; CPU-based HPA; p95 ≤ 4 s per page; 99 % job success SLO.</li>
+    </ul>
+  </div></details>
+</section>
+
+<!-- 6 -->
+<section id="agents">
+  <div class="sec-head"><div class="num">§6</div><h2>Agent, skill, tool, and plugin infrastructure <span class="chip c-prop">Proposed PD-2 · PD-3 · PD-5</span></h2></div>
+  <div class="kind">
+    <div class="block principle"><div class="lbl">Principle (proposed)</div><ul><li>An agent never has more access than the user who invoked it: effective access = skill scope ∩ user snapshot (same rule as API keys, 09 §6).</li><li>Tools are module contracts; agents never call internals or raw SQL.</li><li>Data-changing tools require human approval.</li></ul></div>
+    <div class="block convention"><div class="lbl">Convention (proposed)</div><ul><li>Tools are declared in <code>*_contract</code> next to the module's auth codes and synced like definitions.</li><li>Skills are versioned code artifacts; an in-flight run keeps its skill version.</li><li>Plugins are MCP servers registered per tenant in <code>tenant_integration</code>.</li></ul></div>
+  </div>
+<pre class="code"><code class="language-python"># PROPOSED (PD-3) — modules/documents/documents_contract/tools.py
+from nextgen.domain.access import AccessLevel
+from nextgen.ai.tools import tool, ToolEffect
+
+class SearchDocumentsInput(BaseModel):
+    query: str = Field(max_length=500)
+    limit: int = Field(default=10, le=25)
+
+@tool(
+    code="documents.search",                     # stable, synced per tenant
+    requires=("documents.items", AccessLevel.READ),
+    effect=ToolEffect.READ,                      # READ runs directly; WRITE needs approval
+    description="Find documents the current user may read.",
+)
+async def search_documents(inp: SearchDocumentsInput, ctx: ToolContext) -> list[DocumentHit]:
+    return await ctx.services.documents.search(inp.query, inp.limit)   # record checks apply
+
+# PROPOSED (PD-3) — a skill bundles instructions, allowed tools and an eval set
+SKILL = Skill(
+    code="documents.answer_questions", version=1,
+    tools=("documents.search", "documents.get_summary"),
+    instructions_ref="skills/documents_answer_questions.v1.md",
+    eval_set_ref="ai-lab/evals/documents_answer_questions.v1.jsonl",
+    budgets=Budgets(max_steps=8, max_tokens=20_000, timeout_s=120),
+)</code></pre>
+  <details class="x"><summary>Proposed tables and controls (need ADR; schema change)</summary><div>
+    <div class="tbl"><table>
+      <thead><tr><th>Table / control</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>ai_tool_definition</code>, <code>ai_skill_definition</code></td><td>Synced definitions (code → DB), deactivate-not-delete; admins enable per tenant</td></tr>
+        <tr><td><code>ai_agent_run</code> (or reuse <code>workflow_instance</code> + metadata)</td><td>Run id, skill code/version, invoking user, state, token counts — never prompts or completions</td></tr>
+        <tr><td><code>audit_entry.agent_run_id</code></td><td>Dual attribution like <code>impersonator_user_id</code> (PD-5)</td></tr>
+        <tr><td>Kill switches</td><td>Per skill and per tenant via <code>feature_definition</code> with <code>is_kill_switch</code> (22 §5)</td></tr>
+        <tr><td>MCP plugins</td><td>Registered in <code>tenant_integration</code>; every call through <code>SafeAsyncTransport</code>; allow-list mode required for regulated tenants</td></tr>
+      </tbody>
+    </table></div>
+  </div></details>
+</section>
+
+<!-- 7 -->
+<section id="rag">
+  <div class="sec-head"><div class="num">§7</div><h2>RAG and vector search</h2></div>
+  <div class="callout crit"><b>Conflict to resolve (PD-4).</b> RAG needs stored chunk text and sends retrieved text to a model. The blueprint forbids persisting OCR text (05a §9, 08 §5) and lists "OCR text of a regulated document" and "AI requests" in the never-store rule (19 §2). Regulated columns must also be field-encrypted, which makes them unsearchable by full-text search. <b>Recommended v1 scope:</b> RAG over non-regulated knowledge only (policies, manuals, templates, product help). RAG over regulated records needs its own ADR covering encrypted chunk storage, embedding leakage, and approved model hosting.</div>
+  <div class="tbl"><table>
+    <thead><tr><th>Stage</th><th>Design</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Embedding</td><td>FastEmbed in the intelligence host</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Vector store</td><td>pgvector in the tenant DB; never a shared cross-tenant index</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>Ingestion</td><td>Outbox event → worker → chunk → embed → upsert; re-embed on model change via a job</td><td><span class="chip c-prop">PD-4</span></td></tr>
+      <tr><td>Retrieval</td><td>Hybrid: HNSW cosine + Postgres FTS, merged with reciprocal-rank fusion; filtered by <code>document_grant</code> and permission <b>before</b> ranking</td><td><span class="chip c-prop">PD-4</span></td></tr>
+      <tr><td>Answering</td><td>Through the AI gateway; citations returned; no answer without a source</td><td><span class="chip c-prop">PD-1/4</span></td></tr>
+    </tbody>
+  </table></div>
+<pre class="code"><code class="language-sql">-- PROPOSED (PD-4): tenant DB, non-regulated corpora only in v1
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE knowledge_chunk (
+  id               UUID PRIMARY KEY,               -- UUIDv7 from the app
+  source_type      VARCHAR(64)  NOT NULL,          -- 'kb_article' | 'policy' | ...
+  source_id        UUID         NOT NULL,
+  classification   VARCHAR(16)  NOT NULL CHECK (classification IN ('public','internal')),
+  chunk_no         INT          NOT NULL,
+  content          TEXT         NOT NULL,
+  content_tsv      TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
+  embedding        VECTOR(384)  NOT NULL,          -- dimension of the chosen FastEmbed model
+  embedding_model  VARCHAR(128) NOT NULL,
+  created_at       TIMESTAMPTZ  NOT NULL,
+  UNIQUE (source_type, source_id, chunk_no, embedding_model)
+);
+CREATE INDEX ix_knowledge_chunk_embedding ON knowledge_chunk USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX ix_knowledge_chunk_tsv       ON knowledge_chunk USING gin (content_tsv);</code></pre>
+</section>
+
+<!-- 8 -->
+<section id="frontend">
+  <div class="sec-head"><div class="num">§8</div><h2>Frontend architecture</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>App / package</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>apps/marketing-web</code></td><td>Public marketing, product, pricing and lead capture; no authenticated tenant data; separate deploy and stricter CSP/caching rules</td></tr>
+      <tr><td><code>apps/main-web</code></td><td>Primary business portal; reference features land here first</td></tr>
+      <tr><td><code>apps/admin-web</code></td><td>Users, roles, RBAC matrix, configuration, audit, tenants, dead-letter replay</td></tr>
+      <tr><td><code>apps/mobile</code></td><td>Expo Router; shares contracts, Zod schemas, permission codes; never DOM or Tailwind classes</td></tr>
+      <tr><td><code>api-contracts</code> / <code>api-client</code></td><td>Orval output from FastAPI OpenAPI + fetch mutator (correlation id, client version headers)</td></tr>
+      <tr><td><code>permissions</code></td><td><b>Generated</b> from <code>x-required-permission</code>; gates take code + level</td></tr>
+      <tr><td><code>ui-web</code>, <code>design-tokens</code></td><td>Source-owned components; Base UI only behind facades; tokens in OKLCH (DTCG format)</td></tr>
+      <tr><td><code>data-grid</code>, <code>forms</code>, <code>charts</code></td><td>EnterpriseDataGrid (server paging/sort/filter, keyset), RHF + Zod field kit, ECharts themed from tokens</td></tr>
+      <tr><td><code>auth-core</code>, <code>cache-policy</code>, <code>realtime</code></td><td>BFF session (web), SecureStore + DPoP (mobile); query keys by tenant; WebSocket signal + poll fallback</td></tr>
+    </tbody>
+  </table></div>
+  <div class="kind">
+    <div class="block principle"><div class="lbl">Principle</div><ul><li>The API is authoritative; UI gates are UX only.</li><li>Production web never holds tokens in browser storage (BFF cookie session).</li><li>Tenant switch is a full session change; all caches cleared.</li></ul></div>
+    <div class="block spec"><div class="lbl">Quality gates (14)</div><ul><li>WCAG 2.2 AA; axe in both themes with a sample tenant brand.</li><li>Visual regression on <code>/patterns/*</code> and <code>/kit</code>.</li><li>INP &lt; 200 ms, LCP &lt; 2.5 s, CLS &lt; 0.1; entry-chunk budget.</li><li>⌘K command palette and keyboard shortcuts are Must.</li></ul></div>
+  </div>
+  <details class="x"><summary>Client contracts (13)</summary><div>
+    <ul>
+      <li>Headers: <code>X-Client-Version</code>, <code>X-Client-Platform</code>; below minimum → 403 <code>client_version_unsupported</code> (web reload, mobile blocking upgrade screen).</li>
+      <li>Errors: map 400 field errors, 401 step-up (<code>insufficient_user_authentication</code>), 402, 403, 404, 409, 429 (<code>Retry-After</code>), 503 tenant states.</li>
+      <li>Permissions re-fetched at least every 30 s of active use; never persisted.</li>
+      <li>Dates: UTC instants on the wire; date-only values as <code>YYYY-MM-DD</code>; display zone = user → tenant → device.</li>
+      <li>i18n scaffolding Must from the first screen; lint fails hard-coded strings.</li>
+    </ul>
+  </div></details>
+</section>
+
+<!-- 9 -->
+<section id="auth">
+  <div class="sec-head"><div class="num">§9</div><h2>Authentication and RBAC</h2></div>
+  <figure class="diagram">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant F as bff
+  participant H as Ory Hydra
+  participant L as Login app
+  participant T as Tenant DB
+  participant A as api
+  B->>F: GET /signin (tenant from host or key)
+  F->>H: Authorization Code + PKCE (S256)
+  H->>L: login_challenge
+  L->>T: verify user, lockout, MFA (TOTP / WebAuthn)
+  L->>H: accept(subject, tid, acr, amr)
+  H-->>F: code -> tokens (ES256 JWT 15 min, rotating refresh)
+  F-->>B: HTTP-only Secure cookie (no tokens in JS)
+  B->>F: API call with cookie
+  F->>A: Bearer token
+  A->>A: tid == resolved tenant? stamp current? permission snapshot
+</pre>
+    <div class="nomermaid">Mermaid unavailable offline; source shown.</div>
+    <figcaption>Figure 9.1 — Web sign-in (ADR 015, 09).</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>Token</th><th>Format</th><th>Lifetime</th></tr></thead>
+    <tbody>
+      <tr><td>Access (user)</td><td>JWT ES256, <code>tid</code>, <code>acr</code>, <code>amr</code></td><td>15 min</td></tr>
+      <tr><td>Access (service account)</td><td>Opaque, introspected</td><td>60 min</td></tr>
+      <tr><td>Refresh (web/BFF · mobile)</td><td>Opaque, rotating, family revoke on reuse; mobile DPoP-bound</td><td>8 h idle / 24 h · 30 d / 90 d</td></tr>
+      <tr><td>Authorization code</td><td>Single use</td><td>60 s</td></tr>
+    </tbody>
+  </table></div>
+  <div class="kind">
+    <div class="block spec"><div class="lbl">RBAC evaluation (09 §2)</div><ol><li><code>auth_feature.is_enabled</code> or <code>is_active</code> false → deny all children.</li><li><code>auth_functionality.is_active</code> false → deny.</li><li>Union of role grants and user overrides; any <b>Deny (0)</b> wins.</li><li>Write needs 2, Read needs 1.</li><li>Record check after load, in the service.</li></ol></div>
+    <div class="block spec"><div class="lbl">Snapshot &amp; revocation</div><ul><li>L1 ≤ 30 s → L2 Valkey <code>{tenant_key}:authz:{user_id}:{version}</code>.</li><li>Pub/sub invalidation + per-user version key; cache unavailable → fail closed.</li><li>Step-up: 401 + <code>WWW-Authenticate: … insufficient_user_authentication, acr_values="mfa"</code>.</li><li>API keys: Argon2id hash, prefix, scope ∩ owner, expiry required.</li></ul></div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section id="infra">
+  <div class="sec-head"><div class="num">§10</div><h2>Infrastructure and DevOps</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Dependency</th><th>Local (Compose)</th><th>Production (v1)</th></tr></thead>
+    <tbody>
+      <tr><td>PostgreSQL 18 (+pgvector)</td><td>container</td><td>Managed, primary + in-region standby; one cluster</td></tr>
+      <tr><td>PgBouncer ≥ 1.24</td><td>optional</td><td>Required for api path; Azure built-in PgBouncer (1.25.x, port 6432, transaction mode) with <code>max_prepared_statements</code> &gt; 0 set in IaC</td></tr>
+      <tr><td>RabbitMQ (optional)</td><td>optional container profile</td><td>Only after ADR-005 adoption trigger; otherwise no production broker</td></tr>
+      <tr><td>Valkey</td><td>container</td><td>Azure Managed Redis, HA (ADR-013); Valkey on AKS is the exit path</td></tr>
+      <tr><td>Object storage</td><td>MinIO</td><td>Azure Blob (private endpoint, customer-managed key, versioning) via <code>ObjectStore</code> port — ADR-011</td></tr>
+      <tr><td>Email</td><td>Mailpit</td><td><code>EmailSender</code> port; Provider resolved per tenant: Microsoft Graph first; Google / plain SMTP integrations later (ADR-012)</td></tr>
+      <tr><td>Ory Hydra</td><td>container + in-memory dev mode</td><td>HA deployment, own database (control-plane tier)</td></tr>
+      <tr><td>ClamAV</td><td>profile <code>full</code></td><td>Sidecar or shared service</td></tr>
+      <tr><td>OTel collector</td><td>optional</td><td>Required (redaction denylist also in collector)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="kind">
+    <div class="block convention"><div class="lbl">Delivery</div><ul><li>One image per host, digest-pinned, signed (cosign) with SLSA provenance.</li><li>Config rendered from <code>deploy/config/base</code> + overlay, validated by pydantic-settings in CI, hashed to <code>config_version</code>.</li><li>Argo CD/Flux reconciles; Kyverno verifies signatures at admission.</li></ul></div>
+    <div class="block spec"><div class="lbl">Rollout</div><ul><li><code>api</code>/<code>bff</code>: rolling, <code>maxSurge 25%</code>, <code>maxUnavailable 0</code>.</li><li>Workers: one pod at a time; scheduler: Recreate.</li><li>Drain: preStop 5 s, release leases, finish ≤ 25 s, grace 60 s.</li><li>Order: deploy app first, then migrate tenants.</li></ul></div>
+  </div>
+  <details class="x"><summary>Pipeline gates (22 §7–8)</summary><div>
+    <div class="tbl"><table>
+      <thead><tr><th>Gate</th><th>Blocks</th></tr></thead>
+      <tbody>
+        <tr><td>ruff (ASYNC, banned-api), mypy ratchet, pytest, import-linter</td><td>Build</td></tr>
+        <tr><td>Critical CVE · denied license · <code>uv lock --check</code> / frozen lockfile</td><td>Build</td></tr>
+        <tr><td>High CVE · missing SBOM/attestation</td><td>Promotion to production</td></tr>
+        <tr><td>Banned migration op · mixed expand/contract revision</td><td>PR</td></tr>
+        <tr><td>Connection-budget overrun (<code>tools/connection-budget</code>)</td><td>Deploy of that overlay</td></tr>
+        <tr><td>Restore drill older than 35 days · error budget exhausted</td><td>Production (feature) release</td></tr>
+        <tr><td>Unsigned image</td><td>Admission</td></tr>
+      </tbody>
+    </table></div>
+  </div></details>
+</section>
+
+<!-- 11 -->
+<section id="security">
+  <div class="sec-head"><div class="num">§11</div><h2>Security and enterprise readiness</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Tier</th><th>Examples</th><th>Logs/traces</th><th>Payloads / cache keys</th><th>At rest</th></tr></thead>
+    <tbody>
+      <tr><td>public</td><td>locale codes, type labels</td><td>yes</td><td>yes</td><td>volume</td></tr>
+      <tr><td>internal</td><td>ids, codes, timestamps</td><td>yes</td><td>yes (ids/codes)</td><td>volume</td></tr>
+      <tr><td>confidential (default)</td><td>name, email, phone, file names, notes</td><td>field names only</td><td>no</td><td>volume (+ optional field)</td></tr>
+      <tr><td>regulated</td><td>patient ids, clinical, gov ids, MFA secrets</td><td>never</td><td>never</td><td>AES-256-GCM field encryption, per-tenant DEK</td></tr>
+    </tbody>
+  </table></div>
+  <div class="kind">
+    <div class="block spec"><div class="lbl">Keys (19 §4)</div><ul><li>KMS root CMK per region → tenant DEK (wrapped) → HKDF field / blind-index / storage / export keys.</li><li>Crypto-shredding by destroying the DEK.</li><li>Rotation: DEK annual, DB creds 90 d, JWKS 90 d, webhook 180 d, mTLS 30 d.</li></ul></div>
+    <div class="block spec"><div class="lbl">Egress (19 §9)</div><ul><li>Egress proxy + in-process <code>SafeAsyncTransport</code>.</li><li>Resolve all A/AAAA, deny private/metadata ranges, pin validated IP, no redirects, size/time caps.</li></ul></div>
+    <div class="block spec"><div class="lbl">Audit (19 §8)</div><ul><li>INSERT/SELECT only for app role; trigger raises on UPDATE/DELETE.</li><li>Per-tenant hash chain, KMS-signed checkpoints, WORM export (p99 lag ≤ 5 min).</li></ul></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section id="observability">
+  <div class="sec-head"><div class="num">§12</div><h2>Monitoring and observability</h2></div>
+  <div class="kind">
+    <div class="block principle"><div class="lbl">Principle</div><ul><li><code>tenant_key</code> and <code>correlation_id</code> on every log line and span.</li><li><code>tenant_key</code> is <b>never</b> a metric label; use exemplars or bounded top-N.</li><li>Readiness checks control plane, Platform DB and broker only.</li></ul></div>
+    <div class="block spec"><div class="lbl">SLOs (20 §2)</div><ul><li>Control plane 99.95 %; api 99.9 %; worst-tenant 99.5 %.</li><li>api p95: GET ≤ 300 ms, writes ≤ 800 ms.</li><li>Outbox age p95 ≤ 30 s; scheduler on-time ≥ 99 %.</li></ul></div>
+    <div class="block spec"><div class="lbl">Sampling</div><ul><li>Head 5 %; tail keeps all errors and requests &gt; 1 s.</li><li>Logs INFO+; per-tenant DEBUG via flag, ≤ 24 h.</li><li>Burn-rate alerts 14.4× / 6× page.</li></ul></div>
+  </div>
+  <details class="x"><summary>Key metrics and alerts</summary><div>
+    <div class="tbl"><table>
+      <thead><tr><th>Metric</th><th>Alert</th></tr></thead>
+      <tbody>
+        <tr><td><code>db_pool_timeouts_total</code></td><td>&gt; 0.1/s for 5 min (P2)</td></tr>
+        <tr><td><code>pgbouncer_pools_cl_waiting</code></td><td>&gt; 0 for 1 min (P2)</td></tr>
+        <tr><td><code>pg_database_xid_age</code></td><td>&gt; 300 M warn · &gt; 700 M P1</td></tr>
+        <tr><td><code>fleet_migration_quarantined</code></td><td>&gt; 0 (P2)</td></tr>
+        <tr><td>Per-tenant breaker open</td><td>&gt; 5 min (P2); ≥ 5 tenants on a cluster (P1)</td></tr>
+        <tr><td>Audit chain verification</td><td>any failure (P1 security)</td></tr>
+        <tr><td>Backup / WAL archive lag</td><td>missed or &gt; 5 min (P1)</td></tr>
+      </tbody>
+    </table></div>
+    <p>Full catalog of 37 alerts and 34 runbooks: <a href="PythonPlatform/20-reliability-dr-and-slos.md">20 §4, §13</a>.</p>
+  </div></details>
+</section>
+
+<!-- 13 -->
+<section id="standards">
+  <div class="sec-head"><div class="num">§13</div><h2>Engineering standards</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Area</th><th>Standard</th></tr></thead>
+    <tbody>
+      <tr><td>Typing</td><td>mypy strict on <code>domain</code>, <code>repositories</code>, <code>security</code>, every <code>*_contract</code> from day one; others ratchet to strict by launch; override list may only shrink; <code>python_version = "3.14"</code></td></tr>
+      <tr><td>Lint</td><td>ruff incl. <code>ASYNC</code> rules and banned-api (<code>requests</code>, <code>urllib3</code>, <code>psycopg2</code>, <code>boto3</code>, <code>pika</code>, <code>smtplib</code>, <code>nest_asyncio</code>)</td></tr>
+      <tr><td>SQLAlchemy</td><td>Typed <code>Mapped[...]</code> on every mapping; ORM never invents schema; bound parameters only</td></tr>
+      <tr><td>Testing</td><td>Service tests with fakes; persistence on containerized Postgres; cross-tenant isolation test per tenant-scoped store; contract tests vs <code>ui/</code>; drain test; chaos cases</td></tr>
+      <tr><td>Migrations</td><td>Second reviewer always; security/data reviewer for <code>audit_entry</code>, <code>app_user</code>, grants, partitioned tables; lock profile declared</td></tr>
+      <tr><td>Feature flags</td><td><code>expires_at</code> 90 days; ≤ 10 active product flags per module; kill switch for every new integration, job, AI call, auth change</td></tr>
+      <tr><td>Dependencies</td><td>PR line per new dependency: why, license, maintenance, transitive count</td></tr>
+      <tr><td>UI</td><td>Screen done only with the visual acceptance checklist; features import <code>ui-web</code>/<code>forms</code>/<code>data-grid</code>, never vendor kits</td></tr>
+    </tbody>
+  </table></div>
+  <details class="x"><summary>Reviewer checklist for any async module (21 §9)</summary><div>
+    <ol>
+      <li>Every I/O function <code>async def</code> and awaited?</li><li>Anything from the banned list imported?</li><li>Every outbound await has a timeout?</li><li>Unheld <code>create_task</code>, or work that should be an outbox row?</li><li>Unbounded <code>gather</code>?</li><li><code>.all()</code> without a bound?</li><li>Full list built where it could stream?</li><li>&gt; 50 ms CPU inline?</li><li>Session/engine crossing a thread or process boundary?</li><li>Client or engine created at import?</li><li><code>threading.Lock</code> held across an await?</li><li>Tenant/user read from HTTP context instead of <code>TenantContext</code>/<code>CurrentUser</code>?</li><li>Typed to the package's mypy level?</li><li>Forbidden value in a log, span, label, cache key or payload?</li><li>New tenant-scoped query has an isolation test?</li>
+    </ol>
+  </div></details>
+</section>
+
+<!-- 14 -->
+<section id="adr">
+  <div class="sec-head"><div class="num">§14</div><h2>Architecture Decision Records</h2></div>
+  <p>The table below lists <b>blueprint</b> ADRs (bare numbers). The application decision pack uses <b>ADR-001…013</b> (prefixed). Crosswalk: ADR-001 ↔ 014 · ADR-002 ↔ 014/016/017 · ADR-003 ↔ 015 · ADR-004 ↔ 017 · ADR-006 ↔ 011/012 + PD-1 · ADR-008 ↔ UI decisions 002–010. Blueprint 011–013 and application ADR-011–013 are different documents.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>ADR</th><th>Decision</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td><a href="Decisions/002-frontend-location-and-stack.md">002</a>–<a href="Decisions/010-ui-component-ownership.md">010</a></td><td>Frontend location/stack, client cache, browser auth, grid vendor (TanStack), BFF session, source-owned widgets, telemetry, feature manifest, component ownership</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td><a href="Decisions/011-python-ai-worker.md">011</a>, <a href="Decisions/012-python-intelligence-platform.md">012</a></td><td>Python AI worker location; intelligence platform (ownership split superseded by 014; engines stay in Python)</td><td><span class="chip c-dec">Decided</span> (partly superseded)</td></tr>
+      <tr><td><a href="Decisions/013-hybrid-guid-keys.md">013</a></td><td>Hybrid GUID keys (SQL Server)</td><td>Does not carry over (014)</td></tr>
+      <tr><td><a href="Decisions/014-python-postgres-backend-of-record.md">014</a></td><td>Python + PostgreSQL backend of record; database-per-tenant; React UI kept</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td><a href="Decisions/015-authorization-server-choice.md">015</a></td><td>Ory Hydra + platform login app; shared issuer per region; ES256; DPoP for mobile</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td><a href="Decisions/016-tenant-placement-and-fleet-scale.md">016</a></td><td>Fleet placement and scale envelope (growth target)</td><td><span class="chip c-dec">Decided</span>, amended by 017</td></tr>
+      <tr><td><a href="Decisions/017-single-infrastructure-v1-scope.md">017</a></td><td>v1: one cluster per region, ≤ 100 tenants; keep/defer list with triggers</td><td><span class="chip c-dec">Decided</span></td></tr>
+      <tr><td>PD-1 … PD-7</td><td>AI gateway · agent runtime · tool/skill/plugin registry · RAG scope · agent approval &amp; audit · AI evaluation · existing-app migration</td><td><span class="chip c-prop">Proposed</span> — write as ADR 018+; ADR-006 transcript/PHI boundary still governs</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 15 -->
+<section id="reconcile">
+  <div class="sec-head"><div class="num">§15</div><h2>Reconciliation notes and open items</h2></div>
+  <p>Places where blueprint documents differ. The implementation guide follows the "use" column.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Topic</th><th>Difference</th><th>Use</th></tr></thead>
+    <tbody>
+      <tr><td><code>tenant_registry</code> columns</td><td>05a §1 is a subset (<code>region</code>, <code>key VARCHAR(128)</code>); 16 §3 is the full set (<code>data_region</code>, <code>tier</code>, <code>move_state</code>, <code>legal_hold</code>, <code>key_material_id</code>, <code>key VARCHAR(63)</code> + regex)</td><td>16 §3 (it says it extends 05)</td></tr>
+      <tr><td><code>tenant_cluster</code> columns</td><td>05a §1 minimal; 18 §2 full</td><td>18 §2 columns, one row in v1</td></tr>
+      <tr><td><code>audit_entry</code> chain</td><td>05a §6 has <code>prev_hash</code>/<code>entry_hash</code>; 19 §8.2 adds <code>chain_seq</code></td><td>Include <code>chain_seq</code></td></tr>
+      <tr><td><code>tenant_work_item.worker_slot</code></td><td>Required by 05a; v1 has one dispatcher (017)</td><td>Always <code>0</code> in v1</td></tr>
+      <tr><td>Control-plane migrations</td><td>05/03 list tenant and platform revision lines only</td><td><b>Resolved (v2):</b> third Alembic line <code>db/postgres/control</code>; 03 now lists tenant/platform/control revision lines (22 §1 names a control-plane schema)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Open item</th><th>Default in force</th></tr></thead>
+    <tbody>
+      <tr><td>Does v1 need RabbitMQ?</td><td>No by default; PostgreSQL outbox/jobs first. Add RabbitMQ only when documented fan-out/decoupling needs justify it (02 §2.4)</td></tr>
+      <tr><td>Fresh repo vs in-place cutover</td><td>Fresh repo layout (03 §1)</td></tr>
+      <tr><td>Alembic <code>downgrade()</code> bodies</td><td>DDL-only, never wired to the runner (17 §5.5)</td></tr>
+      <tr><td>BYOK</td><td>Platform-managed KMS; BYOK only for <code>dedicated</code> (19 §5.2)</td></tr>
+      <tr><td>Free-threaded CPython</td><td>Not adopted (21 §7)</td></tr>
+      <tr><td>LLM provider and hosting</td><td>Decided inside PD-1</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>NextGen Platform · Document 3 of 4 · Condensed from <code>AIDocs/PythonPlatform/</code> and ADRs 014–017 on 18 Nov 2026. Diagrams use Mermaid and code highlighting uses highlight.js from public CDNs; offline, sources and plain code are shown.</footer>
+</div>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+(function(){
+  var dark=matchMedia('(prefers-color-scheme: dark)').matches;
+  function visible(){return [].slice.call(document.querySelectorAll('pre.mermaid:not([data-processed])')).filter(function(n){var d=n.closest('details');return !d||d.open})}
+  if(window.mermaid){
+    mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:dark?'dark':'neutral',fontFamily:'Segoe UI, Inter, system-ui, sans-serif'});
+    mermaid.run({nodes:visible()});
+    document.querySelectorAll('details').forEach(function(d){d.addEventListener('toggle',function(){if(d.open)mermaid.run({nodes:visible()})})});
+  } else document.body.classList.add('no-mermaid');
+  if(window.hljs){document.querySelectorAll('pre.code code').forEach(function(el){if(!el.classList.contains('language-plaintext'))hljs.highlightElement(el)})}
+  var links=[].slice.call(document.querySelectorAll('#toc a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'))});
+  function spy(){var y=window.scrollY+120,k=0;secs.forEach(function(s,i){if(s&&s.offsetTop<=y)k=i});links.forEach(function(a,i){a.classList.toggle('on',i===k)})}
+  window.addEventListener('scroll',spy,{passive:true});spy();
+  var f=document.getElementById('filter');
+  f.addEventListener('input',function(){var q=f.value.trim().toLowerCase();links.forEach(function(a,i){var s=secs[i];var hit=!q||a.textContent.toLowerCase().indexOf(q)>-1||(s&&s.textContent.toLowerCase().indexOf(q)>-1);a.hidden=!hit})});
+})();
+</script>
+</body>
+</html>
