@@ -1,0 +1,26 @@
+# Developer factory lane (AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md).
+# Pull requests only. Works out the merge lane from the changed paths (.ai/factory/lanes.toml),
+# tags the build lane-green / lane-amber / lane-red and warns when protected tests or gates
+# changed. It never fails the build: people approve amber and red through branch policy.
+stages:
+  - stage: factory
+    displayName: Factory lane
+    dependsOn: []
+    condition: eq(variables['Build.Reason'], 'PullRequest')
+    jobs:
+      - job: lane
+        displayName: Merge lane
+        timeoutInMinutes: 10
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: self
+            fetchDepth: 0
+          - script: |
+              set -euo pipefail
+              curl -LsSf "https://astral.sh/uv/$(UV_VERSION)/install.sh" | sh
+              echo "##vso[task.prependpath]$HOME/.local/bin"
+            displayName: Install uv $(UV_VERSION)
+          # Standard library only; Python 3.14 for PurePath.full_match.
+          - script: uv run --no-project --python 3.14 python scripts/factory/lanes.py --azure
+            displayName: Lane from changed paths

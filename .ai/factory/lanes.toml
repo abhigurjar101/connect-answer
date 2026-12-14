@@ -1,0 +1,111 @@
+# Merge lanes for the developer factory. Read by scripts/factory/lanes.py, the Stop/guard hooks,
+# the reviewer agent and the PR pipeline stage. Policy: AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md.
+#
+# A change's lane is the strictest lane of any file it touches. The files decide the lane first;
+# an issue label or the kind of change never lowers it. A file that matches nothing is amber.
+# Globs are relative to the repository root; `**` matches any depth.
+#
+# Growing the factory: widen green only with data from .ai/factory/log.md (factory-grow skill).
+# Changing this file is itself red.
+
+[red]
+description = "PHI, tenancy, identity, money, schema, deploy, and the factory's own gates. A person approves the design before code and approves the PR."
+paths = [
+  # Schema and migrations (forward-only, released revisions immutable).
+  "database/**",
+  "backend/src/connect/hosts/migrate/**",
+  # Tenancy, persistence, row-level security, secrets, keys, audit, redaction.
+  "backend/src/connect/platform/tenancy/**",
+  "backend/src/connect/platform/persistence/**",
+  "backend/src/connect/platform/security/**",
+  "backend/src/connect/platform/auth/**",
+  "backend/src/connect/platform/secrets/**",
+  "backend/src/connect/platform/observability/**",
+  "backend/src/connect/platform/audit.py",
+  "backend/src/connect/platform/http_guard.py",
+  "backend/src/connect/platform/config/**",
+  # Sign-in and the BFF.
+  "backend/src/connect/hosts/bff/**",
+  "backend/src/connect/modules/identity/**",
+  "backend/src/connect/modules/tenants/**",
+  # Money and claims.
+  "backend/src/connect/modules/billing/**",
+  "backend/src/connect/modules/payables/**",
+  "backend/src/connect/integrations/payments/**",
+  "backend/src/connect/integrations/clearinghouse/**",
+  "backend/src/connect/integrations/x12/**",
+  # Clinical data exchange.
+  "backend/src/connect/integrations/hl7/**",
+  "backend/src/connect/hosts/hl7_listener/**",
+  # Product AI tools act on the world.
+  "backend/src/connect/ai/tools/**",
+  # Build, release, infrastructure.
+  "azure-pipelines.yml",
+  ".azuredevops/**",
+  "deploy/**",
+  "infrastructure/**",
+  ".gitleaks.toml",
+  ".pre-commit-config.yaml",
+  # The factory's gates and the protected tests (see [protected]).
+  ".ai/factory/lanes.toml",
+  "scripts/factory/**",
+  "scripts/compliance/**",
+  ".claude/settings.json",
+  "backend/tests/isolation/**",
+  "backend/tests/architecture/**",
+  "backend/tests/migration/**",
+  "backend/tests/contract/**",
+  "backend/tests/invariants/**",
+]
+
+[amber]
+description = "New module, public contract, dependency, product AI behaviour, or agent instructions. A person approves the PR."
+paths = [
+  "contracts/**",
+  "pyproject.toml",
+  "backend/pyproject.toml",
+  "uv.lock",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "ui/**/package.json",
+  "docker-compose.yml",
+  "backend/src/connect/ai/**",
+  "backend/src/connect/hosts/**",
+  "AGENTS.md",
+  "CLAUDE.md",
+  ".claude/**",
+  ".ai/**",
+]
+# A file added under a module folder that does not exist on the base branch makes the change amber.
+new_module_roots = ["backend/src/connect/modules"]
+
+[green]
+description = "Docs and tests that cannot change behaviour. Auto-complete only after branch policy enforces the build; until then a person clicks complete."
+paths = [
+  "AIDocs/**/*.md",
+  "README.md",
+  "CONTRIBUTING.md",
+  "backend/tests/unit/**",
+  "backend/tests/integration/**",
+  "backend/tests/fixtures/**",
+  "backend/src/connect/modules/*/tests/**",
+  "ui/**/*.test.ts",
+  "ui/**/*.test.tsx",
+  "ui/tests/**",
+]
+
+# The implementer agent may not edit these (guard hook); the test-author agent owns them.
+# Changing one makes the change red and a person reviews it.
+[protected]
+paths = [
+  "backend/tests/isolation/**",
+  "backend/tests/architecture/**",
+  "backend/tests/migration/**",
+  "backend/tests/contract/**",
+  "backend/tests/invariants/**",
+  "scripts/compliance/**",
+  "scripts/factory/**",
+  ".ai/factory/lanes.toml",
+  ".claude/settings.json",
+]

@@ -30,6 +30,19 @@ Reach a tenant's data only through `get_databases(settings).tenant(tenant_id)`. 
 
 Do not commit PHI, secrets, or production data. Logs pass through the redaction processor. Outbox delivery logs the event type and id.
 
+## Developer factory
+
+Claude Code agents build Connect Answer through a small, growing factory. Policy: `AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md`. Lanes: `.ai/factory/lanes.toml`.
+
+Use the project skills in `.claude/skills` whenever they apply, without being asked:
+
+- `verify` before every commit and before calling a change done.
+- `deliver-change` for a feature or phase slice; `fix-bug` for a defect.
+- `add-migration` for any schema change, `add-module` for a new module, `ai-behaviour-change` for product AI (`backend/src/connect/ai`), `invariant-scenario` for protected tests.
+- `factory-grow` after a change merges, after an escaped defect, or when an instruction repeats.
+
+Roles live in `.claude/agents` (spec-analyst, test-author, implementer, reviewer, qa). The implementer may not edit protected tests or gates. A change's lane is the strictest lane of any file it touches; a person approves every amber and red pull request.
+
 ## Checks
 
 From the repository root: `uv run ruff check backend scripts`, `uv run ruff format --check backend scripts`, `uv run pyright`, `uv run lint-imports`, and `uv run pytest` (database tests need `CONNECT_TEST_DATABASE_URL`, a superuser on a throwaway server; `CONNECT_TEST_DB_PREFIX` separates parallel runs). Export OpenAPI with `uv run python scripts/build/export_openapi.py` and keep `contracts/openapi.json` in sync.

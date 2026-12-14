@@ -1,5 +1,18 @@
 {
   "permissions": {
     "additionalDirectories": [".ai", "AIDocs/11-Agent"]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --frozen --project \"$CLAUDE_PROJECT_DIR\" python \"$CLAUDE_PROJECT_DIR/scripts/factory/verify.py\" --hook",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
   }
 }

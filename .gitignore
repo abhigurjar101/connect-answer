@@ -23,6 +23,8 @@ blob-report/
 Thumbs.db
 .local/
 .claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md
 .expo/
 
 # OpenTofu provider cache (the .terraform.lock.hcl files are committed)

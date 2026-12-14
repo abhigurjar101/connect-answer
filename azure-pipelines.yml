@@ -28,5 +28,6 @@ stages:
   - template: .azuredevops/pipelines/ci-backend.yml
   - template: .azuredevops/pipelines/ci-frontend.yml
   - template: .azuredevops/pipelines/security.yml
+  - template: .azuredevops/pipelines/factory.yml
   - template: .azuredevops/pipelines/build-images.yml
   - template: .azuredevops/pipelines/deploy.yml
