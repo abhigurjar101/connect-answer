@@ -24,6 +24,13 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 # Native tools write progress to stderr; do not let that stop the script.
 $ErrorActionPreference = 'Continue'
 
+# Marketplaces pinned to a commit SHA need Claude Code 2.1.324 or later.
+$version = [version](((& claude --version 2>&1 | Out-String) -replace '^\s*([0-9.]+).*$', '$1').Trim())
+if ($version -lt [version]'2.1.324') {
+    Write-Host "Claude Code $version is too old for pinned marketplaces; updating"
+    & claude update 2>&1 | Out-Null
+}
+
 $settings = Get-Content -Raw -LiteralPath (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
 
 Write-Host "Language servers"
@@ -40,12 +47,16 @@ Write-Host "Marketplaces"
 $known = & claude plugin marketplace list 2>&1 | Out-String
 foreach ($m in $settings.extraKnownMarketplaces.PSObject.Properties) {
     $repo = $m.Value.source.repo
-    if ($known -match "(?m)^\W*$([regex]::Escape($m.Name))\s*$") { Write-Host "  [ok]   $($m.Name) (already added)" -ForegroundColor Green; continue }
+    if ($m.Value.source.ref) {
+        # Pinned to a reviewed commit: re-add so this machine matches the pin.
+        # --scope user only: without it, remove also deletes the committed project entry.
+        & claude plugin marketplace remove $m.Name --scope user 2>&1 | Out-Null
+        $repo = "$repo#$($m.Value.source.ref)"
+    } elseif ($known -match "(?m)^\W*$([regex]::Escape($m.Name))\s*$") { Write-Host "  [ok]   $($m.Name) (already added)" -ForegroundColor Green; continue }
     $out = & claude plugin marketplace add $repo 2>&1 | Out-String
     if ($LASTEXITCODE -eq 0 -or $out -match 'already') { Write-Host "  [ok]   $($m.Name) ($repo)" -ForegroundColor Green }
     else { Write-Host "  [fail] $($m.Name): $($out.Trim())" -ForegroundColor Red; $failed++ }
 }
-& claude plugin marketplace update 2>&1 | Out-Null
 
 Write-Host "Plugins"
 Push-Location $root
