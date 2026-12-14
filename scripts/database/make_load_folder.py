@@ -3,7 +3,7 @@
     uv run --frozen --no-sync python scripts/database/make_load_folder.py --out <folder>
         [--rows 24] [--change] [--ssn-column]
 
-The format is `AIDocs/04-Modules/loader/README.md`. Every name, number and date is
+The format is `AIDocs/modules/loader/README.md`. Every name, number and date is
 invented ("Synthia Fakerson", 555 phone numbers, example.test mail). The folder is written
 outside the repository (a temporary folder by default) and is never committed.
 

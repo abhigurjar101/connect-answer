@@ -1,6 +1,6 @@
 # Once per PostgreSQL server: create the platform roles and the two shared databases
 # (`connect-migrate bootstrap`). Run by hand after the first apply, before the first
-# migration; see AIDocs/09-Deployment/Runbooks/azure-dev-bring-up.md. Safe to run again: it
+# migration; see AIDocs/operations/runbooks/azure-dev-bring-up.md. Safe to run again: it
 # updates passwords and creates only what is missing.
 #
 # Only this Job mounts the server administrator's URL (connect-postgres-bootstrap-url). Delete

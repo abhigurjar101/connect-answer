@@ -19,7 +19,6 @@
 **/*.pem
 **/*.key
 AIDocs
-!AIDocs/05-UI-UX/tokens
 deploy
 infrastructure/providers
 infrastructure/environments

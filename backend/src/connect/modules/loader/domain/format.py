@@ -7,7 +7,7 @@ its file. A column that names another kind's record holds that record's `legacy_
 Files a document row names sit under the folder, by a path relative to it.
 
 The kinds are loaded in the order below: each needs only kinds before it. The format is
-documented, column by column, in `AIDocs/04-Modules/loader/README.md`. It mirrors no other
+documented, column by column, in `AIDocs/modules/loader/README.md`. It mirrors no other
 system's names.
 
 Cleaning is pure: the same text gives the same value, or the same problem, whose words

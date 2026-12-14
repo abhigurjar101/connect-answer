@@ -1,7 +1,7 @@
 """Campaigns: who Sam writes to, with which approved emails, how often, and when it stops.
 
 A campaign is one Campaign Plan (owner decision of 1 December 2026,
-`AIDocs/04-Modules/outreach/campaigns-plan.md`): a purpose, an audience, ordered steps
+`AIDocs/modules/outreach/campaigns-plan.md`): a purpose, an audience, ordered steps
 that each name an exact template version, a sending policy, a content mode, and three
 checkpoints a person approves before the fourth click, Launch.
 

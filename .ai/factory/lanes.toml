@@ -1,5 +1,5 @@
 # Merge lanes for the developer factory. Read by scripts/factory/lanes.py, the Stop/guard hooks,
-# the reviewer agent and the PR pipeline stage. Policy: AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md.
+# the reviewer agent and the PR pipeline stage. Policy: AIDocs/factory/connect-answer-ai-factory.md.
 #
 # A change's lane is the strictest lane of any file it touches. The files decide the lane first;
 # an issue label or the kind of change never lowers it. A file that matches nothing is amber.

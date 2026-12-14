@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "W3C DTCG design tokens built from AIDocs/05-UI-UX/tokens/tokens.json plus the Azure DevOps shell tokens.",
+  "description": "W3C DTCG design tokens built from tokens/brand.tokens.json plus the Azure DevOps shell tokens.",
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/generated/tokens.css",
