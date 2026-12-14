@@ -1,5 +1,5 @@
 """What the list checks, the payer prescription rules and the diagnosis mapping need from
-outside `rules`, wired in `hosts/list_checks.py`."""
+outside `rules`, wired in `composition/checks/lists.py`."""
 
 from __future__ import annotations
 

@@ -88,7 +88,7 @@ Migration `20261117_0019` adds everything below.
 
 ### Safeguards found by testing every route
 
-- **Background jobs check payment.** Sending, reading replies, the summary email, weekly reports and website reads skip an organization that is not paying for Sam (`hosts/payments.has_employee`), so a lapsed subscription stops them at once.
+- **Background jobs check payment.** Sending, reading replies, the summary email, weekly reports and website reads skip an organization that is not paying for Sam (`composition/billing/payments.has_employee`), so a lapsed subscription stops them at once.
 - **Brain facts are never stored twice** (lower-case text is unique per organization). Adding or editing a fact into a copy of another says so (409). Teaching text that adds nothing new says so and creates no empty source.
 - **A failed AI call is not charged.** The monthly use is given back when the model errors; a refused or unusable answer still counts.
 - **Forgetting a website** also forgets which pages were read, so reading it again learns everything again. Facts a person deleted from an earlier read stay deleted unless a page changed.
@@ -99,7 +99,7 @@ Migration `20261117_0019` adds everything below.
 
 ### Which AI Sam uses
 
-One function (`hosts/ai.py`, used by the API and the scheduler) picks the model: **Azure OpenAI** when `CONNECT_AZURE_OPENAI_ENDPOINT` (https only, like `https://<resource>.openai.azure.com`), `CONNECT_AZURE_OPENAI_API_KEY` and `CONNECT_AZURE_OPENAI_DEPLOYMENT` are all set; otherwise **Anthropic** when `CONNECT_ANTHROPIC_API_KEY` is set; otherwise none, and Sam's Brain works by hand and says AI is off. `CONNECT_AZURE_OPENAI_API_VERSION` defaults to `2024-10-21`. The Azure adapter (`integrations/llm/azure`) calls the deployment's Chat Completions endpoint in one piece with no tools, never logs the key, the prompt or the answer, and refuses a deployment name that is not letters, digits, dots, dashes or underscores. The public website concierge uses tools and stays on Anthropic. Check the connection with `uv run python scripts/setup/check_ai.py`. On Render the settings are set by hand (`render.yaml` lists them); `CONNECT_SECRET_KEY` must be identical on the API and the scheduler.
+One function (`composition/ai/wiring.py`, used by the API and the scheduler) picks the model: **Azure OpenAI** when `CONNECT_AZURE_OPENAI_ENDPOINT` (https only, like `https://<resource>.openai.azure.com`), `CONNECT_AZURE_OPENAI_API_KEY` and `CONNECT_AZURE_OPENAI_DEPLOYMENT` are all set; otherwise **Anthropic** when `CONNECT_ANTHROPIC_API_KEY` is set; otherwise none, and Sam's Brain works by hand and says AI is off. `CONNECT_AZURE_OPENAI_API_VERSION` defaults to `2024-10-21`. The Azure adapter (`integrations/llm/azure`) calls the deployment's Chat Completions endpoint in one piece with no tools, never logs the key, the prompt or the answer, and refuses a deployment name that is not letters, digits, dots, dashes or underscores. The public website concierge uses tools and stays on Anthropic. Check the connection with `uv run python scripts/setup/check_ai.py`. On Render the settings are set by hand (`render.yaml` lists them); `CONNECT_SECRET_KEY` must be identical on the API and the scheduler.
 
 ### Running it locally
 

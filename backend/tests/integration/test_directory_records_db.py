@@ -18,9 +18,9 @@ from sqlalchemy.exc import IntegrityError
 from test_crm_db import _member
 from test_outreach_send_db import TENANT, _tenants
 
+from connect.composition.crm.wiring import crm_with
+from connect.composition.directory.wiring import directory_service
 from connect.hosts.api.app import create_app
-from connect.hosts.crm import crm_with
-from connect.hosts.directory import directory_service
 from connect.modules.directory.application.groups import GroupService
 from connect.modules.directory.domain.entries import Person, Place, WorkingSpan
 from connect.modules.directory.infrastructure.repository import SqlGroupStore

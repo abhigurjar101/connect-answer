@@ -17,11 +17,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.documents.wiring import NoFiles, document_service
+from connect.composition.intake.wiring import intake_paperwork
+from connect.composition.orders.wiring import order_service, paperwork_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.hosts.api.app import create_app
-from connect.hosts.documents import NoFiles, document_service
-from connect.hosts.intake import intake_paperwork
-from connect.hosts.orders import order_service, paperwork_service
-from connect.hosts.workqueue import workqueue_service
 from connect.modules.contacts.domain.people import Person
 from connect.modules.documents.domain.documents import Document
 from connect.modules.orders.application.service import ItemDraft, OrderDraft
@@ -88,7 +88,7 @@ def test_t_0029_makes_the_paperwork_tables(database_urls: DatabaseUrls) -> None:
 
 async def _setup(session: Any) -> tuple[UUID, UUID]:
     """A contact, an order with one item, and a document of the organization."""
-    from connect.hosts.contacts import contact_service
+    from connect.composition.contacts.wiring import contact_service
 
     person = Person(
         id=uuid4(),

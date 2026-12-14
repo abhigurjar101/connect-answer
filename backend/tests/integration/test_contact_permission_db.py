@@ -18,9 +18,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import TENANT, _tenants
 
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.messaging.wiring import consent_service, messaging_service
 from connect.hosts.api.app import create_app
-from connect.hosts.contacts import contact_service
-from connect.hosts.messaging import consent_service, messaging_service
 from connect.modules.contacts.domain.consent_events import OUTBOUND_WORDING_VERSION, NewConsent
 from connect.modules.contacts.domain.people import ChannelConsent, Person
 from connect.modules.messaging.domain.messages import Outgoing

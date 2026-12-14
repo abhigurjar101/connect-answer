@@ -8,7 +8,7 @@ You need three things running on this machine, and two inboxes you can read.
 
 The commands are for PowerShell, one terminal window each, run from the repository root. Open a new terminal window for them.
 
-They start the programs straight from `.venv`, not through `uv run`. On this machine `uv run` from one PowerShell window judged the environment broken and began deleting it while the API was using it. If that happens, stop every `connect-api`, `connect-worker`, and `connect-scheduler` process, then run `uv sync --python 3.12 --all-packages`. `scripts\setup\diagnose-uv.ps1` prints what a terminal and `uv` see, and changes nothing.
+They start the programs straight from `.venv`, not through `uv run`. On this machine `uv run` from one PowerShell window judged the environment broken and began deleting it while the API was using it. If that happens, stop every `connect-api`, `connect-continuous-worker`, and `connect-scheduler` process, then run `uv sync --python 3.12 --all-packages`. `scripts\setup\diagnose-uv.ps1` prints what a terminal and `uv` see, and changes nothing.
 
 **1. The API**, with local staff sign-in switched on:
 
@@ -19,7 +19,7 @@ $env:CONNECT_ENV = "local"; $env:CONNECT_AUTH_DEV_BYPASS = "true"; $env:CONNECT_
 **2. The worker.** It sends real email through the Microsoft 365 mailbox in `.env`. Leave it running:
 
 ```powershell
-$env:CONNECT_ENV = "local"; $env:CONNECT_WEB_BASE_URL = "http://localhost:4173"; & .\.venv\Scripts\connect-worker.exe
+$env:CONNECT_ENV = "local"; $env:CONNECT_WEB_BASE_URL = "http://localhost:4173"; & .\.venv\Scripts\connect-continuous-worker.exe
 ```
 
 It prints `worker.started` once, then one `outbox.publish` line for each email it sends.
@@ -34,7 +34,7 @@ corepack pnpm --filter "@connect/web" build
 corepack pnpm --filter "@connect/web" preview
 ```
 
-In Git Bash the same settings go in front of the command instead, for example `CONNECT_ENV=local CONNECT_WEB_BASE_URL="http://localhost:4173" uv run connect-worker`.
+In Git Bash the same settings go in front of the command instead, for example `CONNECT_ENV=local CONNECT_WEB_BASE_URL="http://localhost:4173" uv run connect-continuous-worker`.
 
 **Inboxes.** Use a real address of yours as the owner, and a second one as the invited user. With Microsoft 365 or Gmail you can use plus addresses that land in the same inbox, such as `you+owner@...` and `you+member@...`. Emails come from the address in `CONNECT_EMAIL_FROM`. Check junk if one does not arrive within a minute.
 

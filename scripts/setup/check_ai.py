@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sys
 
-from connect.hosts.ai import build_writer, outreach_provider
+from connect.composition.ai.wiring import build_writer, outreach_provider
 from connect.modules.outreach.application.ports import WriterError
 from connect.platform.config.settings import load_settings
 

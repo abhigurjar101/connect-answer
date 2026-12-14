@@ -14,7 +14,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.chat import PortalGuestLinks, TenantPeople
+from connect.composition.chat.wiring import PortalGuestLinks, TenantPeople
 from connect.modules.chat.application.service import ChatService
 from connect.modules.chat.infrastructure.repository import SqlChatStore
 from connect.modules.chat.tests.fakes import SentMail

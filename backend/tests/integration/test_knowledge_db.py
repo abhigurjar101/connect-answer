@@ -18,8 +18,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.knowledge import KnowledgeRuleDrafts, TenantImpact
-from connect.hosts.rules import rule_service
+from connect.composition.knowledge.wiring import KnowledgeRuleDrafts, TenantImpact
+from connect.composition.rules.wiring import rule_service
 from connect.modules.knowledge.application.assistant import PolicyRuleAssistant
 from connect.modules.knowledge.application.library import LibraryService
 from connect.modules.knowledge.application.search import PolicySearch

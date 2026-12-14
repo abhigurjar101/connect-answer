@@ -2,7 +2,7 @@
 
 Team chat for the organization's people, outside members invited into one channel, the one
 email notice for a message left unread, and the notifications behind the bell in the
-workspace header. `chat` imports no other module; the host (`hosts/chat.py`) gives it the
+workspace header. `chat` imports no other module; the host (`composition/chat/wiring.py`) gives it the
 organization's people (identity's members and names, on the tenant's own database), an
 outside member's link on `portal`'s shared secure-link service, and the email sender.
 

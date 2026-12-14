@@ -9,8 +9,9 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.ai import running_usage_meter
-from connect.hosts.billing import (
+from connect.composition.ai.wiring import running_usage_meter
+from connect.composition.billing.payments import build_payments
+from connect.composition.billing.wiring import (
     card_services,
     claim_service,
     edi_services,
@@ -20,26 +21,28 @@ from connect.hosts.billing import (
     statement_services,
     work_services,
 )
-from connect.hosts.chat import chat_services
-from connect.hosts.compliance import compliance_services
-from connect.hosts.contacts import contact_record_service
-from connect.hosts.crm import crm_service
-from connect.hosts.integration_admin import (
+from connect.composition.chat.wiring import chat_services
+from connect.composition.compliance.wiring import compliance_services
+from connect.composition.contacts.retention import retention_service
+from connect.composition.contacts.wiring import contact_record_service
+from connect.composition.crm.wiring import crm_service
+from connect.composition.integrations.admin import (
     check_mailboxes,
     prune_call_log,
     read_lead_mail,
     running_call_log,
 )
-from connect.hosts.integrations import integration_services
-from connect.hosts.inventory import inventory_service
-from connect.hosts.knowledge import check_knowledge_sources
-from connect.hosts.messaging import messaging_services
-from connect.hosts.order_types import order_type_services
-from connect.hosts.orders import paperwork_service, shipment_services
-from connect.hosts.payments import build_payments
-from connect.hosts.resupply import resupply_services
-from connect.hosts.retention import retention_service
-from connect.hosts.routes import route_service
+from connect.composition.integrations.wiring import integration_services
+from connect.composition.inventory.wiring import inventory_service
+from connect.composition.knowledge.wiring import check_knowledge_sources
+from connect.composition.messaging.wiring import messaging_services
+from connect.composition.orders.order_types import order_type_services
+from connect.composition.orders.wiring import paperwork_service, shipment_services
+from connect.composition.resupply.wiring import resupply_services
+from connect.composition.scheduling.routes import route_service
+from connect.composition.scheduling.wiring import scheduling_with
+from connect.composition.workflows.wiring import stage_messages, workflow_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.hosts.scheduler.alerts import (
     AI_USAGE_RULES,
     SIGN_IN_RULE,
@@ -66,9 +69,6 @@ from connect.hosts.scheduler.outreach import (
     write_weekly_reports,
 )
 from connect.hosts.scheduler.quality import sample_intake_audits, summarise_intake_quality
-from connect.hosts.scheduling import scheduling_with
-from connect.hosts.workflows import stage_messages, workflow_service
-from connect.hosts.workqueue import workqueue_service
 from connect.modules.identity.infrastructure.retention import (
     purge_ended_sessions,
     unverified_signups,
@@ -647,7 +647,7 @@ async def remind_due_tasks(settings: Settings) -> TenantPass:
     """In each organization that keeps reminders on, remind each assignee once of a task
     due soon and once when it is overdue, in the app (and by email when the organization
     chose it and a sender is set up)."""
-    from connect.hosts.workqueue import staff_notifier, workqueue_organizer
+    from connect.composition.workqueue.wiring import staff_notifier, workqueue_organizer
 
     notifier = staff_notifier(settings)
 
@@ -674,7 +674,7 @@ async def archive_change_trail(settings: Settings) -> TenantPass:
 async def clear_loader_batches(settings: Settings) -> TenantPass:
     """Once a day, in each organization, delete the rows of staged loader batches past
     their keep-until date. The counts stay; records already loaded stay."""
-    from connect.hosts.loader import staging_with
+    from connect.composition.loader.wiring import staging_with
 
     async def one(session: AsyncSession, tenant_id: UUID) -> int:
         return await staging_with(session, tenant_id, settings).clear_expired(tenant_id)
@@ -687,7 +687,7 @@ async def run_loader_batches(settings: Settings) -> TenantPass:
     reconciled, start running them beside the scheduler (a large file takes a while).
     Staff queue a job and ask for a run of this one at once; every few minutes it also
     picks up anything left waiting, and marks a job that went quiet as failed."""
-    from connect.hosts.loader import loader_jobs_waiting, start_loader_jobs
+    from connect.composition.loader.wiring import loader_jobs_waiting, start_loader_jobs
 
     async def one(session: AsyncSession, tenant_id: UUID) -> int:
         waiting = await loader_jobs_waiting(session, tenant_id)
@@ -701,7 +701,7 @@ async def run_loader_batches(settings: Settings) -> TenantPass:
 async def keep_report_trends(settings: Settings) -> TenantPass:
     """Once a day, each organization's counter reports kept as trend points (bucket names
     and counts only)."""
-    from connect.hosts.reporting import reporting_service, reporting_trends
+    from connect.composition.reporting.wiring import reporting_service, reporting_trends
 
     async def one(session: AsyncSession, tenant_id: UUID) -> int:
         return await reporting_trends(session, reporting_service(session)).keep_today(tenant_id)
@@ -714,7 +714,7 @@ async def run_scheduled_checks(settings: Settings) -> TenantPass:
     Monday those that run weekly), judged on the open orders they fit and kept as check
     runs (wave 3). Reads only: no order moves; a failure that asks to escalate is a "Needs
     you" item, raised once."""
-    from connect.hosts.check_runs import run_service
+    from connect.composition.checks.runs import run_service
     from connect.platform.common.time import utcnow as now
 
     async def one(session: AsyncSession, tenant_id: UUID) -> int:

@@ -14,8 +14,8 @@ from uuid import UUID, uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from connect.composition.messaging.wiring import TEMPLATES
 from connect.hosts.api.app import create_app
-from connect.hosts.messaging import TEMPLATES
 from connect.integrations.ports import OutsideSystemError
 from connect.modules.messaging.api.dependencies import MessagingClient, get_messaging
 from connect.modules.messaging.api.permissions import (

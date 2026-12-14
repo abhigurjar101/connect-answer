@@ -5,7 +5,7 @@ import asyncio
 
 from sqlalchemy import text
 
-from connect.hosts.worker.main import run_forever
+from connect.hosts.continuous_worker.relay import run_forever
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.health_server import start_health_server
 from connect.platform.observability.logging import configure_logging

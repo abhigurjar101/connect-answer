@@ -14,9 +14,9 @@ from sqlalchemy import create_engine, pool, text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.documents import NoFiles, document_service
-from connect.hosts.orders import order_service, order_type_basics, paperwork_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.documents.wiring import NoFiles, document_service
+from connect.composition.orders.wiring import order_service, order_type_basics, paperwork_service
 from connect.modules.contacts.domain.people import Person
 from connect.modules.documents.domain.documents import Document
 from connect.modules.orders.application.cmn import CmnService

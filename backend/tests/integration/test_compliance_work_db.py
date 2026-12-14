@@ -14,10 +14,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.compliance import ComplianceOrderMaker, compliance_with
-from connect.hosts.contacts import contact_service
-from connect.hosts.orders import delivery_service, order_service
-from connect.hosts.rules import rule_service
+from connect.composition.compliance.wiring import ComplianceOrderMaker, compliance_with
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.orders.wiring import delivery_service, order_service
+from connect.composition.rules.wiring import rule_service
 from connect.integrations.usage.fake import FakeUsageData
 from connect.modules.compliance.application.ports import ComplianceOrderDraft
 from connect.modules.compliance.domain.work import LongTermCheck, ProposedDay

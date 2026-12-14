@@ -16,7 +16,7 @@ from uuid import UUID
 import httpx
 import pytest
 
-from connect.hosts.intake_connections import FaxVendors, NoFaxAccount
+from connect.composition.intake.connections import FaxVendors, NoFaxAccount
 from connect.integrations.fax.credentials import (
     EfaxAccount,
     FaxageAccount,

@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from connect.ai.metering.application import MeteredLanguageModel
-from connect.hosts.knowledge import policy_reader
+from connect.composition.knowledge.wiring import policy_reader
 from connect.modules.knowledge.application.reader import ModelPolicyReader
 from connect.modules.knowledge.infrastructure.local_reader import LocalPolicyReader
 from connect.platform.config.settings import Settings

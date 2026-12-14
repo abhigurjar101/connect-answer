@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from connect.hosts.intake import build_outside, intake_store
-from connect.hosts.rules import rule_service
+from connect.composition.intake.wiring import build_outside, intake_store
+from connect.composition.rules.wiring import rule_service
 from connect.hosts.scheduler.intake import _intake_tenants  # pyright: ignore[reportPrivateUsage]
 from connect.modules.intake.application.quality import QualityDesk
 from connect.modules.intake.infrastructure.learning_repository import SqlLearning

@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from connect.hosts.eligibility import outcome_of
+from connect.composition.coverage.eligibility import outcome_of
 from connect.modules.coverage.domain.answer import NormalisedAnswer, Traced
 from connect.modules.coverage.domain.checks import Check, CheckState, ConfidenceReason
 

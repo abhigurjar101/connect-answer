@@ -18,8 +18,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.directory.wiring import directory_service
 from connect.hosts.api.app import create_app
-from connect.hosts.directory import directory_service
 from connect.modules.directory.domain.entries import Person, Place
 from connect.modules.directory.domain.lists import ADDED_KEYS, KEYS
 from connect.modules.directory.infrastructure.repository import SqlDirectoryStore

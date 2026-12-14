@@ -2,7 +2,7 @@
 the owners' (it imports no other module), and Intake applies a payer's levels to its fixed
 prescription checklist only when it is given them."""
 
-from connect.hosts.rules import KINDS
+from connect.composition.rules.wiring import KINDS
 from connect.modules.intake.domain.order_checks import (
     RX_ITEMS,
     WARN_ONLY,

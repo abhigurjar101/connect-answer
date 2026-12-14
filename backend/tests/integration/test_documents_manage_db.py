@@ -18,9 +18,9 @@ from test_intake_db import _fax, _hire
 from test_intake_identity_db import _person
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.documents import document_service
-from connect.hosts.intake import intake_store
-from connect.hosts.rotations import INTAKE_FAX_QUEUE, IntakeFaxQueue, _Members
+from connect.composition.documents.wiring import document_service
+from connect.composition.intake.wiring import intake_store
+from connect.composition.workqueue.rotations import INTAKE_FAX_QUEUE, IntakeFaxQueue, _Members
 from connect.modules.documents.application.service import NewFile
 from connect.modules.documents.domain.manage import DocumentQuery
 from connect.modules.documents.tests.fakes import MemoryFileStore

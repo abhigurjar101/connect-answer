@@ -26,8 +26,8 @@ from uuid import UUID
 import structlog
 from sqlalchemy import text
 
-from connect.hosts.knowledge import hcpcs_items, record_job_release
-from connect.hosts.reference import hcpcs_reference
+from connect.composition.knowledge.wiring import hcpcs_items, record_job_release
+from connect.composition.reference.wiring import hcpcs_reference
 from connect.hosts.scheduler.lcd import read_download
 from connect.modules.reference.domain.hcpcs import HcpcsCode
 from connect.modules.reference.infrastructure.hcpcs_download import (

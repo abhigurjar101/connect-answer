@@ -19,9 +19,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.intake.wiring import intake_store
+from connect.composition.scheduling.wiring import OrderSchedule, scheduling_service
 from connect.hosts.api.app import create_app
-from connect.hosts.intake import intake_store
-from connect.hosts.scheduling import OrderSchedule, scheduling_service
 from connect.modules.intake.domain.setup import Appointment as IntakeAppointment
 from connect.modules.scheduling.domain.appointments import Booker, BookingDraft
 from connect.modules.scheduling.domain.calendar import Interval

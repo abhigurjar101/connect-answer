@@ -15,10 +15,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.compliance import compliance_with
-from connect.hosts.contacts import contact_service
-from connect.hosts.orders import delivery_service, order_service
-from connect.hosts.rules import rule_service
+from connect.composition.compliance.wiring import compliance_with
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.orders.wiring import delivery_service, order_service
+from connect.composition.rules.wiring import rule_service
 from connect.modules.contacts.domain.people import Person
 from connect.modules.orders.application.service import ItemDraft, OrderDraft
 from connect.modules.rules.domain.rules import Actor

@@ -18,9 +18,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.intake.wiring import intake_store
+from connect.composition.rules.wiring import rule_service
 from connect.hosts.api.app import create_app
-from connect.hosts.intake import intake_store
-from connect.hosts.rules import rule_service
 from connect.modules.intake.domain.rules import Requirement, RuleSet
 from connect.modules.rules.domain.rules import Actor
 from connect.platform.persistence import migrations

@@ -26,7 +26,9 @@ On Windows without `make`:
 ```powershell
 powershell -File scripts/setup/bootstrap.ps1
 docker compose up -d
-uv run --directory backend alembic upgrade head
+uv run connect-migrate control-plane
+uv run connect-migrate platform
+uv run connect-migrate fleet
 uv run connect-api
 ```
 

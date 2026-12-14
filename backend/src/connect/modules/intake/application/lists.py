@@ -8,7 +8,7 @@ count and sort `CaseRow`s, an order's plain columns as the database keeps them, 
 only the orders on the page shown.
 
 `CaseIndex` is the port. The host's (`hosts/intake_lists.py`) reads the rows and counts
-in the tenant's database, joining the shared modules' tables as `hosts/intake_figures.py`
+in the tenant's database, joining the shared modules' tables as `composition/intake/figures.py`
 does. `StoreIndex` gives the same answers from the `Store` alone, by reading the orders
 whole as before: the reference the database's answers are tested against, and what runs
 when no host index is wired (the unit tests' memory store).

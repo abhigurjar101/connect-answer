@@ -15,8 +15,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.loader import loader_with
-from connect.hosts.payables import payables_service
+from connect.composition.loader.wiring import loader_with
+from connect.composition.payables.wiring import payables_service
 from connect.modules.loader.application.staging import LoaderSetup, StagingService
 from connect.modules.loader.infrastructure.sheets import read_sheet
 from connect.modules.loader.infrastructure.staging_repository import (

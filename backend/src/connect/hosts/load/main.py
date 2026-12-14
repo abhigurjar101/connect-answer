@@ -31,8 +31,8 @@ from uuid import UUID
 
 from sqlalchemy import text
 
-from connect.hosts.documents import object_store
-from connect.hosts.loader import loader_with
+from connect.composition.documents.wiring import object_store
+from connect.composition.loader.wiring import loader_with
 from connect.hosts.migrate.main import fleet_for
 from connect.modules.loader.application.ports import FolderError
 from connect.modules.loader.domain.runs import Run, RunMode

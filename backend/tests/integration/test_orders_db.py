@@ -20,9 +20,9 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.intake.wiring import intake_store
+from connect.composition.orders.wiring import order_service
 from connect.hosts.api.app import create_app
-from connect.hosts.intake import intake_store
-from connect.hosts.orders import order_service
 from connect.modules.intake.tests.fakes import World
 from connect.platform.common.errors import NotFoundError
 from connect.platform.persistence import migrations

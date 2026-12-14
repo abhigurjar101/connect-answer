@@ -17,7 +17,7 @@ from pathlib import Path
 
 import structlog
 
-from connect.hosts.knowledge import library_service
+from connect.composition.knowledge.wiring import library_service
 from connect.platform.common.errors import ConflictError, ServiceUnavailableError, ValidationError
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.logging import configure_logging

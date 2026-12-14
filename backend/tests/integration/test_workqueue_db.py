@@ -19,9 +19,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.intake.wiring import intake_store
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.hosts.api.app import create_app
-from connect.hosts.intake import intake_store
-from connect.hosts.workqueue import workqueue_service
 from connect.modules.intake.domain.case import Choice, NeedsYou, Note
 from connect.modules.workqueue.domain.work import Item as WorkItem
 from connect.platform.common.errors import ConflictError, NotFoundError

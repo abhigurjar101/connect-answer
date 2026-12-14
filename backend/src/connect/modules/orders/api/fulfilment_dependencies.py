@@ -1,8 +1,8 @@
 """Composition root for the fulfilment routes (scans, scan settings, candidate masks).
 
-The host builds one `FulfilmentRuntime` per process (`hosts/fulfilment.py`): how to build
-the fulfilment service on a tenant's session, with inventory, the knowledge library,
-documents and the outbox wired, so this module imports no other module.
+The host builds one `FulfilmentRuntime` per process (`composition/orders/fulfilment.py`): how to
+build the fulfilment service on a tenant's session, with inventory, the knowledge library, documents
+and the outbox wired, so this module imports no other module.
 """
 
 from collections.abc import AsyncIterator, Callable

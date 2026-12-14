@@ -18,7 +18,7 @@ from uuid import UUID
 
 import structlog
 
-from connect.hosts.eligibility import (
+from connect.composition.coverage.eligibility import (
     build_budget,
     build_eligibility_source,
     eligibility_checks_with,

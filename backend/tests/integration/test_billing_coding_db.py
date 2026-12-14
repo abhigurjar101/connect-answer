@@ -15,11 +15,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import billing_coding, claim_service, pricing_service
-from connect.hosts.contacts import contact_service
-from connect.hosts.coverage import policy_service
-from connect.hosts.orders import delivery_service, order_service
-from connect.hosts.rules import rule_service
+from connect.composition.billing.wiring import billing_coding, claim_service, pricing_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.coverage.wiring import policy_service
+from connect.composition.orders.wiring import delivery_service, order_service
+from connect.composition.rules.wiring import rule_service
 from connect.modules.billing.domain.coding import (
     MODIFIER_RULES,
     NARRATIVE_RULES,

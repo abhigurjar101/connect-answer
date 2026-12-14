@@ -19,9 +19,9 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.documents.wiring import document_lists, document_service
+from connect.composition.intake.wiring import intake_store
 from connect.hosts.api.app import create_app
-from connect.hosts.documents import document_lists, document_service
-from connect.hosts.intake import intake_store
 from connect.modules.documents.api.dependencies import DocumentsRuntime
 from connect.modules.documents.domain.documents import Version, sha256_of
 from connect.modules.documents.tests.fakes import MemoryFileStore

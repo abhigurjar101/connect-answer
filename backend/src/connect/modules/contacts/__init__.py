@@ -17,5 +17,5 @@ Contact permission (`ConsentService`): consent events per contact, channel and p
 (source, wording and version, evidence, organization, revocation), the organization's
 "outbound to people who did not ask" and the one answer `may_contact(tenant_id,
 contact_id, channel, purpose)`, which messaging's send gate and any module (acquisition)
-ask through a port its host wires (`hosts/messaging.py`, `consent_service`).
+ask through a port its host wires (`composition/messaging/wiring.py`, `consent_service`).
 """

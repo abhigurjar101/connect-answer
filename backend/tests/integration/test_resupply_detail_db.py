@@ -12,11 +12,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.documents import document_service
-from connect.hosts.messaging import messaging_service
-from connect.hosts.orders import delivery_service, order_service
-from connect.hosts.resupply import resupply_with
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.documents.wiring import document_service
+from connect.composition.messaging.wiring import messaging_service
+from connect.composition.orders.wiring import delivery_service, order_service
+from connect.composition.resupply.wiring import resupply_with
 from connect.modules.contacts.domain.people import Person
 from connect.modules.documents.tests.fakes import MemoryFileStore
 from connect.modules.orders.application.service import ItemDraft, OrderDraft

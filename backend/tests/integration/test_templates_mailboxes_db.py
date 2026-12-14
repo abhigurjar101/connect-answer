@@ -17,8 +17,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.messaging_library import library_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.messaging.library import library_service
 from connect.integrations.email.mailbox_probe import FakeMailboxProbe
 from connect.integrations.ports import OutsideCall
 from connect.modules.contacts.domain.people import Person

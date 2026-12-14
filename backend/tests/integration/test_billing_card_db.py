@@ -15,7 +15,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import BillingCardRules, payment_services
+from connect.composition.billing.wiring import BillingCardRules, payment_services
 from connect.integrations.payments.fake import FakePayments
 from connect.modules.billing.application.card_on_file import CardOnFileService
 from connect.modules.billing.domain.card_on_file import AgreementIn, wording_version

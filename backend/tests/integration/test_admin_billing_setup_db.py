@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import fee_service, pricing_service
+from connect.composition.billing.wiring import fee_service, pricing_service
 from connect.modules.billing.application.medicare_zips import MedicareZipService, ZipSearch
 from connect.modules.billing.domain.extras import CodeSetup
 from connect.modules.billing.domain.medicare_zips import MedicareZip

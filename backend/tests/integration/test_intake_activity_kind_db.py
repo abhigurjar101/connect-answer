@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from connect.hosts.intake import intake_store
+from connect.composition.intake.wiring import intake_store
 from connect.modules.intake.domain.case import Activity, ActivityKind
 from connect.platform.persistence import migrations
 from testsupport import DatabaseUrls, drop_database, recreate_database, with_database

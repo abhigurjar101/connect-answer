@@ -194,7 +194,7 @@ class ConfiguredChecks(Protocol):
     checks, the Check Studio's, the approved custom checks and the knowledge list checks,
     each with its severity, its source and the facts it read. Kept by `orders` and `rules`;
     nothing is written and the order is not moved. The host wires it
-    (`hosts/intake_configured_checks.py`).
+    (`composition/intake/configured_checks.py`).
 
     `payer`: the case's own payer. Used only when the patient has no insurance policy on
     file at all (a patient Intake just added from a fax): then the checks read it as the
@@ -259,7 +259,7 @@ class OrderSystemSteps(Protocol):
     gives the patient (and the documents) rather than the whole order. Kept by
     `integrations` (GF16's `EmrService`: per-organization switches, external ids, the
     history, a "Needs you" item of its own for a step a person must do); the host wires it
-    (`hosts/intake_order_system.py`). Each step is asked with a key built from the case, so
+    (`composition/intake/order_system.py`). Each step is asked with a key built from the case, so
     asking again never adds a second patient or files a document twice."""
 
     async def ensure_patient(

@@ -41,7 +41,6 @@ dependencies = [
 
 [project.scripts]
 connect-api = "connect.hosts.api.main:main"
-connect-worker = "connect.hosts.worker.main:main"
 connect-scheduler = "connect.hosts.scheduler.main:main"
 connect-migrate = "connect.hosts.migrate.main:main"
 connect-load = "connect.hosts.load.main:main"

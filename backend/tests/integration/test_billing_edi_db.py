@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import edi_services
+from connect.composition.billing.wiring import edi_services
 from connect.modules.billing.domain.edi import (
     BillingOptions,
     ClearinghouseSetup,

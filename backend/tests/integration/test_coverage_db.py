@@ -16,8 +16,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.coverage.wiring import payer_service
 from connect.hosts.api.app import create_app
-from connect.hosts.coverage import payer_service
 from connect.modules.coverage.domain.lists import KEYS, PAYER_DETAIL_LISTS
 from connect.modules.coverage.domain.payers import Payer
 from connect.platform.persistence import migrations

@@ -15,8 +15,8 @@ from sqlalchemy import create_engine, pool, text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.reference.wiring import list_registry
 from connect.hosts.api.app import create_app
-from connect.hosts.reference import list_registry
 from connect.modules.reference.application.lists import ReferenceLists
 from connect.modules.reference.domain.lists import Option
 from connect.modules.reference.infrastructure.repository import SqlListStore

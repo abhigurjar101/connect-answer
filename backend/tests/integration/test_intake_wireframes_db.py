@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.coverage import authorization_service, payer_service
+from connect.composition.coverage.wiring import authorization_service, payer_service
 from connect.modules.coverage.domain.authorizations import AuthLogLine, Authorization
 from connect.modules.coverage.domain.payers import Payer, match_payers
 from testsupport import TenantDatabases

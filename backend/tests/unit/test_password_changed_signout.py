@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from connect.hosts.worker import handlers
+from connect.hosts.continuous_worker import handlers
 from connect.platform.messaging.contracts import PASSWORD_CHANGED
 from connect.platform.messaging.relay import OutboxMessage
 

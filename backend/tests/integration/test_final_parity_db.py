@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from test_crm_db import OWNER, _member
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.crm import CrmLocator, crm_opportunities, crm_with
-from connect.hosts.directory import directory_service
-from connect.hosts.workqueue import workqueue_organizer, workqueue_service
+from connect.composition.crm.wiring import CrmLocator, crm_opportunities, crm_with
+from connect.composition.directory.wiring import directory_service
+from connect.composition.workqueue.wiring import workqueue_organizer, workqueue_service
 from connect.integrations.routing.fake import FakeGeocoder
 from connect.modules.crm.application.opportunities import OpportunityInput
 from connect.modules.directory.domain.entries import Place

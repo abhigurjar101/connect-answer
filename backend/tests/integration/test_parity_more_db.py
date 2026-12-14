@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.chat import PortalGuestLinks, TenantPeople
+from connect.composition.chat.wiring import PortalGuestLinks, TenantPeople
 from connect.integrations.email.fake_staff_mailbox import FakeStaffMailbox
 from connect.integrations.video.fake import FakeVideoRooms
 from connect.modules.chat.application.extras import ChatExtras, Upload

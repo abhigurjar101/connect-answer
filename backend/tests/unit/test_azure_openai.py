@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from connect.hosts.ai import build_writer, outreach_provider
+from connect.composition.ai.wiring import build_writer, outreach_provider
 from connect.integrations.llm.azure.client import (
     AzureOpenAiLanguageModel,
     clean_endpoint,

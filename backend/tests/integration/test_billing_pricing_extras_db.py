@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import pricing_service
+from connect.composition.billing.wiring import pricing_service
 from connect.modules.billing.domain.edi import BillingOptions
 from connect.modules.billing.domain.pricing import FeeLine
 from connect.modules.billing.domain.pricing_extras import PackageItem

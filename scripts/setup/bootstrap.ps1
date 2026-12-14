@@ -3,7 +3,7 @@ Set-Location (Resolve-Path (Join-Path $PSScriptRoot "..\.."))
 uv sync --all-packages --group dev
 if (Get-Command pnpm -ErrorAction SilentlyContinue) {
   pnpm install
-  pnpm --filter @connect/shared-ui build:tokens
+  pnpm --filter @connect/design-tokens build
 } else {
   Write-Host "pnpm is not on PATH. Install it, then run pnpm install."
 }

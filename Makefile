@@ -3,11 +3,11 @@
 bootstrap:
 	uv sync --all-packages --group dev
 	pnpm install
-	pnpm --filter @connect/shared-ui build:tokens
+	pnpm --filter @connect/design-tokens build
 
 dev:
 	docker compose up -d
-	uv run --directory backend alembic upgrade head
+	$(MAKE) migrate
 	uv run connect-api
 
 test:
@@ -17,14 +17,18 @@ lint:
 	uv run ruff check backend scripts
 	uv run ruff format --check backend scripts
 	uv run pyright
+	uv run lint-imports
 	pnpm lint
 	pnpm typecheck
 
+# Three lines, in order (database/README.md). Never on host start.
 migrate:
-	uv run --directory backend alembic upgrade head
+	uv run connect-migrate control-plane
+	uv run connect-migrate platform
+	uv run connect-migrate fleet
 
 export-openapi:
 	uv run python scripts/build/export_openapi.py
 
 gen-client:
-	pnpm --filter @connect/api-client generate
+	pnpm generate

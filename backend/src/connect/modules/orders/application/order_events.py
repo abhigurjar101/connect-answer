@@ -1,8 +1,8 @@
 """What happens, in the same transaction, when an order is made, its type changes or its
 status moves: the event goes to the tenant's outbox and a new order gets its type's default
 lines. The type's message for the event, when it is set to go on its own, is sent by the
-outbox worker from the event (`hosts/order_types.py`), so a text that fails never undoes
-the order's change."""
+outbox worker from the event (`composition/orders/order_types.py`), so a text that fails never
+undoes the order's change."""
 
 from __future__ import annotations
 

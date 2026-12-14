@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.intake import intake_store
+from connect.composition.intake.wiring import intake_store
 from connect.modules.intake.application.desk import Actor, IntakeDesk
 from connect.modules.intake.application.engine import ATTACHED, ATTACHED_BY
 from connect.modules.intake.domain.case import Resolution

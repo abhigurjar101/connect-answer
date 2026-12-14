@@ -13,10 +13,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.crm import crm_with
-from connect.hosts.directory import directory_service
-from connect.hosts.teams import team_directory
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.crm.wiring import crm_with
+from connect.composition.directory.wiring import directory_service
+from connect.composition.identity.teams import team_directory
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.modules.directory.domain.entries import Place
 from connect.modules.identity.application.administration import (
     AdminActor,

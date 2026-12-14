@@ -18,10 +18,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_outreach_send_db import TENANT, _tenants
 
+from connect.composition.billing.wiring import claim_service, payment_services, pricing_service
+from connect.composition.orders.wiring import delivery_service, order_lists
+from connect.composition.workflows.wiring import order_status_flow
 from connect.hosts.api.app import create_app
-from connect.hosts.billing import claim_service, payment_services, pricing_service
-from connect.hosts.orders import delivery_service, order_lists
-from connect.hosts.workflows import order_status_flow
 from connect.modules.billing.domain.pricing import FeeLine
 from connect.modules.orders.application.service import ItemDraft, OrderDraft, OrderService
 from connect.modules.orders.infrastructure.repository import SqlOrderStore
