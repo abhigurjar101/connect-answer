@@ -22,8 +22,8 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.composition.workflows.wiring import stage_message_services
 from connect.hosts.continuous_worker.main import shared_databases_ready
-from connect.hosts.workflows import stage_message_services
 from connect.modules.workflows.application.messages import StageMessageService
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.observability.health_server import start_health_server

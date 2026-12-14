@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.worker.handlers import email_handler
+from connect.hosts.continuous_worker.handlers import email_handler
 from connect.modules.tenants.tests.fakes import MemoryOutbox
 from connect.platform.messaging.contracts import EMAIL_REQUESTED
 from connect.platform.messaging.email import parse_email_request, queue_email

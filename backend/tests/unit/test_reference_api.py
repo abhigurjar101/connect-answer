@@ -11,8 +11,8 @@ from uuid import UUID
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from connect.composition.reference.wiring import list_registry
 from connect.hosts.api.app import create_app
-from connect.hosts.reference import list_registry
 from connect.modules.reference.api.dependencies import get_reference_lists
 from connect.modules.reference.api.permissions import CHANGE_LISTS
 from connect.modules.reference.application.lists import ReferenceLists

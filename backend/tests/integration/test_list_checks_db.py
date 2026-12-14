@@ -16,8 +16,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.composition.checks.lists import LibraryLists, OrderListChecks
 from connect.hosts.api.app import create_app
-from connect.hosts.list_checks import LibraryLists, OrderListChecks
 from connect.modules.knowledge.application.library import LibraryService
 from connect.modules.knowledge.domain.library import Item
 from connect.modules.knowledge.infrastructure.library_repository import SqlLibraryStore

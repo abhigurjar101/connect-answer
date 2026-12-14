@@ -13,11 +13,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.contacts import contact_service, profile_service
-from connect.hosts.coverage import authorization_service, payer_service, policy_service
-from connect.hosts.directory import directory_service
-from connect.hosts.intake import intake_lists, intake_store
-from connect.hosts.messaging import messaging_service
+from connect.composition.contacts.wiring import contact_service, profile_service
+from connect.composition.coverage.wiring import authorization_service, payer_service, policy_service
+from connect.composition.directory.wiring import directory_service
+from connect.composition.intake.wiring import intake_lists, intake_store
+from connect.composition.messaging.wiring import messaging_service
 from connect.modules.intake.application.engine import Checkpoint
 from connect.modules.intake.application.engine import Engine as IntakeEngine
 from connect.modules.intake.domain.case import Case

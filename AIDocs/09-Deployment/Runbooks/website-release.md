@@ -1,5 +1,9 @@
 # Website release: what the branch adds and how to repeat it in production
 
+> Historical. This release ran on the former single Alembic line and `frontend/`, both removed
+> on 14 Dec 2026. Its revisions below no longer exist; migrate today with `connect-migrate
+> control-plane`, `platform`, then `fleet` (`database/README.md`).
+
 Branch: `login-and-register-functionality`, cut from `master` after the marketing site and website concierge merged (PR 20649). Names of settings are listed here. Values are never written down. Keep them in `.env` locally and in Key Vault (secrets) or `deploy/config` (non-secret settings) in Azure.
 
 ## What the branch adds

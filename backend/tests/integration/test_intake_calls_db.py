@@ -113,9 +113,9 @@ async def test_calls_keep_the_transcript_and_number_sealed_and_count_by_day(
 async def test_a_patients_delivered_orders_are_read_for_the_supplier_call_rule(
     admin_engine: Engine, tenant_dbs: TenantDatabases, clean_database: None
 ) -> None:
-    from connect.hosts.intake_stock import IntakeDeliveries
-    from connect.hosts.orders import delivery_service, order_lists
-    from connect.hosts.workflows import order_status_flow
+    from connect.composition.intake.stock import IntakeDeliveries
+    from connect.composition.orders.wiring import delivery_service, order_lists
+    from connect.composition.workflows.wiring import order_status_flow
     from connect.modules.orders.application.service import ItemDraft, OrderDraft, OrderService
     from connect.modules.orders.infrastructure.repository import SqlOrderStore
 

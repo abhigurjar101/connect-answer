@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
-from connect.hosts.intake import build_outside
+from connect.composition.intake.wiring import build_outside
 from connect.integrations.documents.azure import AzureDocumentReader
 from connect.integrations.documents.pages import DocumentPages
 from connect.integrations.llm.anthropic.client import AnthropicLanguageModel

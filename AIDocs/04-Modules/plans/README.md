@@ -62,7 +62,7 @@ The no-charge list is the setting `CONNECT_FREE_HIRE_EMAILS`: sign-in emails sep
 
 After that the hourly run charges it each month like any subscription. A missed monthly payment keeps access while retries remain (1, 3 and 5 days) and loses it when they run out. The customer can stop paying at any time: access ends at once and nothing is refunded.
 
-The outreach module asks billing whether an organization is paying for Sam (`hosts/payments.py: has_employee`). Sam's routes refuse everything except reading its state until it is.
+The outreach module asks billing whether an organization is paying for Sam (`composition/billing/payments.py: has_employee`). Sam's routes refuse everything except reading its state until it is.
 
 A tenant's people can read their own subscriptions and invoices but not write them. The hire route checks who is asking as that person, then writes the billing rows the way the charge run does.
 
@@ -108,7 +108,7 @@ The card form is offered only when both keys are set.
 
 ## Boundaries
 
-`plans` imports no other module. The hosts give it a `TenantCatalog`, an audit recorder, and a member-role lookup (`hosts/payments.py`). The FluidPay adapter is `connect.integrations.payments.fluidpay`, behind the `Payments` port.
+`plans` imports no other module. The hosts give it a `TenantCatalog`, an audit recorder, and a member-role lookup (`composition/billing/payments.py`). The FluidPay adapter is `connect.integrations.payments.fluidpay`, behind the `Payments` port.
 
 Row-level security: a tenant's people can read their own subscription, card, and invoices. They can write only their own card row. Staff and the scheduler write the rest.
 

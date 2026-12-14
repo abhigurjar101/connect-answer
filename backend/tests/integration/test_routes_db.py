@@ -14,8 +14,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.routes import route_service
-from connect.hosts.scheduling import scheduling_service
+from connect.composition.scheduling.routes import route_service
+from connect.composition.scheduling.wiring import scheduling_service
 from connect.modules.scheduling.domain.appointments import Booker, BookingDraft
 from connect.modules.scheduling.domain.calendar import Interval
 from connect.modules.scheduling.domain.routes import Position, PushDevice, Route, Stop, TransferLeg

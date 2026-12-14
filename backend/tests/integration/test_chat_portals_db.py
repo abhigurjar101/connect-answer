@@ -14,10 +14,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.chat import TenantPeople
-from connect.hosts.contacts import contact_service
-from connect.hosts.messaging import messaging_service
-from connect.hosts.orders import order_service
+from connect.composition.chat.wiring import TenantPeople
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.messaging.wiring import messaging_service
+from connect.composition.orders.wiring import order_service
 from connect.modules.chat.application.service import ChatService
 from connect.modules.chat.infrastructure.repository import SqlChatStore
 from connect.modules.contacts.domain.people import Person

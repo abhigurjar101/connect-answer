@@ -42,6 +42,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.composition.identity.sign_in_codes import build_code_sender
 from connect.hosts.api.errors import install_error_handlers
 from connect.hosts.bff import mfa_ticket, passkey_ticket
 from connect.hosts.bff.hydra import HydraClient, expires_soon, pkce_pair
@@ -53,7 +54,6 @@ from connect.hosts.bff.sign_in_extras import (
 )
 from connect.hosts.bff.sign_in_extras import router as sign_in_extras_router
 from connect.hosts.bff.store import BffSession, BffStore
-from connect.hosts.sign_in_codes import build_code_sender
 from connect.modules.identity.api.dependencies import (
     IdentityRuntime,
     accessible_by_id,

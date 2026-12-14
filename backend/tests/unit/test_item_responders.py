@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from connect.hosts.item_responders import NOTE_MODULES, choice_for, responders_for
+from connect.composition.workqueue.item_responders import NOTE_MODULES, choice_for, responders_for
 from connect.modules.workqueue.application.service import WorkQueueService
 from connect.modules.workqueue.domain.lists import DEFAULT_LISTS
 from connect.modules.workqueue.domain.work import Item

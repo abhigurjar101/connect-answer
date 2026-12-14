@@ -20,10 +20,10 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.contacts.wiring import contact_service, profile_service
+from connect.composition.coverage.wiring import policy_service
+from connect.composition.intake.wiring import intake_store
 from connect.hosts.api.app import create_app
-from connect.hosts.contacts import contact_service, profile_service
-from connect.hosts.coverage import policy_service
-from connect.hosts.intake import intake_store
 from connect.modules.contacts.domain.people import Person
 from connect.modules.intake.application.patients import PatientRecords
 from connect.modules.intake.domain.orders import PatientDetails
@@ -48,7 +48,8 @@ MEMBER = UUID("44444444-4444-4444-8444-444444444444")
 PATIENT = UUID("66666666-6666-4666-8666-666666666661")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

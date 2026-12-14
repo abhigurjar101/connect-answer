@@ -15,13 +15,13 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.billing import build_payment_provider, payment_services
-from connect.hosts.contacts import contact_service, profile_service
-from connect.hosts.coverage import authorization_service, payer_service, policy_service
-from connect.hosts.directory import directory_service
-from connect.hosts.intake import intake_lists, intake_payments, intake_store
-from connect.hosts.messaging import messaging_service
-from connect.hosts.rules import rule_service
+from connect.composition.billing.wiring import build_payment_provider, payment_services
+from connect.composition.contacts.wiring import contact_service, profile_service
+from connect.composition.coverage.wiring import authorization_service, payer_service, policy_service
+from connect.composition.directory.wiring import directory_service
+from connect.composition.intake.wiring import intake_lists, intake_payments, intake_store
+from connect.composition.messaging.wiring import messaging_service
+from connect.composition.rules.wiring import rule_service
 from connect.integrations.documents.pages import DocumentPages
 from connect.modules.intake.application.board import OrderBoard
 from connect.modules.intake.application.communications import MessageDesk

@@ -27,9 +27,9 @@ from uuid import UUID
 import httpx
 import structlog
 
-from connect.hosts.intake import intake_store
-from connect.hosts.knowledge import jobs_may_fetch, lcd_items, record_job_release
-from connect.hosts.rules import rule_service
+from connect.composition.intake.wiring import intake_store
+from connect.composition.knowledge.wiring import jobs_may_fetch, lcd_items, record_job_release
+from connect.composition.rules.wiring import rule_service
 from connect.hosts.scheduler.intake import _intake_tenants  # pyright: ignore[reportPrivateUsage]
 from connect.modules.intake.application.qualification_rules import QualificationRules
 from connect.modules.intake.domain.lcd import Lcd

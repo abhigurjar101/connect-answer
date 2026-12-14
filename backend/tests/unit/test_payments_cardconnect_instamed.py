@@ -8,7 +8,7 @@ import json
 import httpx
 import pytest
 
-from connect.hosts.billing import build_payment_provider, payment_provider_name
+from connect.composition.billing.wiring import build_payment_provider, payment_provider_name
 from connect.integrations.payments.cardconnect import CardConnectPayments, cents_of
 from connect.integrations.payments.instamed import InstaMedPayments
 from connect.integrations.ports import NotConnected

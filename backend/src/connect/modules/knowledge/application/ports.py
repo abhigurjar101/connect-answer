@@ -1,6 +1,6 @@
 """What the knowledge use cases need from storage and from other modules. Knowledge imports no
 other module: rules, orders and documents are reached through these ports, wired in
-`hosts/knowledge.py`."""
+`composition/knowledge/wiring.py`."""
 
 from __future__ import annotations
 

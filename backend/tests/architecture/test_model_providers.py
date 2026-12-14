@@ -2,7 +2,7 @@
 
 Hosts that hand patient data to a language model (Intake, knowledge, AI agents, copilot,
 the compliance report reader, Scribe, the order desk summary) build their model only
-through `connect.hosts.ai.azure_model`: the Azure OpenAI deployment in our own
+through `connect.composition.ai.wiring.azure_model`: the Azure OpenAI deployment in our own
 subscription. Anthropic is allowed in exactly two places, both listed below:
 
 - Sam's writing fallback (`outreach_model`, used through `build_writer`): marketing and
@@ -19,9 +19,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from connect.hosts.ai import azure_model, build_writer, concierge_model, outreach_model
-from connect.hosts.ai_agents import agents_model
-from connect.hosts.copilot import copilot_model
+from connect.composition.ai.agents import agents_model
+from connect.composition.ai.copilot import copilot_model
+from connect.composition.ai.wiring import azure_model, build_writer, concierge_model, outreach_model
 from connect.integrations.llm.anthropic.client import AnthropicLanguageModel
 from connect.integrations.llm.azure.client import AzureOpenAiLanguageModel
 from connect.integrations.ports import LanguageModel
@@ -31,15 +31,15 @@ from testsupport import ROOT
 SRC = ROOT / "backend" / "src" / "connect"
 
 # The only place a vendor model client is constructed.
-MODEL_FACTORY = "hosts/ai.py"
+MODEL_FACTORY = "composition/ai/wiring.py"
 
-# The reviewed exceptions: the functions in hosts/ai.py that may build Anthropic, and the
-# only files that may call them. Adding to this list needs a privacy review (and a BAA).
+# The reviewed exceptions: the functions in composition/ai/wiring.py that may build Anthropic, and
+# the only files that may call them. Adding to this list needs a privacy review (and a BAA).
 ANTHROPIC_FUNCTIONS = {"outreach_model", "concierge_model"}
 ANTHROPIC_CALLERS = {
     # Sam's writing (outreach copy), API and scheduler.
-    "build_writer": {"hosts/ai.py", "hosts/api/app.py", "hosts/scheduler/outreach.py"},
-    "outreach_model": {"hosts/ai.py"},
+    "build_writer": {"composition/ai/wiring.py", "hosts/api/app.py", "hosts/scheduler/outreach.py"},
+    "outreach_model": {"composition/ai/wiring.py"},
     # The public website chat.
     "concierge_model": {"hosts/api/app.py"},
 }
@@ -47,13 +47,13 @@ ANTHROPIC_CALLERS = {
 # Hosts that handle patient data. Each must build its model with azure_model and must not
 # touch the Anthropic exceptions.
 PATIENT_DATA_HOSTS = {
-    "hosts/intake.py": "intake",
-    "hosts/intake_browser.py": "intake",
-    "hosts/knowledge.py": "knowledge",
-    "hosts/ai_agents.py": "ai_agents",
-    "hosts/copilot.py": "copilot",
-    "hosts/compliance.py": "compliance",
-    "hosts/orderdesk.py": "orders",
+    "composition/intake/wiring.py": "intake",
+    "composition/intake/browser.py": "intake",
+    "composition/knowledge/wiring.py": "knowledge",
+    "composition/ai/agents.py": "ai_agents",
+    "composition/ai/copilot.py": "copilot",
+    "composition/compliance/wiring.py": "compliance",
+    "composition/orders/desk.py": "orders",
 }
 
 VENDOR_MODULES = ("anthropic", "openai")

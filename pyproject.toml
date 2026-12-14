@@ -99,6 +99,7 @@ forbidden_modules = [
     "sqlalchemy",
     "pydantic",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.tenants.application",
     "connect.modules.tenants.infrastructure",
@@ -113,6 +114,7 @@ forbidden_modules = [
     "fastapi",
     "sqlalchemy",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.tenants.infrastructure",
     "connect.modules.tenants.api",
@@ -126,6 +128,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.tenants.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -137,6 +140,7 @@ forbidden_modules = [
     "sqlalchemy",
     "pydantic",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.concierge.application",
     "connect.modules.concierge.infrastructure",
@@ -151,6 +155,7 @@ forbidden_modules = [
     "fastapi",
     "sqlalchemy",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.concierge.infrastructure",
     "connect.modules.concierge.api",
@@ -164,6 +169,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.concierge.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -176,6 +182,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.plans.application",
     "connect.modules.plans.infrastructure",
@@ -191,6 +198,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.plans.infrastructure",
     "connect.modules.plans.api",
@@ -204,6 +212,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.plans.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -226,6 +235,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.outreach.application",
     "connect.modules.outreach.infrastructure",
@@ -241,6 +251,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.outreach.infrastructure",
     "connect.modules.outreach.api",
@@ -254,6 +265,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.outreach.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -277,6 +289,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.intake.application",
@@ -293,6 +306,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.intake.infrastructure",
     "connect.modules.intake.api",
@@ -306,6 +320,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.intake.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -330,6 +345,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.reference.application",
@@ -346,6 +362,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.reference.infrastructure",
     "connect.modules.reference.api",
@@ -359,6 +376,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.reference.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -420,6 +438,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.directory.application",
@@ -436,6 +455,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.directory.infrastructure",
     "connect.modules.directory.api",
@@ -449,6 +469,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.directory.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -513,6 +534,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.coverage.application",
@@ -529,6 +551,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.coverage.infrastructure",
     "connect.modules.coverage.api",
@@ -542,6 +565,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.coverage.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -606,6 +630,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.contacts.application",
@@ -622,6 +647,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.contacts.infrastructure",
     "connect.modules.contacts.api",
@@ -635,6 +661,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.contacts.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -699,6 +726,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.documents.application",
@@ -715,6 +743,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.documents.infrastructure",
     "connect.modules.documents.api",
@@ -728,6 +757,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.documents.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -792,6 +822,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.orders.application",
@@ -808,6 +839,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.orders.infrastructure",
     "connect.modules.orders.api",
@@ -821,6 +853,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.orders.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -885,6 +918,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.workqueue.application",
@@ -901,6 +935,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.workqueue.infrastructure",
     "connect.modules.workqueue.api",
@@ -914,6 +949,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.workqueue.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -978,6 +1014,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.messaging.application",
@@ -994,6 +1031,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.messaging.infrastructure",
     "connect.modules.messaging.api",
@@ -1007,6 +1045,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.messaging.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1070,6 +1109,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.rules.application",
@@ -1086,6 +1126,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.rules.infrastructure",
     "connect.modules.rules.api",
@@ -1099,6 +1140,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.rules.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1162,6 +1204,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.workflows.application",
@@ -1178,6 +1221,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.workflows.infrastructure",
     "connect.modules.workflows.api",
@@ -1191,6 +1235,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.workflows.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1253,6 +1298,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.scheduling.application",
@@ -1269,6 +1315,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.scheduling.infrastructure",
     "connect.modules.scheduling.api",
@@ -1282,6 +1329,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.scheduling.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1344,6 +1392,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.inventory.application",
@@ -1360,6 +1409,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.inventory.infrastructure",
     "connect.modules.inventory.api",
@@ -1373,6 +1423,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.inventory.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1435,6 +1486,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.billing.application",
@@ -1451,6 +1503,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.billing.infrastructure",
     "connect.modules.billing.api",
@@ -1464,6 +1517,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.billing.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1529,6 +1583,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.resupply.application",
@@ -1545,6 +1600,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.resupply.infrastructure",
     "connect.modules.resupply.api",
@@ -1558,6 +1614,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.resupply.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1626,6 +1683,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.compliance.application",
@@ -1642,6 +1700,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.compliance.infrastructure",
     "connect.modules.compliance.api",
@@ -1655,6 +1714,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.compliance.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1723,6 +1783,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.crm.application",
@@ -1739,6 +1800,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.crm.infrastructure",
     "connect.modules.crm.api",
@@ -1752,6 +1814,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.crm.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1822,6 +1885,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.payables.application",
@@ -1838,6 +1902,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.payables.infrastructure",
     "connect.modules.payables.api",
@@ -1851,6 +1916,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.payables.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1923,6 +1989,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.reporting.application",
@@ -1939,6 +2006,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.reporting.infrastructure",
     "connect.modules.reporting.api",
@@ -1952,6 +2020,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.reporting.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2026,6 +2095,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.integrations.application",
@@ -2042,6 +2112,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.integrations.infrastructure",
     "connect.modules.integrations.api",
@@ -2055,6 +2126,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.integrations.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2131,6 +2203,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.loader.application",
@@ -2146,6 +2219,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.loader.infrastructure",
 ]
@@ -2157,6 +2231,7 @@ source_modules = ["connect.modules.loader.infrastructure"]
 forbidden_modules = [
     "fastapi",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2235,6 +2310,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.portal.application",
@@ -2251,6 +2327,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.portal.infrastructure",
     "connect.modules.portal.api",
@@ -2264,6 +2341,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.portal.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2344,6 +2422,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.chat.application",
@@ -2360,6 +2439,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.chat.infrastructure",
     "connect.modules.chat.api",
@@ -2373,6 +2453,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.chat.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2456,6 +2537,7 @@ forbidden_modules = [
     "argon2",
     "webauthn",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.identity.application",
     "connect.modules.identity.infrastructure",
@@ -2472,6 +2554,7 @@ forbidden_modules = [
     "argon2",
     "webauthn",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.modules.identity.infrastructure",
     "connect.modules.identity.api",
@@ -2485,6 +2568,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.identity.api",
     "connect.hosts",
+    "connect.composition",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2573,13 +2657,13 @@ forbidden_modules = [
 name = "Copilot imports no module and no host"
 type = "forbidden"
 source_modules = ["connect.ai.copilot"]
-forbidden_modules = ["connect.hosts", "connect.modules"]
+forbidden_modules = ["connect.hosts", "connect.composition", "connect.modules"]
 
 [[tool.importlinter.contracts]]
 name = "AI usage meter imports no module and no host"
 type = "forbidden"
 source_modules = ["connect.ai.metering"]
-forbidden_modules = ["connect.hosts", "connect.modules"]
+forbidden_modules = ["connect.hosts", "connect.composition", "connect.modules"]
 
 [[tool.importlinter.contracts]]
 name = "AI agents domain stays free of frameworks"
@@ -2614,7 +2698,7 @@ forbidden_modules = [
 name = "AI agents import no module and no host"
 type = "forbidden"
 source_modules = ["connect.ai.agents"]
-forbidden_modules = ["connect.hosts", "connect.modules"]
+forbidden_modules = ["connect.hosts", "connect.composition", "connect.modules"]
 
 [[tool.importlinter.contracts]]
 name = "Knowledge domain stays free of frameworks"
@@ -2626,6 +2710,7 @@ forbidden_modules = [
     "pydantic",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations",
     "connect.platform.persistence",
     "connect.modules.knowledge.application",
@@ -2642,6 +2727,7 @@ forbidden_modules = [
     "sqlalchemy",
     "httpx",
     "connect.hosts",
+    "connect.composition",
     "connect.platform.persistence",
     "connect.integrations.vectors",
     "connect.modules.knowledge.infrastructure",
@@ -2656,6 +2742,7 @@ forbidden_modules = [
     "fastapi",
     "connect.modules.knowledge.api",
     "connect.hosts",
+    "connect.composition",
     "connect.integrations.vectors",
 ]
 

@@ -18,8 +18,8 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.coverage.wiring import payer_service
 from connect.hosts.api.app import create_app
-from connect.hosts.coverage import payer_service
 from connect.modules.coverage.application.master import HistoryRecorder, SourceIdService
 from connect.modules.coverage.domain.payers import Payer
 from connect.modules.coverage.infrastructure.master_repository import (

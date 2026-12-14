@@ -11,6 +11,7 @@ dependencies = [
     "azure-storage-blob[aio]>=12.24",
     "boto3>=1.35",
     "fastapi>=0.115",
+    "httpx>=0.28",
     "opentelemetry-api>=1.28",
     "opentelemetry-sdk>=1.28",
     "pydantic-settings>=2.6",
@@ -41,7 +42,6 @@ dependencies = [
 
 [project.scripts]
 connect-api = "connect.hosts.api.main:main"
-connect-worker = "connect.hosts.worker.main:main"
 connect-scheduler = "connect.hosts.scheduler.main:main"
 connect-migrate = "connect.hosts.migrate.main:main"
 connect-load = "connect.hosts.load.main:main"

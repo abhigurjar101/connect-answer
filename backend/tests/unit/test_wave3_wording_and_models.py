@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 
-import connect.hosts.ai as hosts_ai
+import connect.composition.ai.wiring as hosts_ai
 from connect.ai.prompts.concierge import concierge_knowledge, concierge_system_prompt
 from connect.ai.prompts.voice_concierge import voice_concierge_system_prompt
 from connect.modules.billing.domain import contracts, routing

@@ -14,10 +14,14 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.fulfilment import InventoryStockItems, RecordMaskEvidence, dispensed_units
-from connect.hosts.inventory import OrderStock, inventory_service
-from connect.hosts.orders import delivery_service, order_lists
-from connect.hosts.workflows import order_status_flow
+from connect.composition.inventory.wiring import OrderStock, inventory_service
+from connect.composition.orders.fulfilment import (
+    InventoryStockItems,
+    RecordMaskEvidence,
+    dispensed_units,
+)
+from connect.composition.orders.wiring import delivery_service, order_lists
+from connect.composition.workflows.wiring import order_status_flow
 from connect.modules.inventory.domain.stock import Actor
 from connect.modules.orders.application.fulfilment import FulfilmentService
 from connect.modules.orders.application.service import ItemDraft, OrderDraft, OrderService

@@ -12,8 +12,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.coverage import authorization_service
-from connect.hosts.reference import hcpcs_reference
+from connect.composition.coverage.wiring import authorization_service
+from connect.composition.reference.wiring import hcpcs_reference
 from connect.modules.coverage.domain.authorizations import AuthLogLine, Authorization
 from connect.modules.reference.domain.hcpcs import HcpcsCode
 from testsupport import TenantDatabases

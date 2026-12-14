@@ -16,6 +16,8 @@ Modules: `tenants`, `identity`, `plans`, `concierge`, `outreach`. Add another mo
 
 Domain code does not import FastAPI, SQLAlchemy, or Pydantic. Application code does not import FastAPI or SQLAlchemy. Modules depend on `connect.integrations.ports`, not on vendor packages.
 
+`backend/src/connect/hosts/` holds only the process entry points (one folder per host). Wiring that builds a module's services and connects its ports to other modules lives in `backend/src/connect/composition/<module>/` (decision D42); only hosts and tests import it.
+
 ## Data and tenancy
 
 Database per tenant (ADR-002). Three Alembic lines under `database/`:

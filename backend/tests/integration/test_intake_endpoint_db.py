@@ -24,9 +24,9 @@ from test_intake_configured_checks_db import (
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.coverage import payer_service
-from connect.hosts.intake import intake_store
-from connect.hosts.intake_configured_checks import IntakeConfiguredChecks
+from connect.composition.coverage.wiring import payer_service
+from connect.composition.intake.configured_checks import IntakeConfiguredChecks
+from connect.composition.intake.wiring import intake_store
 from connect.modules.coverage.infrastructure.records import SqlPolicyStore
 from connect.modules.intake.domain.workflow import Endpoint, EndpointTask, Settings
 from connect.modules.intake.tests.fakes import USER, World

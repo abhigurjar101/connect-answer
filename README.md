@@ -26,13 +26,15 @@ On Windows without `make`:
 ```powershell
 powershell -File scripts/setup/bootstrap.ps1
 docker compose up -d
-uv run --directory backend alembic upgrade head
+uv run connect-migrate control-plane
+uv run connect-migrate platform
+uv run connect-migrate fleet
 uv run connect-api
 ```
 
 The web app runs with `pnpm dev` at <http://localhost:5173>. The API is at <http://localhost:8000>. Local sign-in uses `CONNECT_ENV=local` and `CONNECT_AUTH_DEV_BYPASS=true`. Copy names from `.env.example`. Leave values empty there; set them only in an untracked `.env`.
 
-Docker Compose starts PostgreSQL 18 with pgvector (databases `connect_control_plane`, `connect_platform` and `hydra` are created on first start), Valkey on 6379, Mailpit (UI on 8025), Azurite for Azure Blob on 10000, and MinIO for the S3 adapter on 9000. Optional profiles:
+Docker Compose starts PostgreSQL 18 with pgvector (databases `connect_control_plane`, `connect_platform` and `hydra` are created on first start), Valkey on 6379, Mailpit (UI on 8025), and Azurite for Azure Blob on 10000. Optional profiles:
 
 | Profile | Adds |
 | --- | --- |
@@ -40,12 +42,15 @@ Docker Compose starts PostgreSQL 18 with pgvector (databases `connect_control_pl
 | `intelligence` | The intelligence host on 8020 |
 | `clamav` | ClamAV on 3310 |
 | `rabbitmq` | RabbitMQ 4.2 (optional broker, ADR-005) |
-| `full` | Every backend host (api 8000, bff 8010), the migration run, and the three web apps on 8100–8102 |
+| `s3` | MinIO on 9000 for the S3 adapter (the default store is Azurite; its image may need a registry login) |
+| `full` | Every backend host (api 8000, bff 8010), the migration run, Hydra with the BFF's client, and the three web apps behind a local ingress on 8100–8102 |
 
 ```powershell
 docker compose --profile hydra up -d
 docker compose --profile full up -d --build
 ```
+
+With `full`: the client app is <http://localhost:8101> (register an organization; open the verification mail in Mailpit on <http://localhost:8025>, then sign in), and the staff portal is <http://localhost:8102> with the local staff sign-in.
 
 The application never connects as the database owner; migrations do.
 

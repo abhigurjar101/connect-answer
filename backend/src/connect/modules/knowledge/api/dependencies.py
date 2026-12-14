@@ -1,9 +1,9 @@
 """Composition root for the knowledge routes.
 
-The host builds one `KnowledgeRuntime` per process (`hosts/knowledge.py`): how to build each
-use case on a platform session (the shared library) and on a tenant's session (its own
-sources, proposals and golden cases), with the ports to rules, orders and documents wired,
-so this module imports no other module.
+The host builds one `KnowledgeRuntime` per process (`composition/knowledge/wiring.py`): how to build
+each use case on a platform session (the shared library) and on a tenant's session (its own sources,
+proposals and golden cases), with the ports to rules, orders and documents wired, so this module
+imports no other module.
 """
 
 from __future__ import annotations

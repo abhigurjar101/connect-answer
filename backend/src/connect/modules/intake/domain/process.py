@@ -1838,4 +1838,4 @@ PROCESS_RULE_KIND = RuleKind(
     "their autonomy and time limits, the client's own steps, when/then rules and timings, "
     "for every order, a payer or an order type. A person approves it; Intake applies it.",
 )
-"""Registered with the `rules` module by the host (`hosts/rules.py`)."""
+"""Registered with the `rules` module by the host (`composition/rules/wiring.py`)."""

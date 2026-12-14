@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from connect.hosts.billing import build_payment_provider, stored_card_port
+from connect.composition.billing.wiring import build_payment_provider, stored_card_port
 from connect.integrations.payments.fake import FakePayments
 from connect.integrations.payments.runpayments import (
     FixedKeys,

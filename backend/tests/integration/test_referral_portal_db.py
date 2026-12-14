@@ -13,8 +13,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.directory import directory_service
-from connect.hosts.referral_portal import build_referral_runtime
+from connect.composition.directory.wiring import directory_service
+from connect.composition.portal.referral import build_referral_runtime
 from connect.integrations.captcha.fake import FAKE_PASS
 from connect.modules.directory.domain.entries import Place
 from connect.modules.intake.application.referral_portal import UploadedFile

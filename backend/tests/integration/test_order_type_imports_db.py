@@ -17,9 +17,9 @@ from sqlalchemy.engine import Engine
 from test_loader_db import MemoryFiles, _folder, _load
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.loader import loader_with
-from connect.hosts.order_types import OrderTypeList
-from connect.hosts.orders import order_lists, order_type_basics
+from connect.composition.loader.wiring import loader_with
+from connect.composition.orders.order_types import OrderTypeList
+from connect.composition.orders.wiring import order_lists, order_type_basics
 from connect.modules.loader.infrastructure.legacy_tables import LegacyTablesFolder
 from connect.modules.orders.application.type_profiles import (
     TypeImportService,

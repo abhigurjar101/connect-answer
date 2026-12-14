@@ -16,8 +16,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.coverage.wiring import payer_service
 from connect.hosts.api.app import create_app
-from connect.hosts.coverage import payer_service
 from connect.modules.coverage.domain.lists import KEYS, PAYER_DETAIL_LISTS
 from connect.modules.coverage.domain.payers import Payer
 from connect.platform.persistence import migrations
@@ -38,7 +38,8 @@ OWNER = UUID("33333333-3333-4333-8333-333333333333")
 MEMBER = UUID("44444444-4444-4444-8444-444444444444")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

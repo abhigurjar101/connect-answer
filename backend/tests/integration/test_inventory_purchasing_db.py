@@ -15,8 +15,8 @@ from sqlalchemy.exc import DBAPIError
 from test_crm_db import _member
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.inventory import inventory_service
-from connect.hosts.payables import payables_with
+from connect.composition.inventory.wiring import inventory_service
+from connect.composition.payables.wiring import payables_with
 from connect.integrations.purchasing.fake import FakeVendorOrdering
 from connect.modules.inventory.application.service import ArrivalDraft, TransferLineDraft
 from connect.modules.inventory.domain.stock import Actor, Place

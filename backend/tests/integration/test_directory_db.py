@@ -18,8 +18,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.directory.wiring import directory_service
 from connect.hosts.api.app import create_app
-from connect.hosts.directory import directory_service
 from connect.modules.directory.domain.entries import Person, Place
 from connect.modules.directory.domain.lists import ADDED_KEYS, KEYS
 from connect.modules.directory.infrastructure.repository import SqlDirectoryStore
@@ -43,7 +43,8 @@ DOCTOR = UUID("66666666-6666-4666-8666-666666666661")
 FACILITY = UUID("66666666-6666-4666-8666-666666666662")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

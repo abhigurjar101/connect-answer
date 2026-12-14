@@ -25,7 +25,7 @@ from connect.ai.agents.application import AgentDesk
 from connect.ai.agents.domain import AgentKey, Gathered, Option, Outcome, Proposal, Status
 from connect.ai.copilot.application import Copilot
 from connect.ai.copilot.domain import Conversation, Found, Message, as_data, facts_for_model
-from connect.hosts.compliance_reading import ModelReportReader
+from connect.composition.compliance.reading import ModelReportReader
 from connect.integrations.llm.local_drafts import DraftEchoModel
 from connect.integrations.ports import (
     DocumentText,

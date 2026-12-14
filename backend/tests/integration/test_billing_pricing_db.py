@@ -17,11 +17,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.billing.wiring import pricing_service
+from connect.composition.intake.wiring import intake_store
+from connect.composition.orders.wiring import delivery_service, order_lists
+from connect.composition.workflows.wiring import order_status_flow
 from connect.hosts.api.app import create_app
-from connect.hosts.billing import pricing_service
-from connect.hosts.intake import intake_store
-from connect.hosts.orders import delivery_service, order_lists
-from connect.hosts.workflows import order_status_flow
 from connect.modules.billing.domain.pricing import FeeLine
 from connect.modules.intake.domain.rules import FeeLine as IntakeFeeLine
 from connect.modules.orders.application.service import ItemDraft, OrderDraft, OrderService

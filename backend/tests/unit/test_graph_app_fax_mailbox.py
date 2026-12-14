@@ -12,8 +12,8 @@ from uuid import UUID
 import httpx
 import pytest
 
-from connect.hosts import intake as hosts_intake
-from connect.hosts.messaging import build_provider
+from connect.composition.intake import wiring as hosts_intake
+from connect.composition.messaging.wiring import build_provider
 from connect.integrations.email.graph_mailbox import GRAPH, GraphAppFaxMailbox
 from connect.integrations.messaging.twilio import TwilioMessaging
 from connect.integrations.ports import FaxMail, MailboxAuthError, ReadDenied

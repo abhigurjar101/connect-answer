@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from connect.hosts.knowledge import BlobSnapshots, jobs_may_fetch, snapshot_store
+from connect.composition.knowledge.wiring import BlobSnapshots, jobs_may_fetch, snapshot_store
 from connect.platform.config.settings import Settings
 
 

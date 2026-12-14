@@ -13,9 +13,9 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.coverage import authorization_service
-from connect.hosts.intake import intake_store
-from connect.hosts.intake_figures import IntakeFigures, intake_usage
+from connect.composition.coverage.wiring import authorization_service
+from connect.composition.intake.figures import IntakeFigures, intake_usage
+from connect.composition.intake.wiring import intake_store
 from connect.modules.intake.application.numbers import IntakeNumbers, Spread, Window
 from connect.modules.intake.domain.case import Resolution
 from connect.modules.intake.domain.messages import Consent

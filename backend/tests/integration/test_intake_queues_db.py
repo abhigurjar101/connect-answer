@@ -11,7 +11,7 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire  # pyright: ignore[reportPrivateUsage]
 from test_outreach_send_db import TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.intake import intake_store
+from connect.composition.intake.wiring import intake_store
 from connect.modules.intake.domain.case import Resolution
 from connect.modules.intake.domain.queue import DOCS_FILED_MARK, case_status
 from connect.modules.intake.domain.work_queues import StaffQueue, clean_work_queues

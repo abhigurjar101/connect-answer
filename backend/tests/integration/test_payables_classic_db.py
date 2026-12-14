@@ -14,7 +14,7 @@ from sqlalchemy.engine import Engine
 from test_crm_db import _member
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.payables import payables_with
+from connect.composition.payables.wiring import payables_with
 from connect.modules.payables.application.invoices import InvoiceService, OrderFacts
 from connect.modules.payables.application.service import BillLineDraft, VendorDraft
 from connect.modules.payables.domain.invoices import InvoiceDraft

@@ -21,7 +21,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import text
 
-from connect.hosts.directory import exclusion_lists, exclusion_service
+from connect.composition.directory.wiring import exclusion_lists, exclusion_service
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.jobs import TenantPass, each_tenant
 from connect.platform.observability.logging import configure_logging
