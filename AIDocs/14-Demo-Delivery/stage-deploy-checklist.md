@@ -15,6 +15,22 @@ stage), `.azuredevops/pipelines/{deploy,build-images}.yml`,
 `deploy/overlays/stage`, `deploy/config/stage`, `deploy/policies`, `deploy/jobs/bootstrap`,
 `deploy/argocd`, `scripts/infra/*`, `infrastructure/providers/azure`.
 
+## Update 14 Dec: stage was built by the partner, not by OpenTofu
+
+The partner's handover ([azure-stage-inventory.md](../09-Deployment/Runbooks/azure-stage-inventory.md))
+shows stage exists under other names (`rg-connectai-stage`, `aks-connectai-stage`,
+`kv-connectai-stage`, `connectaistaging`, `redis-connectai`, `postgresql-connectai-staging`,
+VNet 10.62.0.0/16) with the Basic, public registry `moaregistry`. What that changes below:
+
+| Section | Change |
+|---|---|
+| §0, §1, §2 (OpenTofu) | **Superseded** unless G wants stage imported into OpenTofu. Proposed: keep the partner's resources, create only what is missing (workload identities and federated credentials, signing key) with `az`, and commit the real names. `database-secrets.ps1` reads names from `tofu output`, so it needs the names as parameters (C). |
+| §3, §5, §6, §7 | Every `rg-connect-stage`, `aks-connect-stage`, `acrconnectstage`, `kv-connect-stage`, `stconnectstage` becomes the partner's name (C, one PR). |
+| §8, the 403 | The stage registry is **public**, so hosted agents can push to it; the 403 was the private **dev** registry. For stage only, the build can push straight to `moaregistry` and the release can skip the dev-to-stage copy. A pool is then needed only to reach the private Key Vault for signing. If it stays, it goes in the existing `snet-runners` (10.62.6.0/26), not a new 10.41.9.0/27 subnet. **Needs G's decision** (see the reply of 14 Dec). |
+| §6, field key (B1) | `kv-connectai-stage` has **purge protection off**. A deleted field-encryption key would make every sealed field unreadable for good. Turn purge protection on before creating that key; it cannot be turned off again (G). |
+| §7, ingress | Stage has a subnet for Application Gateway for Containers, while `deploy/base/ingress.yaml` is written for the AKS application routing add-on. G confirms which one; the other needs new manifests (C). |
+| PostgreSQL | VNet-integrated server (`snet-postgresql`), not a private endpoint. The app expects PgBouncer on 6432: the server's built-in PgBouncer must be on (G: server parameter `pgbouncer.enabled = true`). |
+
 ## Blockers first
 
 These stop stage even when every value below is filled in.
