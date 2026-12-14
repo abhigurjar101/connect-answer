@@ -97,3 +97,15 @@ test("the account pages are all reachable", async ({ page }) => {
     await expect(page.locator("h1").first()).toBeVisible();
   }
 });
+
+test("a normal build ships no mock service worker and registers none", async ({ page }) => {
+  await stubApi(page, { "/bff/session": bffSession, "/auth/me": me });
+  await page.goto("/app");
+  await expect(page.getByText("Acme DME").first()).toBeVisible();
+  const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+  expect(registrations).toBe(0);
+  await expect(page.getByText("Mock data")).toHaveCount(0);
+  // The preview server answers unknown paths with index.html, so a missing worker is HTML.
+  const worker = await page.request.get("/mockServiceWorker.js");
+  expect(worker.headers()["content-type"]).toContain("text/html");
+});

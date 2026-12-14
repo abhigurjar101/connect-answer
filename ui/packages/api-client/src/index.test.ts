@@ -167,6 +167,65 @@ describe("createApiClient", () => {
   });
 });
 
+describe("download", () => {
+  it("returns the file and its server name, through the BFF with CSRF on a POST", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("%PDF-1.7", {
+        status: 200,
+        headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="letter-7.pdf"' },
+      }),
+    );
+    const client = createApiClient({
+      baseUrl: "http://localhost:8010",
+      rewritePath: (path) => path.replace(/^\/api\/v1/, "/bff/api"),
+      mutationHeaders: { "x-connect-bff": "1" },
+      fetch: fetchMock,
+    });
+    const file = await client.download("/letters/7", { method: "POST", body: { a: 1 }, accept: "application/pdf" });
+    expect(file.name).toBe("letter-7.pdf");
+    expect(await file.blob.text()).toBe("%PDF-1.7");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8010/bff/api/letters/7");
+    expect(init.credentials).toBe("include");
+    expect(init.headers).toMatchObject({ accept: "application/pdf", "x-connect-bff": "1", "content-type": "application/json" });
+  });
+
+  it("leaves the name undefined and sends no CSRF header on a GET", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("a,b", { status: 200 }));
+    const client = createApiClient({ baseUrl: "http://api.test", mutationHeaders: { "x-connect-bff": "1" }, fetch: fetchMock });
+    const file = await client.download("/report", { accept: "text/csv" });
+    expect(file.name).toBeUndefined();
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).not.toHaveProperty("x-connect-bff");
+  });
+
+  it("waits past the client's JSON timeout, and a call's own timeout wins", async () => {
+    const slow = vi.fn().mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve(new Response("a,b", { status: 200 })), 30);
+          init.signal?.addEventListener("abort", () => (clearTimeout(timer), reject(new DOMException("aborted", "AbortError"))));
+        }),
+    );
+    const client = createApiClient({ baseUrl: "http://api.test", timeoutMs: 5, fetch: slow });
+    await expect(client.download("/export", { accept: "text/csv" })).resolves.toMatchObject({ name: undefined });
+    const error = (await client.download("/export", { accept: "text/csv", timeoutMs: 5 }).catch((caught: unknown) => caught)) as ApiError;
+    expect(error.code).toBe("timeout");
+  });
+
+  it("throws ApiError with the server's message and request id", async () => {
+    const client = createApiClient({
+      baseUrl: "http://api.test",
+      fetch: respond(403, { error: { code: "permission_denied", message: "not allowed" } }, { "x-request-id": "req-3" }),
+    });
+    const error = (await client.download("/x", { accept: "application/pdf" }).catch((caught: unknown) => caught)) as ApiError;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(403);
+    expect(error.code).toBe("permission_denied");
+    expect(error.correlationId).toBe("req-3");
+  });
+});
+
 describe("contractFetch", () => {
   it("routes generated operations through the configured client", async () => {
     const fetchMock = respond(200, { id: "t1" });

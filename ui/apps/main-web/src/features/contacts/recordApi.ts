@@ -1,7 +1,7 @@
 import type { PermissionCode } from "@connect/permissions";
 
 import { guarded, NoAccessError } from "../../lib/access";
-import { api, apiCall, ApiError } from "../../lib/api";
+import { api, apiCall, ApiError, saveBlob } from "../../lib/api";
 import type { Contact, ContactInput } from "./api";
 
 /**
@@ -262,15 +262,11 @@ export const fetchEquipment = (tenantId: string, id: string) =>
 
 /** Downloads the printable face sheet (a PDF), which `apiCall` cannot read as JSON. */
 export async function downloadFaceSheet(tenantId: string, id: string, fileName: string): Promise<void> {
-  const response = await fetch(api.url(`${base(tenantId)}/${id}/face-sheet`), { credentials: "include", headers: { accept: "application/pdf" } });
-  if (response.status === 403) throw new NoAccessError("contacts.see", "this contact's face sheet");
-  if (!response.ok) throw new ApiError(response.status, "face_sheet", "The face sheet could not be made. Try again.");
-  const url = URL.createObjectURL(await response.blob());
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const file = await api.download(`${base(tenantId)}/${id}/face-sheet`, { accept: "application/pdf" }).catch((caught: unknown) => {
+    if (caught instanceof ApiError && caught.status === 403) throw new NoAccessError("contacts.see", "this contact's face sheet", caught.correlationId);
+    throw caught;
+  });
+  saveBlob({ name: fileName, blob: file.blob });
 }
 
 export const fileFaceSheet = (tenantId: string, id: string) =>

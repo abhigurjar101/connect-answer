@@ -34,6 +34,7 @@
   "devDependencies": {
     "@connect/config": "workspace:*",
     "@connect/design-tokens": "workspace:*",
+    "@faker-js/faker": "catalog:",
     "@rolldown/plugin-babel": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@testing-library/dom": "catalog:",
@@ -44,6 +45,7 @@
     "babel-plugin-react-compiler": "catalog:",
     "eslint": "catalog:",
     "jsdom": "catalog:",
+    "msw": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

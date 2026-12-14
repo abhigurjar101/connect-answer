@@ -51,3 +51,6 @@ catalog:
   "@storybook/addon-a11y": 11.0.5
   "@storybook/addon-themes": 11.0.5
   "@axe-core/playwright": 4.14.1
+  # M3 mock mode (kickoff): Orval-generated MSW handlers, dev and test only.
+  msw: 2.15.0
+  "@faker-js/faker": 10.6.0
