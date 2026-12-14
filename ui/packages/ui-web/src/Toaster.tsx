@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Toaster as Sonner, toast as sonner } from "sonner";
+// Sonner also injects these as a <style> tag, which our CSP (style-src 'self') blocks; the
+// bundled file is served from our own origin, so the toasts keep their styles in production.
+import "sonner/dist/styles.css";
 
 /**
  * Short notices after an action, shown by Sonner. Every toast goes away by itself; a failure
