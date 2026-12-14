@@ -189,7 +189,7 @@ class VideoVisits:
 
     async def staff_join(self, tenant_id: UUID, by: UUID, visit_id: UUID) -> JoinPass:
         visit = await self._open_visit(tenant_id, visit_id)
-        return await self._pass(visit, f"staff-{by.hex[:12]}")
+        return await self._pass(visit, f"staff-{by.hex[-12:]}")
 
     async def end(self, tenant_id: UUID, by: UUID, visit_id: UUID) -> VideoVisit:
         visit = await self._get(tenant_id, visit_id)

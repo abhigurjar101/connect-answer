@@ -440,7 +440,7 @@ async def download_documents_bundle(bundle_id: UUID, client: Client) -> Document
     """The zip, for the person who asked for it, until it lapses (404 after)."""
     data, name = await client.documents.bundle_download(client.tenant_id, client.user_id, bundle_id)
     return DocumentFileResponse(
-        file_name=f"{name}.zip" if name else f"documents-{bundle_id.hex[:8]}.zip",
+        file_name=f"{name}.zip" if name else f"documents-{bundle_id.hex[-8:]}.zip",
         content_type="application/zip",
         data=base64.b64encode(data).decode("ascii"),
         version=1,
