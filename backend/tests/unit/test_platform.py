@@ -49,6 +49,14 @@ def test_production_refuses_the_local_secret_store() -> None:
     assert Settings(env="dev").secret_store == "local"
 
 
+def test_hydra_tokens_need_an_audience_outside_local() -> None:
+    with pytest.raises(ValidationError, match="HYDRA_AUDIENCE"):
+        Settings(env="dev", hydra_public_url="https://auth.example.test")
+    assert Settings(env="dev", hydra_public_url="https://auth.example.test", hydra_audience="api")
+    assert Settings(env="local", hydra_public_url="http://localhost:4444").hydra_audience == ""
+    assert Settings(env="dev").hydra_public_url == ""
+
+
 def test_production_keeps_the_field_kek_in_key_vault() -> None:
     vault = {"secret_store": "azure_key_vault", "key_vault_url": "https://example.vault.azure.net"}
     with pytest.raises(ValidationError, match="FIELD_KEK=secret"):
