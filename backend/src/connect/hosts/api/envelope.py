@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm.exc import StaleDataError
 
 from connect.platform.common.errors import ConnectError, TenantStateError
 
@@ -72,6 +73,16 @@ def install_envelope(app: FastAPI) -> None:
         # The old 422 for our own validation errors becomes 400 too (01 §7).
         status = 400 if exc.status_code == 422 else exc.status_code
         return envelope(request, status=status, code=exc.code, message=exc.message, headers=headers)
+
+    @app.exception_handler(StaleDataError)
+    def handle_stale(request: Request, exc: StaleDataError) -> JSONResponse:
+        # Two writers on one versioned row in the same instant: the later one loses (base (b)).
+        return envelope(
+            request,
+            status=409,
+            code="conflict",
+            message="someone else changed this; reload it and try again",
+        )
 
     @app.exception_handler(RequestValidationError)
     def handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -47,7 +47,7 @@ async def _person(tenant_dbs: TenantDatabases, role: str) -> UUID:
                 "INSERT INTO app_user (id, email, full_name, email_verified_at, created_at,"
                 " updated_at) VALUES (:id, :email, 'Person', :now, :now, :now)"
             ),
-            {"id": user_id, "email": f"{user_id.hex[:8]}@example.test", "now": NOW},
+            {"id": user_id, "email": f"{user_id.hex}@example.test", "now": NOW},
         )
         await session.execute(
             text(
