@@ -38,7 +38,8 @@ OWNER = UUID("33333333-3333-4333-8333-333333333333")
 MEMBER = UUID("44444444-4444-4444-8444-444444444444")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

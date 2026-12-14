@@ -43,7 +43,8 @@ DOCTOR = UUID("66666666-6666-4666-8666-666666666661")
 FACILITY = UUID("66666666-6666-4666-8666-666666666662")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 
