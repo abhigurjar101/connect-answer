@@ -5,12 +5,12 @@ description: The Connect Answer developer factory's conveyor for one feature, en
 
 # Deliver a change
 
-One reviewable change per run. Policy: `AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md`.
+One reviewable change per run. Policy: `AIDocs/factory/connect-answer-ai-factory.md`.
 
 ## 1. Frame it (before code)
 
 - Restate the requirement in one paragraph and list acceptance criteria as Given/When/Then.
-- Find the governing docs: `AGENTS.md`, `AIDocs/03-Architecture/PlatformBlueprint/README.md` (decisions D-numbers), the module note in `AIDocs/04-Modules`.
+- Find the governing docs: `AGENTS.md`, `AIDocs/architecture/blueprint-adoption.md` (decisions D-numbers), the module note in `AIDocs/modules`.
 - Predict the lane: list the paths you expect to touch and check them against `.ai/factory/lanes.toml`. The strictest file wins.
 - If the slice is bigger than one pull request a person can review in about 15 minutes, split it and say how.
 
@@ -20,7 +20,7 @@ One reviewable change per run. Policy: `AIDocs/13-Agentic-Software-Factory/conne
 |---|---|---|
 | Green (docs, tests only) | none | person completes the PR (auto-complete only once branch policy enforces the build) |
 | Amber (new module, contract, dependency, product AI, hosts) | state the plan in the chat | person approves the PR |
-| Red (PHI, tenancy, identity, money, schema, deploy, gates) | **write the design and get the user's explicit approval** | person approves the PR; second reviewer from `AIDocs/10-EngineeringStandards/code-reviewers.md` |
+| Red (PHI, tenancy, identity, money, schema, deploy, gates) | **write the design and get the user's explicit approval** | person approves the PR; second reviewer from `AIDocs/engineering/code-reviewers.md` |
 
 Stop and ask (any lane) when the change needs: a new table or column on an existing table, a new public endpoint, a new package, a new background job, a new kind of stored personal data, a change to row-level security, or a blueprint decision that does not exist yet.
 

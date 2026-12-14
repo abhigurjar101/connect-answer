@@ -1,5 +1,5 @@
 {
-  "$description": "Azure DevOps-style app shell tokens (product owner's direction, adoption plan D3). Brand tokens come from AIDocs/05-UI-UX/tokens/tokens.json; these sit beside them. Emitted as --az-* custom properties.",
+  "$description": "Azure DevOps-style app shell tokens (product owner's direction, adoption plan D3). Brand tokens come from brand.tokens.json; these sit beside them. Emitted as --az-* custom properties.",
   "az": {
     "font": {
       "$type": "fontFamily",

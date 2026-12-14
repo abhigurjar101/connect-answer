@@ -11,7 +11,7 @@ tofu -chdir=infrastructure/providers/azure apply stage.tfplan
 
 Run it from a runner that can reach the private endpoints (a self-hosted agent in the VNet, or
 add the runner's public address to `operator_ip_ranges` for the first apply). The runbook is
-`AIDocs/09-Deployment/Runbooks/azure-first-provisioning.md`.
+`AIDocs/operations/runbooks/azure-first-provisioning.md`.
 
 ## Modules
 

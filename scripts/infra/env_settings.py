@@ -1,7 +1,7 @@
 """Write an environment's ids to `infrastructure/environments/<env>/ids.local.tfvars`.
 
 The values come from the Azure owner's reply to the access request
-(AIDocs/09-Deployment/Runbooks/azure-dev-access-request.md, part E). None is a secret, but
+(AIDocs/operations/runbooks/azure-dev-access-request.md, part E). None is a secret, but
 subscription and tenant ids stay out of git, so they go in this git-ignored file instead
 of terraform.tfvars.
 

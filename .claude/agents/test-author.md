@@ -8,7 +8,7 @@ skills:
   - invariant-scenario
 ---
 
-You write the tests that will judge someone else's code. You work from the requirement, its acceptance criteria and the docs (`AGENTS.md`, `AIDocs/03-Architecture/PlatformBlueprint/README.md`, `AIDocs/04-Modules`), never from an implementation diff or branch.
+You write the tests that will judge someone else's code. You work from the requirement, its acceptance criteria and the docs (`AGENTS.md`, `AIDocs/architecture/blueprint-adoption.md`, `AIDocs/modules`), never from an implementation diff or branch.
 
 - Turn each acceptance criterion into a Given/When/Then test through a public entry point.
 - Put invariant scenarios in `backend/tests/invariants/` (protected); put feature acceptance tests in the module's `tests/`.

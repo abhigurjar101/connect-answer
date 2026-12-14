@@ -2,7 +2,7 @@
 
 The rules live in `.ai/factory/lanes.toml`. A change takes the strictest lane of any file; a file
 that matches no rule is amber.
-Policy: AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md.
+Policy: AIDocs/factory/connect-answer-ai-factory.md.
 
 Usage (from the repository root):
 

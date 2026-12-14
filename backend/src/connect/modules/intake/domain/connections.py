@@ -208,7 +208,7 @@ SITE_RULES: dict[Site, str] = {
     ),
 }
 """Why the website's own rules stand in the way of a robot, in plain words (owner decision
-of 1 December 2026, `AIDocs/04-Modules/intake/portal-terms-review.md`). Switching such a
+of 1 December 2026, `AIDocs/modules/intake/portal-terms-review.md`). Switching such a
 website on needs a person to confirm `PERMISSION_CONFIRM`."""
 ROBOTS_FORBIDDEN: frozenset[Site] = frozenset({"parachute", "mycgs", "noridian"})
 """The websites whose own terms forbid robots. A process block that runs a robot there

@@ -13,5 +13,5 @@ Factory additions:
 2. Write the import-linter contracts in the root `pyproject.toml` first and run `uv run --frozen lint-imports` so the boundary exists before the code.
 3. Tables go through the `add-migration` skill (tenant line unless the data is not tenant-owned).
 4. New client routes declare permissions (`needs(code, level)`) and get a catalog entry.
-5. Add the module to `AIDocs/04-Modules/<name>/` and, if it adds a red area (money, PHI exchange, identity), add its path to `[red]` in `.ai/factory/lanes.toml` in the same PR.
+5. Add the module to `AIDocs/modules/<name>/` and, if it adds a red area (money, PHI exchange, identity), add its path to `[red]` in `.ai/factory/lanes.toml` in the same PR.
 6. Run the `verify` skill; deliver through `deliver-change`.

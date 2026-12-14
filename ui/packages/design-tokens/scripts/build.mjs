@@ -1,7 +1,7 @@
 // Builds the design tokens (W3C DTCG) and their CSS, Tailwind and TypeScript outputs.
 //
 // Sources:
-//   AIDocs/05-UI-UX/tokens/tokens.json   brand tokens (colour, font, space, radius)
+//   tokens/brand.tokens.json             brand tokens (colour, font, space, radius)
 //   tokens/shell.tokens.json             Azure DevOps shell tokens and motion, in DTCG
 //
 // Outputs (committed, checked by src/tokens.test.ts):
@@ -14,7 +14,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const brandPath = resolve(here, "../../../../AIDocs/05-UI-UX/tokens/tokens.json");
+const brandPath = resolve(here, "../tokens/brand.tokens.json");
 const shellPath = resolve(here, "../tokens/shell.tokens.json");
 const outDir = resolve(here, "../src/generated");
 

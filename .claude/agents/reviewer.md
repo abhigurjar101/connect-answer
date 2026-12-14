@@ -29,6 +29,6 @@ Check, in this order, and skip style:
 5. **Schema.** No edit to a released Alembic revision; forward-only; the right database line; grants for new tables.
 6. **Tests.** Do the tests fail without the change? Do they test behaviour rather than mocks? Were protected tests changed (red, needs a reason)?
 7. **Product AI.** Untrusted document or chat text cannot steer tools; evaluation results reported for prompt or agent changes.
-8. **Blueprint.** Any choice the blueprint (`AIDocs/03-Architecture/PlatformBlueprint/README.md`) is silent on is flagged as a decision for a person.
+8. **Blueprint.** Any choice the blueprint (`AIDocs/architecture/blueprint-adoption.md`) is silent on is flagged as a decision for a person.
 
 Output: the lane, then findings ranked most severe first, each with `file:line`, what is wrong, and a concrete failure scenario. Mark each CONFIRMED (you traced it) or PLAUSIBLE. End with one line: "Ready for a person's approval" or "Needs changes".

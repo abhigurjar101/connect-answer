@@ -34,7 +34,7 @@ Read the last 10 rows of the log and `.ai/factory/backlog.md`. Act only when the
 
 - One growth step per PR. Changes to `lanes.toml`, `scripts/factory/` or `.claude/settings.json` are red: the user approves them.
 - Keep skills short and specific; prefer editing an existing skill over adding a near-duplicate.
-- Record the decision and its evidence in `.ai/factory/backlog.md` (Done section) and update the stage table in `AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md` when a stage changes.
+- Record the decision and its evidence in `.ai/factory/backlog.md` (Done section) and update the stage table in `AIDocs/factory/connect-answer-ai-factory.md` when a stage changes.
 
 ## 4. Never
 

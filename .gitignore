@@ -34,3 +34,6 @@ CLAUDE.local.md
 *.local.tfvars
 *.tfplan
 terraform.tfstate*
+
+# Visual Studio workspace state
+.vs/

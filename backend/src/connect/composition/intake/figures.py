@@ -13,7 +13,7 @@ service and sorted by Intake's keyword rules.
 
 Indexes: every query filters on the time an order or fax arrived or moved, within one
 organization's own database. The existing tables are small per organization; no index
-was added (see `AIDocs/04-Modules/intake/build.md`).
+was added (see `AIDocs/modules/intake/build.md`).
 """
 
 from __future__ import annotations

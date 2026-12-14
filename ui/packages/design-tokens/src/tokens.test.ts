@@ -11,8 +11,8 @@ const read = (path: string) => readFileSync(resolve(here, path), "utf8");
 describe("design tokens", () => {
   const css = read("./generated/tokens.css");
 
-  it("keeps the generated CSS aligned with the brand tokens in AIDocs", () => {
-    const brand = JSON.parse(read("../../../../AIDocs/05-UI-UX/tokens/tokens.json")) as {
+  it("keeps the generated CSS aligned with the brand tokens", () => {
+    const brand = JSON.parse(read("../tokens/brand.tokens.json")) as {
       color: Record<string, string>;
       space: Record<string, string>;
       radius: Record<string, string>;

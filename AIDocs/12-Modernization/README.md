@@ -2,7 +2,7 @@
 
 This folder holds the gap analyses, decisions and plans for raising Connect Answer AI to the standard the product owner and clients expect. Each module of the old Connect Answer (MyOfficeAnswer) is reviewed against three things before it is improved:
 
-1. The approved platform blueprint (`AIDocs/Platform-BluePrint-Azure`, adopted through `AIDocs/03-Architecture/PlatformBlueprint/README.md`).
+1. The approved platform blueprint (`AIDocs/blueprint`, adopted through `AIDocs/architecture/blueprint-adoption.md`).
 2. The old system's business rules, data and known client pain points.
 3. The expectations for the new platform in [expectations.md](./expectations.md).
 

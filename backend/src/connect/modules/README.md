@@ -99,7 +99,7 @@ read and written by its own pure-Python encoding, acknowledged, carried by the `
 port (MLLP or HTTPS) and results kept per patient; it imports no
 other module, and no module imports it. `loader` is the staff tool that loads a client's
 records from a load folder (a manifest and one CSV file per kind, documented in
-`AIDocs/04-Modules/loader/README.md`): validate (nothing written), load and reconcile runs
+`AIDocs/modules/loader/README.md`): validate (nothing written), load and reconcile runs
 with counts per kind and a problem list without values, each record through its owner's
 own service (wired in `composition/loader/wiring.py`), marked `legacy` with its `legacy_id`, loaded
 again only when unchanged since, social security numbers refused; run by `connect-load`,
