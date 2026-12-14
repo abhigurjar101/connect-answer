@@ -197,7 +197,7 @@ for tasks").
 | C. `networkRuleBypassAllowedForTasks=true` on the dev registry | `scripts/infra/build-images.ps1` works today | One command, but images are unsigned and the release still cannot copy them; it also widens a firewall bypass. Stop-gap only. |
 | D. Open the registry to hosted-agent IP ranges | Everything, briefly | Thousands of weekly-changing ranges; defeats the private registry. Not proposed. |
 
-**Recommendation: B, a Managed DevOps Pool in the stage VNet.** It is the only option that
+**Decided 14 Dec 2026 (Ghanshyam): B, a Managed DevOps Pool in the stage VNet.** It is the only option that
 unblocks build, sign and release together without rewriting two pipelines two days before
 the demo, and agents are patched by Microsoft. Steps for G:
 
@@ -216,6 +216,21 @@ the demo, and agents are patched by Microsoft. Steps for G:
    Connect Answer AI, networking "Agents injected into existing virtual network".
 5. Tell C the pool name; C switches `pool:` in `build-images.yml` and
    `deploy-environment.yml` (red-lane PR for G to approve).
+
+Pipeline design (waiting for G's approval):
+
+- Only two jobs touch a registry, so only they move: `image` in `build-images.yml` (the
+  nine-image matrix) and the deployment job in `templates/deploy-environment.yml`. Both get
+  `pool: { name: connect-stage-agents }`. `preflight`, `release` (manifest) and the CI
+  pipelines stay on `ubuntu-24.04` hosted agents, which cost nothing extra.
+- The pool name is a literal in those two places; a variable would need compile-time
+  template expressions for one value.
+- The pool's image is `ubuntu-24.04/latest`, the same software as the hosted agents
+  (Docker, az, bash), so no step changes.
+- Pool size sets build time: the matrix runs nine images. Maximum 3 agents, standby 0,
+  is the suggested balance; 1 agent builds them one after another.
+- The prod release uses the same template and would run on this pool. Prod does not exist,
+  so that is accepted for now; prod gets its own pool or a template parameter later.
 
 Later (not this week): fold the subnet, private endpoint and pool into OpenTofu so they
 are not hand-made.
