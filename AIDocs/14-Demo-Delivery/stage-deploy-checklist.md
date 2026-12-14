@@ -23,8 +23,8 @@ These stop stage even when every value below is filled in.
 |---|---|---|---|
 | B1 | **Hosts cannot start outside dev without a Key Vault field key.** `Settings` refuses `CONNECT_FIELD_KEK=secret:...` when `CONNECT_ENV=stage` (`backend/src/connect/platform/config/settings.py:567`), and `keyvault:<url>` needs a wrapper that nothing registers (`register_keyvault_wrapper` has no caller; `field_keys.py:57`). | Build the Key Vault key wrapper in `connect.integrations` and register it from the hosts (red lane: PHI encryption, D38). G creates the key (see §6). Decide whether this is G1 or a new thread; G2 does not cover it. | C (code), G (key) |
 | B2 | **Registry 403.** Hosted agents cannot reach the dev registry, which the build pushes to and the stage release copies from (`deploy.yml` `sourceRegistry: acrconnectdevcaai.azurecr.io`). | §8: needs G's choice. | G decides, then G + C |
-| B3 | **No signing key.** `deploy-environment.yml:88` fails on `REPLACE` in `image-signing.pub`; `cosign verify` then needs real signatures; Kyverno `connect-verify-images` is `Enforce` for `connect-stage`. The KMS key is planned only in `kv-connect-prod` (`build-images.yml:29`), which does not exist. | §4: needs G's choice of where the key lives. | G decides, then G + C |
-| B4 | **The release pushes straight to `main`** (`deploy-environment.yml:163`). If `main` has branch policies, the push is refused. | ADO: Project settings > Repositories > Connect Answer AI > Security > `<project> Build Service` > "Bypass policies when pushing" = Allow, and "Contribute" = Allow. Confirm this is acceptable for the demo. | G |
+| B3 | **No signing key.** `deploy-environment.yml:89` fails on `REPLACE` in `image-signing.pub`; `cosign verify` then needs real signatures; Kyverno `connect-verify-images` is `Enforce` for `connect-stage`. The KMS key is planned only in `kv-connect-prod` (`build-images.yml:29`), which does not exist. | §4: needs G's choice of where the key lives. | G decides, then G + C |
+| B4 | **The release pushes straight to `main`** (`deploy-environment.yml:164`). If `main` has branch policies, the push is refused. | ADO: Project settings > Repositories > Connect Answer AI > Security > `<project> Build Service` > "Bypass policies when pushing" = Allow, and "Contribute" = Allow. Confirm this is acceptable for the demo. | G |
 | B5 | **Pods wait forever for missing secrets.** Stage uses the base `SecretProviderClass` lists, which name Sentry, Anthropic, Twilio and FluidPay. | Stage patch like `deploy/overlays/dev/secret-provider-classes.dev.yaml` (G1 step 3). | C |
 | B6 | **No sign-in.** Hydra and the login app have no manifests (`deploy/README.md` "Not here"). | G1 step 3: `deploy/addons/hydra` in namespace `ory`, BFF client, `CONNECT_HYDRA_*` / `CONNECT_BFF_*` config. | C, then G installs |
 | B7 | **Domain undecided.** `deploy.yml`, the stage overlay and `common.env` say `stage.connectanswer.com`; the review notes say the product moves to `connectanswer.ai`. | G decides before DNS and TLS (§7). | G |
@@ -182,7 +182,7 @@ endpoint name, Availity base URL, `CONNECT_FIELD_KEK`, Hydra and BFF URLs. Web b
 ## 8. The 403: options and recommendation
 
 **Why it fails.** Every image step touches a registry's data plane: build pushes to
-`acrconnectdevcaai`, Trivy and Syft pull, cosign signs and attests, and the stage release
+`acrconnectdevcaai`, cosign signs and attests, and the stage release
 `cosign copy`s from dev to `acrconnectstage` and verifies. Microsoft-hosted agents come
 from changing public addresses and the dev registry allows only private traffic and the
 operator. The ACR task tried in November failed for a second reason: since 1 June 2025 ACR
@@ -193,7 +193,7 @@ for tasks").
 | Option | What it fixes | Cost |
 |---|---|---|
 | A. ACR Tasks agent pool in a VNet subnet (commit `bb603d8`, reverted) | Only the `docker build`/push. Scanning, signing and the release's `cosign copy` still run on hosted agents and still get 403, so signing has to move into ACR task steps and promotion to `az acr import` (plus the `.sig`/`.att` artefacts). | Small Azure change; large pipeline rewrite of `build-images.yml` and `deploy-environment.yml`. About USD 0.72 an hour while building. |
-| **B. Pipeline agents inside the VNet** (Managed DevOps Pool injected into a new subnet of the stage VNet; a single self-hosted VM if that stalls) | Everything: the pipelines stay as written except `pool:`. | About 1 to 2 hours of G's Azure work; C changes `pool:` in three places. |
+| **B. Pipeline agents inside the VNet** (Managed DevOps Pool injected into a new subnet of the stage VNet; a single self-hosted VM if that stalls) | Everything: the pipelines stay as written except `pool:`. | About 1 to 2 hours of G's Azure work; C changes `pool:` in two places. |
 | C. `networkRuleBypassAllowedForTasks=true` on the dev registry | `scripts/infra/build-images.ps1` works today | One command, but images are unsigned and the release still cannot copy them; it also widens a firewall bypass. Stop-gap only. |
 | D. Open the registry to hosted-agent IP ranges | Everything, briefly | Thousands of weekly-changing ranges; defeats the private registry. Not proposed. |
 
@@ -214,8 +214,14 @@ the demo, and agents are patched by Microsoft. Steps for G:
 4. Portal: Dev Center + project, then Managed DevOps Pool `connect-stage-agents`
    (Ubuntu 24.04 image, 1 to 2 agents, standby 0), organization `dpat1411`, project
    Connect Answer AI, networking "Agents injected into existing virtual network".
-5. Tell C the pool name; C switches `pool:` in `build-images.yml` and
-   `deploy-environment.yml` (red-lane PR for G to approve).
+5. Authorize the pool for the pipeline: Project settings > Agent pools >
+   `connect-stage-agents` > Security > Pipeline permissions > add the pipeline (otherwise the
+   first run waits for "Permit"). Tell C the pool name; C switches `pool:` in
+   `build-images.yml` and `deploy-environment.yml` (red-lane PR for G to approve).
+6. Reach: the signing key and Key Vault (§4 option 1 puts the key in `kv-connect-stage`,
+   whose private endpoint is already in the stage VNet) and the AKS API (public, Entra
+   sign-in; OpenTofu sets no private cluster) are reachable from the pool. If the key stays
+   in another vault, that vault needs a private endpoint in the stage VNet too.
 
 Pipeline design (waiting for G's approval):
 
@@ -229,8 +235,10 @@ Pipeline design (waiting for G's approval):
   (Docker, az, bash), so no step changes.
 - Pool size sets build time: the matrix runs nine images. Maximum 3 agents, standby 0,
   is the suggested balance; 1 agent builds them one after another.
-- The prod release uses the same template and would run on this pool. Prod does not exist,
-  so that is accepted for now; prod gets its own pool or a template parameter later.
+- The prod release uses the same template and would run on this pool, a stage-VNet agent
+  holding the prod service connection. Prod does not exist, so this is accepted for now;
+  before prod, add a `pool` parameter to the template and give prod its own pool (reviewer,
+  14 Dec).
 
 Later (not this week): fold the subnet, private endpoint and pool into OpenTofu so they
 are not hand-made.

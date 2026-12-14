@@ -51,8 +51,9 @@ stages:
         displayName: connect-$(IMAGE)
         dependsOn: preflight
         timeoutInMinutes: 60
+        # Pushes to the private registry: runs on the Managed DevOps Pool inside the stage VNet.
         pool:
-          vmImage: ubuntu-24.04
+          name: connect-stage-agents
         strategy:
           matrix:
             ${{ each image in parameters.images }}:
