@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useWorkspace } from "../../app/WorkspaceContext";
-import { fetchOrders, type OrderSearch } from "../../features/orders/api";
-import { fetchItems, fetchTasks, PRIORITY, type Priority, type WorkTask } from "../../features/workqueue/api";
+import { fetchTasks, PRIORITY, type Priority, type WorkTask } from "../../features/workqueue/api";
 import { Card, LoadState } from "../components/Card";
 import { DataGrid, type GridColumn } from "../components/DataGrid";
 import { StatusChip } from "../components/StatusChip";
+import { BUCKETS, type Bucket } from "./buckets";
 
 /**
  * The old user dashboard (`Dashboard > User`), the classic home page: a row of bucket
@@ -19,50 +19,6 @@ import { StatusChip } from "../components/StatusChip";
  * those are the buckets here. Each opens the matching classic list (built by the
  * patients-orders builder).
  */
-
-interface Bucket {
-  id: string;
-  label: string;
-  tone: "teal" | "orange" | "blue" | "red";
-  to: string;
-  count: (tenantId: string) => Promise<number>;
-}
-
-const orders = (search: OrderSearch) => (tenantId: string) =>
-  fetchOrders(tenantId, { ...search, limit: 1 }).then((found) => found.total);
-
-export const BUCKETS: Bucket[] = [
-  { id: "open", label: "Open Orders", tone: "blue", to: "/classic/dashboard/user/buckets?status=open", count: orders({ status: "open" }) },
-  {
-    id: "unassigned",
-    label: "Unassigned Orders",
-    tone: "orange",
-    to: "/classic/dashboard/user/unAssignedOrders",
-    count: orders({ status: "open", unassigned: true }),
-  },
-  {
-    id: "approval",
-    label: "Pending Approval",
-    tone: "orange",
-    to: "/classic/dashboard/user/buckets?approval=pending",
-    count: orders({ approval: "pending" }),
-  },
-  { id: "hold", label: "On Hold Orders", tone: "red", to: "/classic/dashboard/user/buckets?status=on_hold", count: orders({ status: "on_hold" }) },
-  {
-    id: "needs-you",
-    label: "Notifications",
-    tone: "teal",
-    to: "/classic/dashboard/user/notification",
-    count: (tenantId) => fetchItems(tenantId, { view: "mine", limit: 1 }).then((found) => found.total),
-  },
-  {
-    id: "overdue",
-    label: "Overdue Tasks",
-    tone: "red",
-    to: "/classic/dashboard/user#my-tasks",
-    count: (tenantId) => fetchTasks(tenantId, { view: "overdue", status: "open", limit: 1 }).then((found) => found.total),
-  },
-];
 
 function BucketCard({ bucket }: { bucket: Bucket }) {
   const { tenant } = useWorkspace();

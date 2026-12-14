@@ -8,7 +8,8 @@ import { CommandPalette, useCommandPaletteShortcut } from "./CommandPalette";
 import { ConfirmDialog } from "./Dialog";
 import { Checkbox, ComboboxField, SelectField, Switch, type Option } from "./FormControls";
 import { Accordion, EmptyState, PageHeader, Tabs } from "./Layout";
-import { applyTheme } from "./theme";
+import { applyTheme, ThemeProvider } from "./theme";
+import { ThemeToggle } from "./ThemeToggle";
 
 afterEach(cleanup);
 
@@ -122,11 +123,46 @@ describe("ConfirmDialog", () => {
 });
 
 describe("theme", () => {
-  it("sets data-theme on the page, light unless chosen", () => {
+  function setSystemDark(dark: boolean) {
+    const listeners = new Set<() => void>();
+    const media = { matches: dark, addEventListener: (_: string, fn: () => void) => listeners.add(fn), removeEventListener: (_: string, fn: () => void) => listeners.delete(fn) };
+    globalThis.matchMedia = (() => media) as unknown as typeof globalThis.matchMedia;
+    return (next: boolean) => {
+      media.matches = next;
+      for (const fn of listeners) fn();
+    };
+  }
+
+  afterEach(() => {
+    localStorage.clear();
+    delete (globalThis as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it("follows the system until a person chooses, live as the system changes", () => {
+    const change = setSystemDark(true);
+    render(<ThemeProvider><ThemeToggle /></ThemeProvider>);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    act(() => change(false));
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("keeps the choice and cycles system, light, dark from the header button", () => {
+    setSystemDark(true);
+    const { unmount } = render(<ThemeProvider><ThemeToggle /></ThemeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: /Theme: Follow the system/ }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("connect.theme")).toBe("light");
+    unmount();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    render(<ThemeProvider><ThemeToggle /></ThemeProvider>);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(screen.getByRole("button", { name: /Theme: Light/ }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("applies a theme directly", () => {
     expect(applyTheme("dark")).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(applyTheme()).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });
 
@@ -167,5 +203,16 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(go).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByTestId("palette").textContent).toBe("closed"));
+  });
+
+  it("does not open over another open dialog", () => {
+    render(
+      <>
+        <div role="alertdialog" data-open="" aria-label="Delete this?" />
+        <Harness go={vi.fn()} />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.getByTestId("palette").textContent).toBe("closed");
   });
 });

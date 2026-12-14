@@ -1,7 +1,7 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { Command as Cmdk } from "cmdk";
 import { Search } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { fadeIn, popIn, Presence } from "./motion";
 
@@ -24,7 +24,9 @@ export function useCommandPaletteShortcut(setOpen: (update: (open: boolean) => b
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setOpen((open) => !open);
+        // Never stack the palette over another open dialog (a confirm, a form).
+        const otherDialog = document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]');
+        setOpen((open) => (open ? false : !otherDialog));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -55,6 +57,13 @@ export function CommandPalette({
     onOpenChange(false);
     command.run();
   };
+  // Opened from a shortcut there is no trigger, so put focus back where it was on close.
+  const returnTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => returnTo.current?.focus();
+  }, [open]);
   return (
     <Base.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
       <Presence open={open}>

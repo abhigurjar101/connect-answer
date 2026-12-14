@@ -43,7 +43,7 @@ export function ProfilePage() {
           legal_name: found.legal_name,
           tax_id: found.tax_id,
           npi: found.npi,
-          address: found.address,
+          address: found.address ?? emptyAddress,
           go_live_date: found.go_live_date,
         });
         setComplete(found.complete);
@@ -69,7 +69,7 @@ export function ProfilePage() {
         legal_name: saved.legal_name,
         tax_id: saved.tax_id,
         npi: saved.npi,
-        address: saved.address,
+        address: saved.address ?? emptyAddress,
         go_live_date: saved.go_live_date,
       });
       setComplete(saved.complete);

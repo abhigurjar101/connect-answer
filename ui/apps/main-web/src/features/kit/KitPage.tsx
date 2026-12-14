@@ -17,7 +17,6 @@ import {
   Switch,
   Tabs,
   Tooltip,
-  useCommandPaletteShortcut,
   useTheme,
   useToast,
   type Option,
@@ -80,7 +79,6 @@ export function KitPage() {
   }, [sort]);
   const { visible, total, paging, setPaging } = useLocalPaging(sorted, 10);
   const pdf = useMemo(() => ({ data: samplePdf() }), []);
-  useCommandPaletteShortcut(setPalette);
 
   return (
     <div className="kit-gallery">
@@ -100,7 +98,7 @@ export function KitPage() {
               onValueChange={(next) => next && setPreference(next as typeof preference)}
             />
             <Button tone="secondary" onClick={() => setPalette(true)}>
-              Command palette (Ctrl+K)
+              Open a demo palette
             </Button>
           </>
         }

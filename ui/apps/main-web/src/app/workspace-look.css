@@ -154,3 +154,51 @@
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+
+/* Home cards (HomeCards.tsx): the classic dashboard's counts, in the new look. */
+.ws-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.ws-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--az-rule);
+  border-left: 4px solid var(--az-tile-blue);
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+  color: var(--az-text);
+  text-decoration: none;
+}
+
+.ws-card:hover {
+  background: var(--az-row-hover);
+}
+
+.ws-card strong {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.ws-card[data-tone="orange"] {
+  border-left-color: var(--az-tile-orange);
+}
+
+.ws-card[data-tone="red"] {
+  border-left-color: var(--az-danger);
+}
+
+.ws-card[data-tone="teal"] {
+  border-left-color: var(--az-tile-teal);
+}
+
+.ws-cards-empty {
+  margin: 0 0 var(--space-4);
+  color: var(--az-subtle);
+}

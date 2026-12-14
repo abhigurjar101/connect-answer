@@ -1,5 +1,5 @@
 import { readPreference, writePreference } from "@connect/cache-policy";
-import { useCallback, useEffect, useState } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type Theme = "light" | "dark";
@@ -9,8 +9,8 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function stored(): ThemePreference {
   const value = readPreference(KEY);
-  // Light until a person chooses: screens are opted into dark one by one.
-  return value === "dark" || value === "system" ? value : "light";
+  // The computer's setting until a person chooses.
+  return value === "light" || value === "dark" ? value : "system";
 }
 
 function resolve(preference: ThemePreference): Theme {
@@ -25,8 +25,20 @@ export function applyTheme(preference: ThemePreference = stored()): Theme {
   return theme;
 }
 
-/** The person's theme choice (a presentation preference on the storage allowlist). */
-export function useTheme() {
+export interface ThemeState {
+  preference: ThemePreference;
+  theme: Theme;
+  setPreference: (next: ThemePreference) => void;
+}
+
+/** Exported for stories and tests that must not change the page theme; apps use ThemeProvider. */
+export const ThemeContext = createContext<ThemeState | null>(null);
+
+/**
+ * Owns the page theme for the screens inside it (the `/app` shell). The theme lives while the
+ * provider is mounted: leaving it (to `/classic` or sign-in) returns the page to light.
+ */
+export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(stored);
   const [theme, setTheme] = useState<Theme>(() => resolve(preference));
 
@@ -39,8 +51,6 @@ export function useTheme() {
     return () => media?.removeEventListener("change", follow);
   }, [preference]);
 
-  // Until every screen is checked in dark, the theme lives only while this hook is mounted;
-  // leaving the page returns to light. shortcut: move to the app shell once screens are checked.
   useEffect(() => () => void delete document.documentElement.dataset.theme, []);
 
   const setPreference = useCallback((next: ThemePreference) => {
@@ -48,5 +58,13 @@ export function useTheme() {
     setPreferenceState(next);
   }, []);
 
-  return { preference, theme, setPreference };
+  const value = useMemo(() => ({ preference, theme, setPreference }), [preference, theme, setPreference]);
+  return createElement(ThemeContext.Provider, { value }, children);
+}
+
+/** The person's theme choice (a presentation preference on the storage allowlist). */
+export function useTheme(): ThemeState {
+  const state = useContext(ThemeContext);
+  if (!state) throw new Error("useTheme() needs a <ThemeProvider> above it");
+  return state;
 }

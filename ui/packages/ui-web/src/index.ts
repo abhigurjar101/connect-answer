@@ -22,7 +22,8 @@ export type { Toast, ToastAction, Toaster, ToastTone } from "./Toaster";
 
 // The kit: facades over Base UI (decision 010). Features never import Base UI directly.
 export { cn } from "./cn";
-export { applyTheme, useTheme } from "./theme";
+export { applyTheme, ThemeProvider, useTheme } from "./theme";
+export { ThemeToggle } from "./ThemeToggle";
 export type { Theme, ThemePreference } from "./theme";
 export { ConfirmDialog, Dialog } from "./Dialog";
 export type { ConfirmDialogProps, DialogProps } from "./Dialog";
