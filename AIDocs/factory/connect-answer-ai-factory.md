@@ -32,7 +32,7 @@ AIDocs/factory/connect-answer-ai-factory.md   this policy
 .claude/settings.json             Stop hook -> scripts/factory/verify.py --hook
 .claude/agents/                   spec-analyst, test-author, implementer, reviewer, qa
 .claude/skills/                   verify, deliver-change, fix-bug, add-migration, add-module,
-                                  ai-behaviour-change, invariant-scenario, factory-grow
+                                  ai-behaviour-change, invariant-scenario, deep-research, factory-grow
 scripts/factory/lanes.py          lane of a change (local, reviewer, pipeline)
 scripts/factory/verify.py         the gate: checks chosen by changed area
 scripts/factory/guard.py          implementer PreToolUse hook: no edits to protected paths

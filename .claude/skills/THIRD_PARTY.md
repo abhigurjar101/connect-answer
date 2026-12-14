@@ -1,6 +1,6 @@
 # Third-party skills and plugins
 
-Most skills in this folder are ours (verify, deliver-change, fix-bug, add-migration, add-module, ai-behaviour-change, invariant-scenario, factory-grow). The skills below are copied from upstream, read in full, and given a "Connect Answer note" at the top where they clash with `AGENTS.md`. When a vendored skill and `AGENTS.md` disagree, `AGENTS.md` wins.
+Most skills in this folder are ours (verify, deliver-change, fix-bug, add-migration, add-module, ai-behaviour-change, invariant-scenario, deep-research, factory-grow). The skills below are copied from upstream, read in full, and given a "Connect Answer note" at the top where they clash with `AGENTS.md`. When a vendored skill and `AGENTS.md` disagree, `AGENTS.md` wins.
 
 ## Vendored skills (MIT)
 
