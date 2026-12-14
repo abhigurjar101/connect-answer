@@ -217,6 +217,10 @@ services:
       context: .
       dockerfile: infrastructure/docker/api.Dockerfile
     image: connect-api:local
+    environment:
+      <<: *backend-env
+      # The staff portal's local sign-in sends dev headers; the API refuses this outside CONNECT_ENV=local.
+      CONNECT_AUTH_DEV_BYPASS: "true"
     ports:
       - "8000:8080"
     depends_on:
@@ -278,8 +282,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    ports:
-      - "8100:8080"
 
   main-web:
     profiles: ["full"]
@@ -290,8 +292,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    ports:
-      - "8101:8080"
 
   admin-web:
     profiles: ["full"]
@@ -302,8 +302,26 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+  # Local stand-in for the Azure ingress: each app and the hosts it calls share one origin.
+  edge:
+    profiles: ["full"]
+    image: nginxinc/nginx-unprivileged:1.29-alpine
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./infrastructure/docker/nginx/local-edge.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
-      - "8102:8080"
+      - "8100:8100"
+      - "8101:8101"
+      - "8102:8102"
+    depends_on:
+      - api
+      - bff
+      - marketing-web
+      - main-web
+      - admin-web
 
 volumes:
   postgres_data:
