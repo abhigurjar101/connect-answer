@@ -667,6 +667,32 @@
         "hex": "#fde7e9"
       }
     },
+    "warning-soft": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          0.9569,
+          0.8078
+        ],
+        "hex": "#fff4ce"
+      },
+      "$description": "Low-confidence and caution backgrounds (amber)"
+    },
+    "warning-text": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4784,
+          0.302,
+          0
+        ],
+        "hex": "#7a4d00"
+      },
+      "$description": "Text on warning-soft"
+    },
     "on-danger": {
       "$type": "color",
       "$value": {

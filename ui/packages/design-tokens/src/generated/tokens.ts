@@ -65,6 +65,8 @@ export const tokens = {
   "az-success-text": "#0b5a08",
   "az-danger": "#a4262c",
   "az-danger-soft": "#fde7e9",
+  "az-warning-soft": "#fff4ce",
+  "az-warning-text": "#7a4d00",
   "az-on-danger": "#ffffff",
   "az-page": "#ffffff",
   "az-scrim": "#00000066",

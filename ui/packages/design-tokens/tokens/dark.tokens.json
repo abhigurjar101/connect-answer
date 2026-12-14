@@ -42,6 +42,8 @@
     "success-text": "#8fd98f",
     "danger": "#f1707b",
     "danger-soft": "#3b1a1e",
+    "warning-soft": "#3a2d0a",
+    "warning-text": "#f2c661",
     "on-danger": "#161616",
     "scrim": "#00000099",
     "tile-quiet": "#4a4a4a",

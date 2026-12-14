@@ -107,6 +107,7 @@ describe("theme contrast (WCAG AA, 4.5:1 for text)", () => {
     ["--az-on-danger", "--az-danger"],
     ["--az-success-text", "--az-success-soft"],
     ["--az-danger", "--az-danger-soft"],
+    ["--az-warning-text", "--az-warning-soft"],
     ["--color-ink", "--color-paper"],
     ["--color-muted", "--color-paper"],
     ["--color-accent", "--az-surface"],

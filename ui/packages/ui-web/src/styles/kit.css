@@ -658,3 +658,10 @@
   border: 1px solid var(--az-rule-strong);
   color: var(--az-text);
 }
+
+/* Amber chip: low and medium confidence, cautions. */
+.ws-chip[data-tone="warn"] {
+  border-color: var(--az-warning-soft);
+  background: var(--az-warning-soft);
+  color: var(--az-warning-text);
+}

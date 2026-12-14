@@ -64,6 +64,8 @@
   --az-success-text: #0b5a08;
   --az-danger: #a4262c;
   --az-danger-soft: #fde7e9;
+  --az-warning-soft: #fff4ce;
+  --az-warning-text: #7a4d00;
   --az-on-danger: #ffffff;
   --az-page: #ffffff;
   --az-scrim: #00000066;
@@ -124,6 +126,8 @@
   --az-success-text: #8fd98f;
   --az-danger: #f1707b;
   --az-danger-soft: #3b1a1e;
+  --az-warning-soft: #3a2d0a;
+  --az-warning-text: #f2c661;
   --az-on-danger: #161616;
   --az-scrim: #00000099;
   --az-tile-quiet: #4a4a4a;
