@@ -17,10 +17,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.integrations import integrations_with
-from connect.hosts.orders import order_service
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.integrations.wiring import integrations_with
+from connect.composition.orders.wiring import order_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.integrations.partners.fake import FakePartnerFeed
 from connect.integrations.ports import PartnerFile, PartnerMessage
 from connect.modules.integrations.application.service import ConnectionDraft

@@ -20,10 +20,10 @@ from sqlalchemy import create_engine, pool, text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.intake.wiring import intake_store
+from connect.composition.messaging.wiring import messaging_service
 from connect.hosts.api.app import create_app
-from connect.hosts.contacts import contact_service
-from connect.hosts.intake import intake_store
-from connect.hosts.messaging import messaging_service
 from connect.modules.contacts.domain.people import ChannelConsent, Person
 from connect.modules.messaging.domain.messages import Outgoing
 from connect.modules.messaging.tests.fakes import FakeProvider
@@ -53,7 +53,8 @@ DOCTOR = UUID("77777777-7777-4777-8777-777777777772")
 PHONE = "5550100142"
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

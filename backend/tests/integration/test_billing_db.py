@@ -10,7 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.payments import audit_recorder
+from connect.composition.billing.payments import audit_recorder
 from connect.hosts.scheduler.alerts import run_alert_checks
 from connect.hosts.scheduler.billing import run_charges
 from connect.modules.plans.application.billing import BillingActor, BillingDesk, TenantBilling
@@ -111,9 +111,7 @@ async def test_the_placeholder_plans_exist(app_session: AsyncSession) -> None:
         "outbound_sales",
         "intake",
         "eligibility",
-        "acquisition",
         "resupply",
-        "scribe",
         "insurance_agent",
         "appointment_agent",
         "communication_agent",

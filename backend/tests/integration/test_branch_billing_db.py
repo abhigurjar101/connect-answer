@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.branches import DefaultBillingBranch
+from connect.composition.tenants.branches import DefaultBillingBranch
 from connect.modules.intake.domain.billing import BillingOffice
 from connect.modules.tenants.domain.organization import Address, Branch
 from connect.modules.tenants.infrastructure.models import BranchRow

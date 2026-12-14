@@ -20,7 +20,7 @@ runs the same checks beside it, read only, and turns what they find into work fo
 - `ConfiguredRun` is kept on the case, so the case page and Ready to review show it.
 
 Nothing here reads a database or another module: the host gathers the results
-(`hosts/intake_configured_checks.py`) through the orders and rules services.
+(`composition/intake/configured_checks.py`) through the orders and rules services.
 """
 
 from __future__ import annotations

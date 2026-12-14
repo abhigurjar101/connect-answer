@@ -11,8 +11,8 @@ from sqlalchemy.engine import Engine
 from test_crm_db import _member  # pyright: ignore[reportPrivateUsage]
 from test_outreach_send_db import TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.inventory import inventory_service
-from connect.hosts.payables import details_with, payables_with
+from connect.composition.inventory.wiring import inventory_service
+from connect.composition.payables.wiring import details_with, payables_with
 from connect.modules.inventory.application.service import TransferLineDraft
 from connect.modules.inventory.domain.stock import Actor, ItemDetails
 from connect.modules.payables.application.service import (

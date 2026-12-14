@@ -17,17 +17,17 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import (
+from connect.composition.billing.wiring import (
     claim_service,
     payment_services,
     pricing_service,
     statement_services,
     work_services,
 )
-from connect.hosts.contacts import contact_service
-from connect.hosts.coverage import policy_service
-from connect.hosts.orders import delivery_service, order_lists, order_service
-from connect.hosts.workflows import order_status_flow
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.coverage.wiring import policy_service
+from connect.composition.orders.wiring import delivery_service, order_lists, order_service
+from connect.composition.workflows.wiring import order_status_flow
 from connect.modules.billing.application.merges import FollowContactMerges as BillingFollow
 from connect.modules.billing.domain.claim_work import Assignment, WorkFilter
 from connect.modules.billing.domain.claims import balance

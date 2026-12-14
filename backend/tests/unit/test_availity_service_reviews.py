@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import pytest
 
-from connect.hosts.intake import AuthorizationRoutes, build_authorization
+from connect.composition.intake.wiring import AuthorizationRoutes, build_authorization
 from connect.integrations.availity.configurations import (
     AvailityConfigurations,
     Configuration,

@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import replace
 from uuid import uuid4
 
-from connect.hosts.billing import billing_order
+from connect.composition.billing.wiring import billing_order
 from connect.modules.billing.domain.orders import OrderLine
 from connect.modules.billing.tests.fakes import NOW, TENANT, USER
 from connect.modules.billing.tests.test_claims import CONTACT, GOOD_NPI, TODAY, Rig

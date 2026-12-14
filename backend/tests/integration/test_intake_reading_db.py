@@ -15,7 +15,7 @@ from sqlalchemy.exc import DBAPIError
 from test_intake_db import _hire
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.intake import intake_store
+from connect.composition.intake.wiring import intake_store
 from connect.integrations.ports import DocumentText
 from connect.modules.intake.application.desk import Actor, IntakeDesk
 from connect.modules.intake.application.engine import READING

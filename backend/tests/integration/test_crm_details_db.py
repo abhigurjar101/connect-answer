@@ -10,8 +10,8 @@ from sqlalchemy.engine import Engine
 from test_crm_db import OWNER, _member
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.crm import crm_details, crm_opportunities, crm_with
-from connect.hosts.directory import directory_service
+from connect.composition.crm.wiring import crm_details, crm_opportunities, crm_with
+from connect.composition.directory.wiring import directory_service
 from connect.modules.crm.application.opportunities import OpportunityInput
 from connect.modules.crm.domain.details import OpportunityDetails, TaskDetails
 from connect.modules.directory.domain.entries import Place

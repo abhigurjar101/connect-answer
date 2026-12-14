@@ -1,1 +1,0 @@
-`rls.sql` and `grants.sql` are executed by the initial migration. The application role must not bypass row-level security. Session settings `app.principal_kind`, `app.tenant_id`, and `app.tenant_ids` are set by the API from the verified principal.

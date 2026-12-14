@@ -392,8 +392,8 @@ class Settings(BaseSettings):
     sftp_pickup_folder: str = "outbound"
     sftp_usage: Literal["test", "production"] = "test"
     sftp_remove_after_pickup: bool = False
-    # Carriers, the fulfilment partner and the address check (`hosts/shipping.py`). Each is
-    # used outside a developer's machine only when its own values are set; otherwise it is
+    # Carriers, the fulfilment partner and the address check (`composition/orders/shipping.py`).
+    # Each is used outside a developer's machine only when its own values are set; otherwise it is
     # "not set up". The base addresses default to each vendor's test environment.
     ups_client_id: str = ""
     ups_client_secret: str = ""

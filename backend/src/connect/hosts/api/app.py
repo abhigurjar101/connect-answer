@@ -15,64 +15,71 @@ from connect.ai.agents.api import router as ai_agents_router
 from connect.ai.copilot.api import router as copilot_router
 from connect.ai.metering.api import router as ai_usage_router
 from connect.ai.metering.api import staff_router as ai_usage_staff_router
-from connect.hosts.ai import build_writer, concierge_model, running_usage_meter
-from connect.hosts.ai_agents import build_agents_runtime
-from connect.hosts.api.errors import install_error_handlers
-from connect.hosts.api.health import readiness
-from connect.hosts.api.health import router as health_router
-from connect.hosts.billing import build_billing_runtime
-from connect.hosts.chat import build_chat_runtime
-from connect.hosts.compliance import build_compliance_runtime
-from connect.hosts.contacts import build_contacts_runtime
-from connect.hosts.copilot import brain_recall, build_copilot_runtime
-from connect.hosts.coverage import build_coverage_runtime
-from connect.hosts.crm import build_crm_runtime
-from connect.hosts.directory import build_directory_runtime
-from connect.hosts.documents import build_documents_runtime
-from connect.hosts.eligibility import build_eligibility_runtime
-from connect.hosts.email import build_email_sender
-from connect.hosts.emr import build_emr_runtime
-from connect.hosts.fulfilment import build_fulfilment_runtime
-from connect.hosts.healthcare_setup import ModuleSetupCounts
-from connect.hosts.intake import build_intake_runtime
-from connect.hosts.intake_browser import browser_agents_runtime
-from connect.hosts.intake_connections import connections_runtime
-from connect.hosts.integration_admin import build_mailbox_runtime as build_integration_mailboxes
-from connect.hosts.integration_admin import running_call_log
-from connect.hosts.integrations import build_integrations_runtime
-from connect.hosts.inventory import build_inventory_runtime
-from connect.hosts.item_responders import configure as configure_item_responders
-from connect.hosts.knowledge import build_knowledge_runtime
-from connect.hosts.loader import build_loader_runtime
-from connect.hosts.mail import build_microsoft_mail
-from connect.hosts.messaging import build_messaging_runtime
-from connect.hosts.messaging_library import build_library_runtime
-from connect.hosts.messaging_replies import reply_routers
-from connect.hosts.order_types import build_order_types_runtime
-from connect.hosts.orderdesk import build_order_desk_runtime
-from connect.hosts.orders import build_orders_runtime
-from connect.hosts.partner_api import router as partner_products_router
-from connect.hosts.payables import build_payables_runtime
-from connect.hosts.payments import (
+from connect.composition.ai.agents import build_agents_runtime
+from connect.composition.ai.copilot import brain_recall, build_copilot_runtime
+from connect.composition.ai.wiring import build_writer, concierge_model, running_usage_meter
+from connect.composition.billing.payments import (
     audit_recorder,
     build_payments,
     has_employee,
     member_role_for,
     setup_check,
 )
-from connect.hosts.portal import build_portal_runtime
-from connect.hosts.pro_portal import build_pro_runtime
-from connect.hosts.reference import build_reference_runtime
-from connect.hosts.referral_portal import build_referral_runtime
-from connect.hosts.reporting import build_reporting_runtime
-from connect.hosts.resupply import build_resupply_employee_runtime, build_resupply_runtime
-from connect.hosts.routes import build_scheduling_runtime
-from connect.hosts.rules import build_rules_runtime
-from connect.hosts.sign_in_codes import build_code_sender, build_pin_gate
-from connect.hosts.staff_mailbox import build_mailbox_runtime as build_staff_mailboxes
-from connect.hosts.video import build_video_runtime
-from connect.hosts.workflows import build_workflows_runtime
-from connect.hosts.workqueue import build_workqueue_runtime
+from connect.composition.billing.wiring import build_billing_runtime
+from connect.composition.chat.wiring import build_chat_runtime
+from connect.composition.compliance.wiring import build_compliance_runtime
+from connect.composition.contacts.wiring import build_contacts_runtime
+from connect.composition.coverage.eligibility import build_eligibility_runtime
+from connect.composition.coverage.wiring import build_coverage_runtime
+from connect.composition.crm.wiring import build_crm_runtime
+from connect.composition.directory.wiring import build_directory_runtime
+from connect.composition.documents.wiring import build_documents_runtime
+from connect.composition.identity.sign_in_codes import build_code_sender, build_pin_gate
+from connect.composition.intake.browser import browser_agents_runtime
+from connect.composition.intake.connections import connections_runtime
+from connect.composition.intake.wiring import build_intake_runtime
+from connect.composition.integrations.admin import (
+    build_mailbox_runtime as build_integration_mailboxes,
+)
+from connect.composition.integrations.admin import running_call_log
+from connect.composition.integrations.emr import build_emr_runtime
+from connect.composition.integrations.partner_api import router as partner_products_router
+from connect.composition.integrations.wiring import build_integrations_runtime
+from connect.composition.inventory.wiring import build_inventory_runtime
+from connect.composition.knowledge.wiring import build_knowledge_runtime
+from connect.composition.loader.wiring import build_loader_runtime
+from connect.composition.messaging.email import build_email_sender
+from connect.composition.messaging.library import build_library_runtime
+from connect.composition.messaging.mail import build_microsoft_mail
+from connect.composition.messaging.replies import reply_routers
+from connect.composition.messaging.staff_mailbox import (
+    build_mailbox_runtime as build_staff_mailboxes,
+)
+from connect.composition.messaging.wiring import build_messaging_runtime
+from connect.composition.orders.desk import build_order_desk_runtime
+from connect.composition.orders.fulfilment import build_fulfilment_runtime
+from connect.composition.orders.order_types import build_order_types_runtime
+from connect.composition.orders.wiring import build_orders_runtime
+from connect.composition.payables.wiring import build_payables_runtime
+from connect.composition.portal.pro import build_pro_runtime
+from connect.composition.portal.referral import build_referral_runtime
+from connect.composition.portal.video import build_video_runtime
+from connect.composition.portal.wiring import build_portal_runtime
+from connect.composition.reference.wiring import build_reference_runtime
+from connect.composition.reporting.wiring import build_reporting_runtime
+from connect.composition.resupply.wiring import (
+    build_resupply_employee_runtime,
+    build_resupply_runtime,
+)
+from connect.composition.rules.wiring import build_rules_runtime
+from connect.composition.scheduling.routes import build_scheduling_runtime
+from connect.composition.tenants.healthcare_setup import ModuleSetupCounts
+from connect.composition.workflows.wiring import build_workflows_runtime
+from connect.composition.workqueue.item_responders import configure as configure_item_responders
+from connect.composition.workqueue.wiring import build_workqueue_runtime
+from connect.hosts.api.errors import install_error_handlers
+from connect.hosts.api.health import readiness
+from connect.hosts.api.health import router as health_router
 from connect.integrations.email.google import GoogleMailClient
 from connect.integrations.telephony.vapi.client import VapiVoiceAgent
 from connect.integrations.web.pages import SafePageReader

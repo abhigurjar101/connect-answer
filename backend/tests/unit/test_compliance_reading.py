@@ -10,7 +10,7 @@ from datetime import date
 
 import pytest
 
-from connect.hosts.compliance_reading import ModelReportReader, WordsReportReader
+from connect.composition.compliance.reading import ModelReportReader, WordsReportReader
 from connect.integrations.ports import (
     DocumentReadError,
     DocumentText,

@@ -17,9 +17,9 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_crm_db import _member
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.inventory import inventory_service
-from connect.hosts.payables import payables_with
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.inventory.wiring import inventory_service
+from connect.composition.payables.wiring import payables_with
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.modules.payables.application.service import (
     BillLineDraft,
     PoLineDraft,

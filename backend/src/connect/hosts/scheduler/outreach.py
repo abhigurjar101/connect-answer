@@ -21,9 +21,9 @@ from uuid import UUID
 
 from sqlalchemy import text
 
-from connect.hosts.ai import build_writer
-from connect.hosts.mail import build_microsoft_mail
-from connect.hosts.payments import has_employee
+from connect.composition.ai.wiring import build_writer
+from connect.composition.billing.payments import has_employee
+from connect.composition.messaging.mail import build_microsoft_mail
 from connect.integrations.email.google import GoogleMailClient
 from connect.modules.outreach.api.dependencies import EMPLOYEE_KEY
 from connect.modules.outreach.application.campaigns import CampaignDesk

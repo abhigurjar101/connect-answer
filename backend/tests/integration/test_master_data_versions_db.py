@@ -14,8 +14,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.order_types import InventoryProducts
-from connect.hosts.orders import order_lists
+from connect.composition.orders.order_types import InventoryProducts
+from connect.composition.orders.wiring import order_lists
 from connect.modules.inventory.application.products import ProductMasterService
 from connect.modules.inventory.domain.products import FamilyDraft
 from connect.modules.inventory.domain.stock import Item

@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from connect.hosts.staff_mailbox import build_staff_mailbox
+from connect.composition.messaging.staff_mailbox import build_staff_mailbox
 from connect.integrations.email.fake_staff_mailbox import FakeStaffMailbox
 from connect.integrations.email.graph_mailbox import GRAPH
 from connect.integrations.email.graph_staff_mailbox import GraphAppStaffMailbox

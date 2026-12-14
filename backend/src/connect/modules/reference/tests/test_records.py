@@ -8,7 +8,7 @@ from uuid import UUID
 
 import pytest
 
-from connect.hosts.setup_records import RECORD_LISTS, record_registry
+from connect.composition.reference.setup_records import RECORD_LISTS, record_registry
 from connect.modules.reference.application.records import RecordRegistry, SetupRecords
 from connect.modules.reference.domain.records import (
     FieldDef,

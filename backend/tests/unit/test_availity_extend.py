@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 import pytest
 
-from connect.hosts.eligibility import build_eligibility_source
+from connect.composition.coverage.eligibility import build_eligibility_source
 from connect.integrations.eligibility.availity_extend import (
     AvailityExtendSource,
     classic_shape,

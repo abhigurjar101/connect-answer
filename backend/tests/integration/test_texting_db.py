@@ -18,12 +18,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import TENANT, _tenants
 
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.messaging.replies import reply_routers
+from connect.composition.messaging.wiring import messaging_service
+from connect.composition.orders.wiring import delivery_service, order_service
+from connect.composition.resupply.wiring import resupply_with
 from connect.hosts.api.app import create_app
-from connect.hosts.contacts import contact_service
-from connect.hosts.messaging import messaging_service
-from connect.hosts.messaging_replies import reply_routers
-from connect.hosts.orders import delivery_service, order_service
-from connect.hosts.resupply import resupply_with
 from connect.integrations.messaging.fake import LocalWebhooks
 from connect.modules.contacts.domain.people import ChannelConsent, Person
 from connect.modules.messaging.application.service import MessagingService

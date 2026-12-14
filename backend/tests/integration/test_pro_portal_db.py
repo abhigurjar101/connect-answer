@@ -14,11 +14,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.directory import directory_service
-from connect.hosts.documents import NoFiles, document_service
-from connect.hosts.orders import order_service, paperwork_service
-from connect.hosts.pro_portal import build_pro_runtime
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.directory.wiring import directory_service
+from connect.composition.documents.wiring import NoFiles, document_service
+from connect.composition.orders.wiring import order_service, paperwork_service
+from connect.composition.portal.pro import build_pro_runtime
 from connect.integrations.captcha.fake import FAKE_PASS
 from connect.modules.contacts.domain.people import Person as ContactPerson
 from connect.modules.directory.domain.entries import Person, Place

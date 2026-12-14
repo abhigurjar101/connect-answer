@@ -15,7 +15,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.billing import claim_service, fee_service
+from connect.composition.billing.wiring import claim_service, fee_service
 from connect.modules.billing.domain.extras import (
     AdjustmentCode,
     CancellationFee,

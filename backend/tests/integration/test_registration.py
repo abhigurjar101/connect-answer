@@ -11,8 +11,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connect.hosts.continuous_worker.relay import provision_waiting, seed_waiting_owners
 from connect.hosts.migrate.main import fleet_for
-from connect.hosts.worker.main import provision_waiting, seed_waiting_owners
 from connect.modules.identity.application.commands import RegisterCommand, SignInCommand
 from connect.modules.identity.application.registration import (
     AccountPolicy,

@@ -18,12 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.checks import studio_service
-from connect.hosts.contacts import contact_service
-from connect.hosts.coverage import payer_service, policy_service
-from connect.hosts.intake import intake_store
-from connect.hosts.intake_configured_checks import IntakeConfiguredChecks
-from connect.hosts.rules import rule_service
+from connect.composition.checks.wiring import studio_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.coverage.wiring import payer_service, policy_service
+from connect.composition.intake.configured_checks import IntakeConfiguredChecks
+from connect.composition.intake.wiring import intake_store
+from connect.composition.rules.wiring import rule_service
 from connect.modules.billing.domain.contracts import Contract
 from connect.modules.billing.infrastructure.depth_repository import SqlContractStore
 from connect.modules.contacts.domain.people import Person

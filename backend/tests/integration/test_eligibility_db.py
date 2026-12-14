@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.eligibility import eligibility_checks_with
+from connect.composition.coverage.eligibility import eligibility_checks_with
 from connect.integrations.eligibility.fake import FakeEligibilitySource
 from connect.integrations.ports import SourcePayer
 from connect.modules.coverage.application.checks import CheckAsk, ManualValues

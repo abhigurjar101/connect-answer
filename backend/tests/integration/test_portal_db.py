@@ -16,9 +16,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.portal import build_portal_runtime
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.portal.wiring import build_portal_runtime
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.integrations.captcha.fake import FAKE_PASS
 from connect.modules.contacts.domain.people import ChannelConsent
 from connect.modules.contacts.domain.people import Person as ContactPerson

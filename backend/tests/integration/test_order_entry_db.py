@@ -11,7 +11,7 @@ from sqlalchemy.engine import Engine
 from test_order_desk_db import OWNER, _contact  # pyright: ignore[reportPrivateUsage]
 from test_outreach_send_db import TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.orders import order_entry_service, order_service
+from connect.composition.orders.wiring import order_entry_service, order_service
 from connect.modules.orders.application.service import ItemDraft, OrderDraft
 from connect.modules.orders.domain.entry import ENTRY_KEYS, EntrySwitches
 from connect.platform.common.errors import ValidationError

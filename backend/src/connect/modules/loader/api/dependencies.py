@@ -1,7 +1,8 @@
 """Composition root for the staff loader routes.
 
 The host builds one `LoaderRuntime` per process: the loader on a tenant's session (every
-kind wired to its owner, in `hosts/loader.py`) and the buckets files may be staged from.
+kind wired to its owner, in `composition/loader/wiring.py`) and the buckets files may be staged
+from.
 """
 
 from __future__ import annotations

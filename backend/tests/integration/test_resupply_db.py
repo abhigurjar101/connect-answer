@@ -17,10 +17,10 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.messaging import messaging_service
-from connect.hosts.orders import delivery_service, order_service
-from connect.hosts.resupply import order_id_for, resupply_with
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.messaging.wiring import messaging_service
+from connect.composition.orders.wiring import delivery_service, order_service
+from connect.composition.resupply.wiring import order_id_for, resupply_with
 from connect.modules.contacts.domain.people import Person
 from connect.modules.orders.application.service import ItemDraft, OrderDraft
 from connect.modules.resupply.application.service import ProgramDraft

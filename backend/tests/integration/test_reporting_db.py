@@ -14,11 +14,11 @@ from sqlalchemy.engine import Engine
 from test_crm_db import _member
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.inventory import inventory_service
-from connect.hosts.orders import order_service
-from connect.hosts.reporting import reporting_service
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.inventory.wiring import inventory_service
+from connect.composition.orders.wiring import order_service
+from connect.composition.reporting.wiring import reporting_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.modules.contacts.domain.people import Person
 from connect.modules.inventory.domain.stock import Actor
 from connect.modules.orders.application.service import ItemDraft, OrderDraft

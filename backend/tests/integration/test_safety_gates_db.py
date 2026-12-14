@@ -13,8 +13,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import OTHER, TENANT, _tenants  # pyright: ignore[reportPrivateUsage]
 
-from connect.hosts.recipients import recipient_gate
-from connect.hosts.retention import retention_service
+from connect.composition.contacts.retention import retention_service
+from connect.composition.messaging.recipients import recipient_gate
 from connect.modules.directory.domain.entries import Person
 from connect.modules.directory.infrastructure.repository import SqlDirectoryStore
 from connect.modules.messaging.application.recipients import SendFacts

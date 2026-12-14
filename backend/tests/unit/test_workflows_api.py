@@ -19,14 +19,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import connect.modules.orders.tests.test_orders as order_tests
-from connect.hosts.api.app import create_app
-from connect.hosts.workflows import (
+from connect.composition.workflows.wiring import (
     INTAKE_CASE,
     KINDS,
     MIRRORED_STAGES,
     ORDER_RECORD,
     OrderStatusFlow,
 )
+from connect.hosts.api.app import create_app
 from connect.modules.intake.domain.workflow import CHECKS_STAGE, STAGES
 from connect.modules.orders.application.ports import CHECK_NAMES, CheckSources
 from connect.modules.orders.application.service import ItemDraft, OrderDraft, OrderService

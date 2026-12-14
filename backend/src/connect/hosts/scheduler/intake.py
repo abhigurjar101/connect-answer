@@ -24,18 +24,22 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.branches import DefaultBillingBranch
-from connect.hosts.contacts import contact_service, profile_service
-from connect.hosts.coverage import (
+from connect.composition.billing.payments import has_employee
+from connect.composition.checks.delivery import IntakeDeliveredOrders
+from connect.composition.contacts.wiring import contact_service, profile_service
+from connect.composition.coverage.eligibility import IntakeEligibility, intake_eligibility
+from connect.composition.coverage.wiring import (
     CoveragePayerClasses,
     authorization_service,
     payer_service,
     policy_service,
 )
-from connect.hosts.delivery_checks import IntakeDeliveredOrders
-from connect.hosts.directory import directory_service
-from connect.hosts.eligibility import IntakeEligibility, intake_eligibility
-from connect.hosts.intake import (
+from connect.composition.directory.wiring import directory_service
+from connect.composition.intake.browser import portal_logins, site_switches
+from connect.composition.intake.catalogue import InventoryCatalogue
+from connect.composition.intake.connections import FaxVendors, build_order_feed
+from connect.composition.intake.stock import IntakeDeliveries, IntakeStock
+from connect.composition.intake.wiring import (
     app_fax_inbox,
     build_outside,
     fax_inbox,
@@ -46,18 +50,14 @@ from connect.hosts.intake import (
     keep_rotated,
     keeps_files,
 )
-from connect.hosts.intake_browser import portal_logins, site_switches
-from connect.hosts.intake_catalogue import InventoryCatalogue
-from connect.hosts.intake_connections import FaxVendors, build_order_feed
-from connect.hosts.intake_stock import IntakeDeliveries, IntakeStock
-from connect.hosts.integration_admin import mailbox_service
-from connect.hosts.messaging import messaging_services
-from connect.hosts.messaging_library import library_service
-from connect.hosts.payments import has_employee
-from connect.hosts.recipients import IntakeRecipients
-from connect.hosts.referral_portal import referral_handover
-from connect.hosts.rotations import IntakeFaxRotation
-from connect.hosts.rules import rule_service
+from connect.composition.integrations.admin import mailbox_service
+from connect.composition.messaging.library import library_service
+from connect.composition.messaging.recipients import IntakeRecipients
+from connect.composition.messaging.wiring import messaging_services
+from connect.composition.portal.referral import referral_handover
+from connect.composition.rules.wiring import rule_service
+from connect.composition.tenants.branches import DefaultBillingBranch
+from connect.composition.workqueue.rotations import IntakeFaxRotation
 from connect.integrations.documents.text import PdfTextLayer
 from connect.integrations.ports import FaxInbox, MailboxAuthError, OutsideSystemError
 from connect.modules.intake.api.dependencies import EMPLOYEE_KEY
@@ -261,17 +261,17 @@ async def _one_pass(
     # The referral and document options (t_0101); no row: every option off.
     wire_referrals(engine, session, rules=rule_service(session), text_layer=PdfTextLayer())
     # The payer's approved prescription rules (wave 3), when the organization's switch is on.
-    from connect.hosts.list_checks import IntakeRxRequirements
+    from connect.composition.checks.lists import IntakeRxRequirements
 
     engine.rx_requirements = IntakeRxRequirements(session)
     # GF1: the payer's class with its plan's, read by the client's rules and its process.
     engine.payer_classes = CoveragePayerClasses(session)
     # GF11: the configured checks the Configured checks stage runs (off by default).
-    from connect.hosts.intake_configured_checks import IntakeConfiguredChecks
+    from connect.composition.intake.configured_checks import IntakeConfiguredChecks
 
     engine.configured_checks = IntakeConfiguredChecks(session)
     # GF15: the order system's patient and document steps, for a partial hand-over.
-    from connect.hosts.intake_order_system import intake_order_system
+    from connect.composition.intake.order_system import intake_order_system
 
     engine.order_system = intake_order_system(session, outside.dme)
     # No transaction is held open across the document reader or the model: the worker

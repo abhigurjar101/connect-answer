@@ -10,7 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.hosts.payments import has_employee, setup_check
+from connect.composition.billing.payments import has_employee, setup_check
 from connect.hosts.scheduler.billing import run_charges
 from connect.modules.plans.api.dependencies import employee_desk
 from connect.modules.plans.application.billing import TenantBilling

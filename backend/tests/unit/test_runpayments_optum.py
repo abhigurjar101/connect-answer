@@ -12,8 +12,8 @@ from typing import Any
 import httpx
 import pytest
 
-from connect.hosts import billing as billing_host
-from connect.hosts.billing import build_clearinghouse, build_payment_provider
+from connect.composition.billing import wiring as billing_host
+from connect.composition.billing.wiring import build_clearinghouse, build_payment_provider
 from connect.integrations.clearinghouse.fake import FakeClearinghouse
 from connect.integrations.clearinghouse.optum import OptumClearinghouse
 from connect.integrations.payments.fake import FakePayments

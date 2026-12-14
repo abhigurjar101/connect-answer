@@ -15,7 +15,7 @@ from uuid import UUID
 import pytest
 from structlog.testing import capture_logs
 
-from connect.hosts.intake import build_dme
+from connect.composition.intake.wiring import build_dme
 from connect.integrations.browser.runner import BrowserOptions, BrowserRunner
 from connect.integrations.browser.script import (
     Inputs,

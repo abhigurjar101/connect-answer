@@ -19,10 +19,10 @@ from sqlalchemy.engine import Engine
 from test_integrations_db import MemoryFiles
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.integrations import integrations_with
-from connect.hosts.scheduling import scheduling_service
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.integrations.wiring import integrations_with
+from connect.composition.scheduling.wiring import scheduling_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.integrations.hl7.fake import FakeHl7Transport
 from connect.modules.contacts.domain.people import Person
 from connect.modules.integrations.application.service import ConnectionDraft, IntegrationService

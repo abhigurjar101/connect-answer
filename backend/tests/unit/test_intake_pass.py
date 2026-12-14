@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.testing import capture_logs
 
-from connect.hosts import intake as hosts_intake
+from connect.composition.intake import wiring as hosts_intake
 from connect.hosts.scheduler import intake as scheduler
 from connect.integrations.ports import FaxAttachment, FaxMail, OutsideSystemError
 from connect.modules.intake.application.engine import Engine

@@ -11,8 +11,8 @@ from uuid import UUID, uuid4
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from connect.composition.billing.wiring import IntakeFees
 from connect.hosts.api.app import create_app
-from connect.hosts.billing import IntakeFees
 from connect.modules.billing.api import permissions
 from connect.modules.billing.api.dependencies import BillingClient, get_billing
 from connect.modules.billing.application.claims import ClaimService

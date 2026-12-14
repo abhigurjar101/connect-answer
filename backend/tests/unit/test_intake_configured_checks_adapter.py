@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from connect.hosts.intake_configured_checks import fits, order_findings, rule_of
+from connect.composition.intake.configured_checks import fits, order_findings, rule_of
 from connect.modules.intake.tests.fakes import TENANT
 from connect.modules.orders.domain.checks import PAYER_SOURCE, TYPE_SOURCE, Result
 from connect.modules.rules.domain.effective import OrderScope

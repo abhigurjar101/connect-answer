@@ -17,11 +17,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.crm import crm_with
-from connect.hosts.directory import directory_service
-from connect.hosts.orders import order_service
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.crm.wiring import crm_with
+from connect.composition.directory.wiring import directory_service
+from connect.composition.orders.wiring import order_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.modules.contacts.domain.people import Person as ContactPerson
 from connect.modules.directory.domain.entries import Person, Place, npi_valid
 from connect.modules.orders.application.service import ItemDraft, OrderDraft

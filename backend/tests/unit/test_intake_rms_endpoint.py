@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from uuid import uuid4
 
-from connect.hosts.intake_order_system import IntakeOrderSystem
+from connect.composition.intake.order_system import IntakeOrderSystem
 from connect.integrations.dme.fake_emr import FakeEmr
 from connect.integrations.ports import EditedDocument
 from connect.modules.intake.domain.case import Resolution

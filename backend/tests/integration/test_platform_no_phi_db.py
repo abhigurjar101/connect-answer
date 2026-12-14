@@ -59,8 +59,6 @@ REVIEWED: dict[str, str] = {
     "eligibility_payer_catalogue.name": "a payer's name",
     "loader_saved_mappings.name": "the name staff gave a column mapping",
     "platform_app_versions.message": "the update message a phone app shows",
-    "scribe_drug_list_runs.file_name": "the public drug list file loaded",
-    "scribe_drug_list_runs.message": "the load's outcome",
 }
 
 
@@ -89,8 +87,6 @@ def test_platform_columns_hold_no_patient_data(platform_engine: Engine) -> None:
         "job_trigger",
         "knowledge_items",
         "knowledge_passages",
-        "acquisition_webhook_endpoints",
-        "acquisition_webhook_receipts",
     } <= tables
     flagged = sorted(
         f"{table}.{column}"
@@ -101,15 +97,10 @@ def test_platform_columns_hold_no_patient_data(platform_engine: Engine) -> None:
 
 
 def test_shared_tables_keep_ids_and_codes_only(platform_engine: Engine) -> None:
-    """Alex's webhook tables keep which organization and source a hook belongs to and the
-    delivery keys; a lead's details go straight to the organization's own database. The
-    work queue keeps which organization has work. None of them has a JSON or file column."""
+    """The work queue keeps which organization has work, never what the work is about. It has
+    no JSON or file column."""
     columns = _columns(platform_engine)
-    for table in (
-        "acquisition_webhook_endpoints",
-        "acquisition_webhook_receipts",
-        "tenant_work_item",
-    ):
+    for table in ("tenant_work_item",):
         kinds = {column: kind for t, column, kind in columns if t == table}
         assert kinds, table
         assert not any(kind in {"jsonb", "json", "bytea"} for kind in kinds.values()), table

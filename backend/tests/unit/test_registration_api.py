@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from connect.hosts.api.app import create_app
-from connect.hosts.worker.handlers import build_handlers
+from connect.hosts.continuous_worker.handlers import build_handlers
 from connect.modules.identity.api import routes
 from connect.modules.identity.api.dependencies import (
     AccountHandlers,

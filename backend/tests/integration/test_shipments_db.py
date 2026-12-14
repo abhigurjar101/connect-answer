@@ -14,13 +14,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import TENANT, _tenants
 
+from connect.composition.documents.wiring import document_service
+from connect.composition.inventory.wiring import OrderStock, inventory_service
+from connect.composition.orders.shipping import LabelDocuments, ShipmentNeedsYou
+from connect.composition.orders.wiring import DocumentKnown, delivery_service, order_lists
+from connect.composition.scheduling.wiring import OrderSchedule
+from connect.composition.workflows.wiring import order_status_flow
 from connect.hosts.api.app import create_app
-from connect.hosts.documents import document_service
-from connect.hosts.inventory import OrderStock, inventory_service
-from connect.hosts.orders import DocumentKnown, delivery_service, order_lists
-from connect.hosts.scheduling import OrderSchedule
-from connect.hosts.shipping import LabelDocuments, ShipmentNeedsYou
-from connect.hosts.workflows import order_status_flow
 from connect.integrations.ports import ShipAddress
 from connect.integrations.shipping.fake import FakeFulfilment, FakeShipper
 from connect.modules.documents.tests.fakes import MemoryFileStore

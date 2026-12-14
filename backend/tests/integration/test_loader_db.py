@@ -24,13 +24,13 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.coverage import payer_service, policy_service
-from connect.hosts.inventory import inventory_service
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.coverage.wiring import payer_service, policy_service
+from connect.composition.inventory.wiring import inventory_service
+from connect.composition.loader.wiring import loader_with
+from connect.composition.payables.wiring import payables_service
 from connect.hosts.load import main as load_main
 from connect.hosts.load.main import main
-from connect.hosts.loader import loader_with
-from connect.hosts.payables import payables_service
 from connect.modules.contacts.domain.people import Person
 from connect.modules.loader.application.service import LoaderService
 from connect.modules.loader.domain.runs import Run

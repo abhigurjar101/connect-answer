@@ -15,14 +15,14 @@ from sqlalchemy import create_engine, pool, text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.contacts import contact_service
-from connect.hosts.orderdesk import (
+from connect.composition.contacts.wiring import contact_service
+from connect.composition.orders.desk import (
     ContactAddressOptions,
     OrderDraftFacts,
     WorkqueueOrderNotes,
     edit_locks,
 )
-from connect.hosts.orders import order_service
+from connect.composition.orders.wiring import order_service
 from connect.modules.contacts.domain.people import Person
 from connect.modules.orders.application.desk import OrderDeskService
 from connect.modules.orders.application.service import ItemDraft, OrderDraft

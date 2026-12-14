@@ -14,7 +14,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from connect.hosts.messaging import build_provider, keywords_of
+from connect.composition.messaging.wiring import build_provider, keywords_of
 from connect.integrations.eligibility.availity import (
     AvailityEligibility,
     PayerNotSupported,

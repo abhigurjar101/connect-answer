@@ -38,12 +38,15 @@ databases on the PostgreSQL 18 server (port 5418), with a superuser URL in
   in the secret store under `tenants/{key}/db/{role}`; the registry stores only that reference.
   Role timeouts are set per database (blueprint 17 §3.2) by the provisioner and the fleet runner.
 
-## Moving from the former shared database
+## The former single line
 
-`scripts/database/split_shared_database.py --source <owner URL>` copies the old shared database
-into the new layout once and provisions every tenant. `migrations/` and `connect/` hold the former
-single line; they are kept only as the source of that move and will be removed.
+Before the move to a database per tenant there was one Alembic line (`database/migrations`,
+SQL under `database/connect`) and a one-time copy script
+(`scripts/database/split_shared_database.py`). The data was moved and they were removed on
+14 Dec 2026; git history keeps them. `backend/alembic.ini` names the three lines; there is
+no default line, so a bare `alembic upgrade head` refuses to run.
 
 ## Seed data
 
-Seed data is synthetic. Load it only in local development.
+Seed data is synthetic and lives in each line's `seed_data/`. Load it only in local
+development.

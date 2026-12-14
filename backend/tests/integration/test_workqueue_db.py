@@ -19,9 +19,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.intake.wiring import intake_store
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.hosts.api.app import create_app
-from connect.hosts.intake import intake_store
-from connect.hosts.workqueue import workqueue_service
 from connect.modules.intake.domain.case import Choice, NeedsYou, Note
 from connect.modules.workqueue.domain.work import Item as WorkItem
 from connect.platform.common.errors import ConflictError, NotFoundError
@@ -48,7 +48,8 @@ ITEM = UUID("77777777-7777-4777-8777-777777777771")
 NOTE = UUID("77777777-7777-4777-8777-777777777772")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

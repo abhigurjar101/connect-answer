@@ -20,9 +20,9 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
+from connect.composition.intake.wiring import intake_store
+from connect.composition.orders.wiring import order_service
 from connect.hosts.api.app import create_app
-from connect.hosts.intake import intake_store
-from connect.hosts.orders import order_service
 from connect.modules.intake.tests.fakes import World
 from connect.platform.common.errors import NotFoundError
 from connect.platform.persistence import migrations
@@ -46,7 +46,8 @@ ORDER = UUID("77777777-7777-4777-8777-777777777771")
 PERSON = UUID("66666666-6666-4666-8666-666666666661")
 
 _NAMES = (
-    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table)"
+    # PostgreSQL 18 records NOT NULL as named constraints (contype n) that keep their old names.
+    "SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(:table) AND contype <> 'n'"
     " UNION SELECT indexname FROM pg_indexes WHERE tablename = :bare"
 )
 

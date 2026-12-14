@@ -16,9 +16,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.directory import directory_service
-from connect.hosts.healthcare_setup import ModuleSetupCounts
-from connect.hosts.reporting import ContactsBranchAccess, TenantBranchTree
+from connect.composition.directory.wiring import directory_service
+from connect.composition.reporting.wiring import ContactsBranchAccess, TenantBranchTree
+from connect.composition.tenants.healthcare_setup import ModuleSetupCounts
 from connect.modules.contacts.infrastructure.record_repository import SqlRecordStore
 from connect.modules.directory.domain.entries import Person
 from connect.modules.directory.domain.exclusions import ExclusionCheck, ListedEntry

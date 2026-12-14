@@ -27,7 +27,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import text
 
-from connect.hosts.integrations import integration_services
+from connect.composition.integrations.wiring import integration_services
 from connect.integrations.hl7.mllp import Handler, serve
 from connect.integrations.hl7.secrets import SecretStoreHl7Secrets, server_context
 from connect.modules.integrations.domain.results import hl7_settings

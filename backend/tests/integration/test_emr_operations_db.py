@@ -13,8 +13,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from test_outreach_send_db import OTHER, TENANT, _tenants
 
-from connect.hosts.emr import NEEDS_PERSON, emr_service
-from connect.hosts.workqueue import workqueue_service
+from connect.composition.integrations.emr import NEEDS_PERSON, emr_service
+from connect.composition.workqueue.wiring import workqueue_service
 from connect.integrations.dme.fake_emr import FakeEmr
 from connect.modules.integrations.application.emr import (
     Actor,

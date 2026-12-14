@@ -1,6 +1,6 @@
 # pyright: reportPrivateUsage=false
 """Intake's lists counted and paged by PostgreSQL (volume test, 1 December 2026): the
-database's rows and counts (`hosts/intake_index.py`) give what reading every order whole
+database's rows and counts (`composition/intake/index.py`) give what reading every order whole
 gave (`StoreIndex`, the old way) on a seeded set; an order saved before its list columns
 (t_0061) is opened and then filled; more than 2,000 open items are all reachable page by
 page; the accuracy counted by the database is the accuracy counted check by check. All
@@ -16,8 +16,8 @@ from sqlalchemy.engine import Engine
 from test_intake_db import _fax, _hire
 from test_outreach_send_db import TENANT, _tenants
 
-from connect.hosts.intake import intake_store
-from connect.hosts.intake_index import SqlCaseIndex
+from connect.composition.intake.index import SqlCaseIndex
+from connect.composition.intake.wiring import intake_store
 from connect.modules.contacts.domain.people import search_terms
 from connect.modules.intake.application.board import OrderBoard
 from connect.modules.intake.application.desk import Actor, IntakeDesk

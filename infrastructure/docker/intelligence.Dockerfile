@@ -39,7 +39,8 @@ ENV PYTHONUNBUFFERED=1 \
     MALLOC_ARENA_MAX=2 \
     PATH=/app/.venv/bin:$PATH \
     CONNECT_HTTP_PORT=8080 \
-    CONNECT_HEALTH_PORT=8081
+    CONNECT_HEALTH_PORT=8081 \
+    CONNECT_MIGRATIONS_ROOT=/app/database
 RUN groupadd --system --gid 10001 connect \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent \
       --shell /usr/sbin/nologin connect
