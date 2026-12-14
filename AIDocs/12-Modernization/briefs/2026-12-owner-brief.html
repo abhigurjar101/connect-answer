@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connect Answer AI direction</title>
-<meta name="claude:search" content="A decision brief for product owners and managers on the new Connect Answer AI platform: where the build stands after its first month, what is kept, what is rebuilt, what is added, the decisions taken and still open, and the milestones. A clean report page with a layered keep-rebuild-add diagram, scorecards and a short milestone strip.">
+<meta name="claude:search" content="A decision brief for product owners and managers on the new Connect Answer AI platform: where the build stands after its first month, what is kept, what is improved, what is added, the decisions taken and still open, and the milestones. A clean report page with a layered keep-rebuild-add diagram, scorecards and a short milestone strip.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -68,13 +68,13 @@ footer{font-size:14px;color:var(--soft)}
 <header class="band hero">
 <div class="in">
 <div>
-<p class="small">Decision brief for the product owner and project manager · 12 December 2026 · Internal</p>
-<h1>Keep the new platform, rebuild the patient and order core on it</h1>
-<p class="lead">The first month of Connect Answer AI produced a strong technical foundation, but its patient, order and insurance modules and its screens largely reproduce the old product. We keep the foundation, complete it to the standard our clients were promised, and rebuild the patient, order and insurance intake core on top of it, reusing the business rules that already work.</p>
+<p class="small">Decision brief for the product owner and project manager · 12 December 2026, updated 13 December · Internal</p>
+<h1>Keep everything and improve it: fax intake first, then patient and order</h1>
+<p class="lead">The first month of Connect Answer AI produced a strong technical foundation and a working conversion of the old product. A defect-by-defect check shows the conversion fixed most of the old system's known bugs rather than copying them. We keep everything and improve it in place, in this order: fax intake, patient, then order and insurance. Along the way we fix the data design, the remaining defects and one oversized intake component, and add automatic checks so old habits cannot return.</p>
 <div class="ask"><b>What we ask of you:</b> approve this approach, confirm the December demonstration scope (patient, order and insurance intake with AI), and decide the open items in the decisions section.</div>
 </div>
 <figure>
-<svg viewBox="0 0 520 400" role="img" aria-label="Three layers: the platform foundation is kept and completed, the patient order and insurance core is rebuilt, and new platform services are added on top.">
+<svg viewBox="0 0 520 400" role="img" aria-label="Three layers: the platform foundation is kept and completed, fax intake, patient, order and insurance are improved in place, and new platform services are added on top.">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <g font-family="Overpass,sans-serif" fill="currentColor">
 <rect x="20" y="20" width="480" height="96" rx="10" fill="var(--mag)" opacity=".14" stroke="var(--mag)" stroke-width="2"/>
@@ -82,10 +82,10 @@ footer{font-size:14px;color:var(--soft)}
 <text x="40" y="76" font-size="13.5">AI assistant and review cards · self-learning from corrections</text>
 <text x="40" y="96" font-size="13.5">alerts that reach the team · usage meters · control-plane screens</text>
 <rect x="20" y="140" width="480" height="104" rx="10" fill="var(--brown)" opacity=".14" stroke="var(--brown)" stroke-width="2"/>
-<text x="40" y="172" font-size="19" font-weight="800">Rebuild on the new foundation</text>
-<text x="40" y="196" font-size="13.5">patient · order · insurance · fax intake · their screens</text>
-<text x="40" y="216" font-size="13.5">clean relational data, old screen layout with a modern look</text>
-<text x="40" y="234" font-size="12.5" opacity=".8">reuses 39 of 43 existing business rules and the intake AI</text>
+<text x="40" y="172" font-size="19" font-weight="800">Improve in place, nothing thrown away</text>
+<text x="40" y="196" font-size="13.5">fax intake → patient → order and insurance · their screens</text>
+<text x="40" y="216" font-size="13.5">data design fixed step by step, old layout with a modern look</text>
+<text x="40" y="234" font-size="12.5" opacity=".8">80 of 135 old defects already fixed; 14 new ones to fix</text>
 <rect x="20" y="268" width="480" height="112" rx="10" fill="var(--sea)" stroke="currentColor" stroke-width="1.5"/>
 <text x="40" y="300" font-size="19" font-weight="800">Keep and complete</text>
 <text x="40" y="324" font-size="13.5">one database per client · sign-in and permissions · audit log</text>
@@ -111,7 +111,7 @@ footer{font-size:14px;color:var(--soft)}
 <div class="figs">
 <div class="fig"><b>4,524</b><span>automated tests passing; code checks clean</span></div>
 <div class="fig"><b>39 of 43</b><span>old patient, order and insurance rules already present</span></div>
-<div class="fig"><b>10 of 11</b><span>known fax-intake failure patterns designed out</span></div>
+<div class="fig"><b>80 of 135</b><span>recorded defects of the old system already fixed or designed out; only 3 carried over</span></div>
 <div class="fig"><b>15–20%</b><span>of old patient and order data held in proper, searchable fields</span></div>
 </div>
 <p class="small" style="margin-top:10px">The fourth figure is the main concern: about 45% of the old patient and order fields have a place in the new database, but most of that is stored in sealed blocks that cannot be searched, reported on or checked for consistency.</p>
@@ -135,7 +135,8 @@ footer{font-size:14px;color:var(--soft)}
 <li>Screens copy the old product's look; menus and dashboard cards do not yet change with each person's permissions.</li>
 <li>Security gaps to close: staff access is too broad, branch-level record access is not enforced, switching a module off does not block it.</li>
 <li>Monitoring and alerts are not yet wired: failures would still be found by users first.</li>
-<li>Very large files and one very large commit make the code hard for a team to own.</li>
+<li>The conversion introduced 14 new defects. The most serious: duplicate patients can be created from faxes, orders do not check branch access, and billing can read the wrong insurance. All are scheduled for December.</li>
+<li>One very large intake component, some rules copied in several places, and one very large commit make the code hard for a team to own.</li>
 </ul>
 </div>
 </div>
@@ -158,19 +159,19 @@ footer{font-size:14px;color:var(--soft)}
 
 <section class="band alt" id="verdict">
 <div class="in">
-<h2>The decision: neither start over nor patch what is there</h2>
+<h2>The decision: improve what is there, do not start over</h2>
 <div class="dec">
 <div class="card">
 <h3>Why not start from scratch</h3>
-<p>The foundation is sound and matches the approved blueprint. Rebuilding it would cost weeks and produce the same thing. The business rules and the intake AI logic also carry over: most of them do not depend on how data is stored.</p>
+<p>The foundation is sound and matches the approved blueprint. Rebuilding it would cost weeks and produce the same thing. We checked 135 recorded defects of the old system against the new code: 80 are already fixed or designed out, and only 3 were carried over.</p>
 </div>
 <div class="card">
-<h3>Why not just improve the existing modules</h3>
-<p>The patient and order data design is wrong at the base. Changing it inside today's very large modules costs as much as rebuilding them cleanly, and would carry over exactly the patterns we do not want to ship.</p>
+<h3>Why improving works</h3>
+<p>Unlike the old 12,000- and 21,000-line services, the converted patient, order and insurance code is split into small, clear modules. Its weak points are specific and fixable: the data design, one very large intake component, 14 new defects, and a few rules copied in more than one place.</p>
 </div>
 <div class="card">
 <h3>What we will do</h3>
-<p>Keep the foundation and complete it. Rebuild patient, order, insurance and fax intake inside the same project on a properly designed database, reusing the proven rules. Freeze the other converted modules and rebuild them later to the same standard.</p>
+<p>Keep everything and improve it in place: fax intake first, then patient, then order and insurance. Fix the data design step by step with safe database changes, fix each defect with a test that proves it, split the large intake component in January, and add automatic checks so the old habits cannot return. Other converted modules stay as they are until their turn.</p>
 </div>
 </div>
 </div>
@@ -221,7 +222,7 @@ footer{font-size:14px;color:var(--soft)}
 <ul>
 <li><b>Foundation first.</b> Security, data standards, audit, monitoring and the AI services are completed before modules depend on them, so nothing is rewritten halfway.</li>
 <li><b>Built in once.</b> Everything patient and order intake touches (audit trail, learning from corrections, problem reporting, alerts, events, usage metering, permissions) is wired in from the first version. Later releases make each service deeper without reopening intake.</li>
-<li><b>Patient, order and insurance next.</b> They are the centre of the product; every later module builds on them.</li>
+<li><b>Fax intake, then patient, then order and insurance.</b> They are the centre of the product; every later module builds on them. Each is improved in place, not rewritten.</li>
 <li><b>One module at a time after that,</b> each meeting the same quality bar before it is called done.</li>
 </ul>
 </div>
@@ -232,7 +233,8 @@ footer{font-size:14px;color:var(--soft)}
 <li>Every change passes automated checks, including the screens and database tests.</li>
 <li>Screens keep the familiar layout so staff need no retraining, with a modern, cleaner look.</li>
 <li>Permissions apply everywhere: functions, screens, menus, dashboard cards and the AI.</li>
-<li>Every rebuilt module is checked against the old system's rules and real data shapes.</li>
+<li>Every improved module is checked against the old system's rules, its recorded defects and real data shapes; each old defect gets its own test.</li>
+<li>Automatic limits stop oversized files and rules copied in more than one place.</li>
 </ul>
 </div>
 </div>
@@ -298,13 +300,13 @@ const pr=[
 ["Moving existing client data","A tested route from today's database into the new one, client by client","n"],
 ["Events that trigger follow-up work","A new insurance starts its checks; a status change notifies the patient or doctor. December shows the first rules; more follow","d"],
 ["Report a problem, get it fixed","Any user can flag a wrong result on any screen; the system learns from it or raises a ticket for the developers with the context attached","d"],
-["AI on every screen","An assistant and insights on patient and order screens in December, the rest of the product as each module is rebuilt","d"],
+["AI on every screen","An assistant and insights on patient and order screens in December, the rest of the product as each module is improved","d"],
 ["Lower-cost document reading","Reading faxes, including handwriting, with less reliance on paid AI models","n"],
 ["Records archive","Older records moved aside to keep the system fast, retrievable on demand","n"],
 ["Modern, familiar screens","Same layout staff know, cleaner design, AI help on the screen","d"]
 ];
 document.getElementById('promises').innerHTML=pr.map(([a,b,s])=>`<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td><span class="tag ${T[s][0]}">${T[s][1]}</span></td></tr>`).join('');
-const taken=["Keep the new platform and its project; do not start over","Rebuild patient, order, insurance and fax intake on a properly designed database, reusing the existing rules and intake AI","Foundation work comes before module work","Every service intake touches (audit, learning, problem reporting, alerts, events, metering, permissions) is wired in from the first version so intake is never reopened","The December demonstration covers patient, order and insurance intake; the AI employee waits","Screens keep the old layout with a modern look; permissions drive menus and dashboard cards","Client set-up and maintenance live in the staff portal; client administrators stay in the main application","Converted modules beyond patient and order are frozen and rebuilt later to the same standard","Demonstrations use demonstration data, never real patient records"];
+const taken=["Keep the new platform and its project; do not start over","Improve, do not discard: fax intake first, then patient, then order and insurance, improved in place with the data design fixed step by step","Foundation work comes before module work","Every service intake touches (audit, learning, problem reporting, alerts, events, metering, permissions) is wired in from the first version so intake is never reopened","The December demonstration covers patient, order and insurance intake; the AI employee waits","Screens keep the old layout with a modern look; permissions drive menus and dashboard cards","Client set-up and maintenance live in the staff portal; client administrators stay in the main application","Converted modules beyond patient and order stay as they are and are improved later to the same standard","Demonstrations use demonstration data, never real patient records"];
 document.getElementById('taken').innerHTML=taken.map(t=>`<li>${esc(t)}</li>`).join('');
 const open=[["Accept the must, should and good tiers, and spend 4–6 developer-days of the December buffer on the 11 built-in-now items","Product owner, 14 Dec"],["Is the eligibility check part of the December demonstration, or shown as the next step?","Product owner"],["Which document-reading approach to fund: cloud service only, or our own models on a modest GPU server","Product owner, architect"],["Where alerts go: Teams, email, SMS, and who is on call","Project manager"],["Which client pilots first in February","Product owner"],["The three developers dedicated to this work, and who owns each area","Project manager"],["Policy for staff emergency access to client data","Product owner, security"],["Usage limits and pricing per client agreement","Product owner"]];
 document.getElementById('open').innerHTML=open.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('');

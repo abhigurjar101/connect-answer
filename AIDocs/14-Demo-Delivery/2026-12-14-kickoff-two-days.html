@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo kickoff: first two days</title>
+<meta name="claude:search" content="A two-day kickoff plan for three developers building a fax intake demo with Claude Code. It shows a swimlane board of parallel Claude sessions per person, the current state of eligibility, staging and the UI, ready-to-paste session prompts, human checkpoints and estimates. Also known as a sprint kickoff, work breakdown or delivery plan.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5a6070,#a0a6b4);--line:light-dark(#e3e5ea,#262b35);--soft:light-dark(#f5f6f8,#171b22);--g:light-dark(#0b4f8a,#6fb1ec);--k:light-dark(#c1121f,#ff7a84);--m:light-dark(#3d4452,#c9ced8);--warn:light-dark(#fff3f3,#2a1518)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 14px}
+h3{font-size:19px;margin:0 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+.lead{font-size:18px}
+.mute{color:var(--mute);font-size:14px}
+a{color:var(--g)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;background:var(--soft);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}
+html{scroll-padding-top:72px}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-block:1px solid var(--line);font-size:15px;white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none}
+.alt{background:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+.g{color:var(--g)}.k{color:var(--k)}.m{color:var(--m)}
+/* board */
+.board{display:grid;grid-template-columns:120px repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:22px}
+.board>div{padding:8px;border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
+.board .hd{font-weight:600;font-size:14px;background:var(--soft)}
+.board .who{border-left:0;font-weight:700}
+.lane{display:grid;grid-template-columns:120px minmax(0,1fr);border-bottom:1px solid var(--line)}
+.lane:last-child{border-bottom:0}
+.lane .who{padding:10px;font-weight:700;border-right:1px solid var(--line)}
+.trk{position:relative;padding:8px 0}
+.bar{position:relative;margin:4px 0;padding:5px 8px;border-radius:6px;color:#fff;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar.G{background:#0b4f8a}.bar.K{background:#c1121f}.bar.M{background:#3d4452}.bar.A{background:#10131a}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:13px;font-weight:600;background:var(--soft);border-bottom:1px solid var(--line)}
+.grid4 span{padding:8px;border-left:1px solid var(--line)}
+.bd{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:22px}
+.ticks{display:grid;grid-template-columns:120px minmax(0,1fr)}
+@media(max-width:640px){.lane,.ticks{grid-template-columns:76px minmax(0,1fr)}.lane .who{font-size:14px}}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px;margin-top:8px}
+.fact b{display:block;font-size:20px;margin-bottom:4px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid currentColor;margin-right:6px}
+.person{display:grid;gap:18px}
+.th{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--bg)}
+.th .meta{font-size:14px;color:var(--mute);margin:4px 0 10px}
+.th ul{margin:6px 0 10px;padding-left:20px}
+.th li{margin:3px 0}
+details{margin-top:6px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+button{font:inherit;font-size:14px;min-height:36px;padding:4px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.warn{background:var(--warn);border-left:4px solid var(--k);padding:14px 16px;border-radius:6px;margin:14px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:26px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<p class="mute">Connect Answer AI · December demo · Monday 14 and Tuesday 15 December 2026 · written by Claude from the code on <code>ghanshyamj/modernization-docs</code></p>
+<h1>Start now: nine Claude sessions across three people, and staging is the biggest risk</h1>
+<p class="lead">Each of you runs three Claude Code sessions in separate worktrees. Claude writes, tests, reviews and checks the work. People do only what Claude may not do: approve red-lane designs and pull requests, enter secrets, act in the Azure portal, and sign off clinical rules. By Tuesday evening the contract is frozen, the base mixin is merged, the fax defects are fixed and the first images are on stage.</p>
+<div class="bd" role="img" aria-label="Two-day board: three lanes with three parallel sessions each">
+<div class="ticks"><span></span><div class="grid4"><span>Mon morning</span><span>Mon afternoon</span><span>Tue morning</span><span>Tue afternoon</span></div></div>
+<div id="board"></div>
+</div>
+<p class="mute" style="margin-top:8px">Blue: Ghanshyam (platform, staging). Red: Kashyap (patient, order, intake). Grey: Mahesh (UI). Black: all three together.</p>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#facts">What the code says</a><a href="#rules">How we work</a><a href="#ghanshyam">Ghanshyam</a><a href="#kashyap">Kashyap</a><a href="#mahesh">Mahesh</a><a href="#ui">UI modernization</a><a href="#people">Human checkpoints</a><a href="#end">Tuesday evening</a><a href="#decide">Decide today</a>
+</nav>
+
+<section class="band" id="facts">
+<div class="wrap">
+<h2>Three facts from the code change the plan</h2>
+<div class="facts">
+<div class="fact"><b class="g">Real eligibility is already built</b><p>Availity Coverages API (JSON, not raw X12 270/271), proven live on 28 Nov 2026, wired into the intake engine's eligibility stage, and it parses plan status, dates, deductible, out-of-pocket, coinsurance, copay and auth-required. Outside <code>local</code> there is no simulator: without settings a check answers "not connected". So the demo work is configuration, a demo payer and member, and a good-looking report, not new integration code.</p></div>
+<div class="fact"><b class="k">Stage has never been deployed</b><p>The pipeline, OpenTofu and the Kustomize stage overlay exist, but stage values are still placeholders: subscription, workload identity ids, image-signing key, base images. Hosted agents get 403 from the private registry. Hydra and the login app are not deployed, so nobody can sign in. No Azure OpenAI, Document Intelligence or Availity settings exist for stage. The Argo CD repo token expires around 20 Dec. This lane starts today, not in week two.</p></div>
+<div class="fact"><b class="m">No intake screens on main</b><p>main-web has only an intake <code>api.ts</code> (3,373 lines) and the Classic fax pages, which show fax pages as PNG images. The reference branch <code>intake-employee-plan-and-next-steps</code> has the full intake UI (board, case review, split review, decisions, authorization, handover cards, copilot) but its migrations diverge. Mahesh harvests the screens from it; nobody merges it.</p></div>
+</div>
+<div class="cols" style="margin-top:26px">
+<div><h3>Qualification</h3><p>Rule sets per HCPCS with all-of and any-of requirements, 140 checks in the catalog, a prescription checklist, PECOS check, and a "qualify" stage in the engine. The six Medicare LCD seeds (PAP, oxygen, wheelchair, nebulizer, glucose, hospital bed) are drafts that need a person's sign-off. Pick two for the demo and get them approved.</p></div>
+<div><h3>Prior authorization (last in the demo)</h3><p>Availity Service Reviews adapter exists and reached the payer live, but no review has been accepted yet. Packet, cover sheet and appeal letter builders exist. Keep it for the final week, after eligibility and qualification work on stage.</p></div>
+<div><h3>Events</h3><p>No outbox event when a policy is added; re-checks are polled by a scheduler job with a 7-day window. For a live demo, eligibility should start the moment the policy is saved. Kashyap adds the <code>coverage.policy_added</code> event and its reaction.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="rules">
+<div class="wrap">
+<h2>How we work: Claude builds and checks, people approve</h2>
+<div class="cols">
+<div>
+<h3>Sessions</h3>
+<ul>
+<li>Each thread below is one Claude Code session in its own git worktree, branch <code>&lt;name&gt;/&lt;thread&gt;</code> off <code>main</code>. Open it, paste the prompt, let it run.</li>
+<li>Run at most three at once per person: more than that and your reviews become the bottleneck.</li>
+<li>Every session uses the repo skills without being asked: <code>deliver-change</code>, <code>fix-bug</code>, <code>add-migration</code>, <code>ai-behaviour-change</code>, <code>verify</code>.</li>
+<li>For broad reading, a session sends subagents (Explore, spec-analyst) and keeps only the conclusion.</li>
+</ul>
+</div>
+<div>
+<h3>Verification by Claude</h3>
+<ul>
+<li><code>verify</code> skill before every commit: ruff, pyright, import contracts, pytest, migration checks, OpenAPI drift, UI gate.</li>
+<li>Database tests run, not skipped: each session starts the test database with <code>scripts/setup/test-db.ps1 start</code> and its own <code>CONNECT_TEST_DB_PREFIX</code>.</li>
+<li><code>reviewer</code> agent on every diff before the pull request; <code>qa</code> agent drives the browser for anything a user sees.</li>
+<li>The pull request carries the verify output and the lane; Claude never says "done" without them.</li>
+</ul>
+</div>
+<div>
+<h3>Estimation by Claude</h3>
+<ul>
+<li>Each thread starts with the <code>spec-analyst</code> agent: acceptance criteria, files, lane, and a split into pull requests of about 15 minutes' review.</li>
+<li>Claude estimates each pull request in session-hours and records it with the actual time in <code>.ai/factory/log.md</code>; the <code>factory-grow</code> skill uses it to correct later estimates.</li>
+<li>The figures on this page are Claude's first estimates, in hours a session runs including your review.</li>
+</ul>
+</div>
+</div>
+<div class="warn"><b>Collision rules.</b> Only Kashyap's sessions write tenant Alembic revisions (one head). Ghanshyam's base mixin merges first, by Monday evening; Kashyap's schema work rebases on it. Mahesh never hand-writes API types: Orval client and Orval-generated MSW mocks only. Shared files (<code>contracts/openapi.json</code>, <code>pnpm-workspace.yaml</code>, <code>azure-pipelines.yml</code>) change in one pull request at a time, announced in the team chat.</div>
+</div>
+</section>
+
+<section class="band" id="ghanshyam"><div class="wrap"><h2 class="g">Ghanshyam: platform base and stage deployment</h2><p>Red lane almost everywhere you touch: Claude writes the design first, you approve it, then it builds.</p><div class="person" id="p-G"></div></div></section>
+<section class="band alt" id="kashyap"><div class="wrap"><h2 class="k">Kashyap: patient, order, coverage and intake</h2><p>Schema is red lane; the fax fixes are bug fixes with a test each. Eligibility and qualification are mostly configuration and data on code that already works.</p><div class="person" id="p-K"></div></div></section>
+<section class="band" id="mahesh"><div class="wrap"><h2>Mahesh: UI modernization</h2><p>Build against Orval mocks from Monday; switch to the real API after Tuesday's contract freeze. All new screens live under <code>/app</code>; Classic stays frozen as the bridge.</p><div class="person" id="p-M"></div></div></section>
+
+<section class="band alt" id="ui">
+<div class="wrap">
+<h2>UI modernization: a good engine with two skins and no intake screens</h2>
+<div class="cols">
+<div>
+<h3>Today</h3>
+<ul>
+<li>Modern core: React 19.2 with the React Compiler, Vite 8, TypeScript 5.9, Tailwind 4, React Router 7 data mode, TanStack Query 5, Table 8 and Virtual 3, react-hook-form with Zod 4, Orval 8, lucide icons, Vitest 4 and Playwright. UI is in CI.</li>
+<li>Design tokens exist (76 CSS variables) but there is no dark mode.</li>
+<li>Two component sets and two grids: Classic (87k lines, 26 global CSS files, 279 inline styles) and <code>@connect/ui-web</code>. Only about 15 files use Tailwind.</li>
+<li>Seven features call the API by hand; five raw <code>fetch</code> downloads bypass the client.</li>
+<li>No primitives library (no Base UI, Radix or shadcn), no PDF viewer, no charts, no mocks, no Storybook, no accessibility tests.</li>
+<li>Menus are not permission-driven: when the permission sheet is unreadable, which is most members, every item shows.</li>
+</ul>
+</div>
+<div>
+<h3>Add (open source, pin the latest stable at install)</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Need</th><th>Library</th></tr></thead>
+<tbody id="libs"></tbody>
+</table></div>
+</div>
+</div>
+<h3 style="margin-top:24px">Screens for the demo, in build order</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Screen</th><th>What makes it modern</th><th>Source</th></tr></thead>
+<tbody id="screens"></tbody>
+</table></div>
+<p class="mute">Practices to keep in every screen: data in TanStack Query with the shared key builder, URL state for filters, suspense with skeletons, optimistic updates with 409 handling, keyboard-first review, i18n keys, axe-clean, no file over 800 lines, every component in Storybook with light and dark.</p>
+</div>
+</section>
+
+<section class="band" id="people">
+<div class="wrap">
+<h2>Where a person must act</h2>
+<p>Claude may not enter secrets, act as an administrator in the Azure portal or Entra, approve its own red-lane designs, or approve its pull requests. These are the touch points; everything else is Claude's.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Who</th><th>What</th><th>When</th></tr></thead>
+<tbody id="human"></tbody>
+</table></div>
+</div>
+</section>
+
+<section class="band alt" id="end">
+<div class="wrap">
+<h2>By Tuesday evening, all of this is merged and verified</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Outcome</th><th>Owner</th><th>Checked by</th></tr></thead>
+<tbody id="done"></tbody>
+</table></div>
+</div>
+</section>
+
+<section class="band" id="decide">
+<div class="wrap">
+<h2>Decide today, or the plan stalls on Wednesday</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Decision</th><th>Recommendation</th><th>Who</th></tr></thead>
+<tbody id="dec"></tbody>
+</table></div>
+<div class="warn"><b>Real eligibility means a real 271, and a real 271 is PHI.</b> Decision D-09 says the demo uses demonstration data only. A live check needs a real member. Recommended: two or three staff volunteers give written consent to use their own coverage, stage is treated as a PHI environment from day one (no PHI in logs, Key Vault secrets, access limited to the three of you), and the results are deleted after the demo. Agree this with the product owner before Kashyap's thread K3 runs a live check.</div>
+<p class="mute">Sources: code audit of <code>ghanshyamj/modernization-docs</code> on 14 Dec 2026, <code>AIDocs/12-Modernization</code> decisions and build plan, <code>AIDocs/09-Deployment/pr-review-notes.md</code>.</p>
+</div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cd=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+const T=[
+{p:"G",id:"G1",t:"Stage deployment: unblock and first deploy",lane:"Red",h:"Mon–Tue, about 10 session-hours plus about 2 hours of your Azure work",start:0,end:4,
+ does:["List every `REPLACE`/`PLACEHOLDER` in `infrastructure/environments/stage`, `deploy/overlays/stage`, `deploy/policies/image-signing.pub`, `infrastructure/docker/base-images.env`, with the Azure command or portal step that yields each value","Decide with you: ACR Tasks agent pool vs a self-hosted agent for the 403 push; then write it","Stage patch like dev's so pods start without Sentry, Twilio, FluidPay, Vapi secrets","Stage `common.env` for Azure OpenAI deployment and API version, Document Intelligence, Availity; `VITE_*` build args per environment","Hydra and login app manifests in namespace `ory`; DNS and TLS plan for `stage.connectanswer.com`","Renew the Argo CD repo token before 20 Dec; run bootstrap Job and `connect-migrate` against stage"],
+ prompt:"Use deliver-change. Goal: first working deployment of Connect Answer to the existing Azure stage environment (aks-connect-stage, rg-connect-stage) by Tuesday 15 Dec evening.\nRead AIDocs/09-Deployment/pr-review-notes.md, deploy/README.md, .azuredevops/pipelines/deploy.yml and templates/deploy-environment.yml, infrastructure/environments/stage, deploy/overlays/stage.\n1. Produce AIDocs/14-Demo-Delivery/stage-deploy-checklist.md: every REPLACE or PLACEHOLDER value and missing secret, the exact az CLI command or portal step that yields it, and who must do it (me, because you may not enter secrets or act as Azure admin).\n2. Propose how to fix the 403 from hosted agents to the private ACR; wait for my choice.\n3. Then, in small PRs: a stage patch so pods start without non-demo secrets (Sentry, Twilio, FluidPay, Vapi); stage config names for Azure OpenAI, Document Intelligence and Availity; VITE_* build args per environment; Hydra and the login app in namespace ory.\nThis is red lane: show me the design before any change to deploy/, infrastructure/ or pipelines. Never print or commit secret values. Verify with the verify skill and the reviewer agent."},
+{p:"G",id:"G2",t:"Base mixin and security fixes",lane:"Red",h:"Mon, about 6 session-hours; merges Monday evening",start:0,end:2,
+ does:["UUIDv7 ids in `platform/common/ids.py`","`concurrency_token` mixin; stale token returns 409 in the error envelope","Tenant time-zone helper; no server or UTC dates for business dates","Staff principals scoped to granted tenants with reason and expiry, every access audited (`platform/auth/principal.py:21`)","Hydra audience mandatory outside `local`"],
+ prompt:"Use deliver-change. Build the platform base every improved module needs, in this order, one PR each:\n(a) UUIDv7 ids (platform/common/ids.py); (b) a concurrency_token mixin for mutable roots with 409 on a stale token through the error envelope; (c) a tenant time-zone helper for business dates; (d) staff principals limited to tenants they are granted, with reason and expiry, each access audited (platform/auth/principal.py:21, permissions.py:116, security/policies.py:25); (e) Hydra audience mandatory outside local (platform/config/settings.py:88).\nRed lane: start with the test-author agent writing invariant scenarios from these criteria, then show me the design and wait for my approval. Kashyap's schema work depends on (a) and (b): merge them first, today. Verify with the verify skill including database tests, then the reviewer agent."},
+{p:"G",id:"G3",t:"Audit writer, read logging and access snapshot",lane:"Red",h:"Mon design, Tue build, about 8 session-hours",start:1,end:4,
+ does:["Business audit writer in the unit of work (out of the flush hook): who, when, before, after, actor kind person or AI","PHI read logging on get-by-id for patient, order, policy, document","History API by entity, for Mahesh's timeline","`GET /me/access`: permissions plus enabled modules; `require_module` folded into `needs()`; branch-scope helper"],
+ prompt:"Use deliver-change. Design, then build: (1) an explicit audit writer in the unit of work, replacing business capture in the flush hook (platform/persistence/change_trail.py:157), recording entity, id, before, after, actor and actor kind (person or AI); (2) PHI read logging on get-by-id routes for patient, order, policy and document; (3) a history query API by entity, paginated; (4) GET /me/access returning permissions and enabled modules, require_module folded into needs(), and a branch-scope helper for reads by id.\nWrite the design to AIDocs/14-Demo-Delivery/designs/audit-and-access.md first and wait for my approval (red lane). Publish the OpenAPI shapes for history and /me/access by Tuesday noon so Mahesh can mock them. Verify with database tests and the reviewer agent."},
+{p:"G",id:"G4",t:"AI gateway registry, kill switch and usage events",lane:"Amber",h:"Tue, about 4 session-hours (design only this week)",start:2,end:4,
+ does:["Prompt and model registry entries for every intake AI call","Kill switch per tenant and feature","One `usage_event` table: tokens, API calls, active users and sessions","Design only; build after the contract freeze"],
+ prompt:"Use the spec-analyst agent, then write AIDocs/14-Demo-Delivery/designs/ai-gateway-and-usage.md: every model call in backend/src/connect/ai and modules/intake goes through the metered gateway; a prompt and model registry; a kill switch per tenant and feature; one usage_event table for AI tokens, API calls, active users and sessions; the dashboard widget's API shape. List each call site that bypasses the gateway today. Design only; no product code until I approve."},
+{p:"K",id:"K1",t:"Relational schema for patient, policy, order, directory",lane:"Red",h:"Mon–Tue, about 10 session-hours; review Tuesday noon",start:0,end:3,
+ does:["Typed columns for patient, address, contact, consent, contact preference; payer, patient_policy, order_policy, authorization; order, order_item, order_diagnosis, status history; physician, facility, branch","PHI sealed per column with blind indexes for member id and DOB plus last name","Design-now columns: `retention_class`, `legal_hold`, `received_at`, `due_at`, stage timestamps, intake `source_type`, screening status, language","Uses Ghanshyam's UUIDv7 and concurrency mixin","Output: design doc, then OpenAPI shapes for the contract freeze"],
+ prompt:"Use deliver-change and add-migration. Read AIDocs/12-Modernization/modules/patient-order-insurance.md, the design-now list in capability-checklist.md, and the current models in modules/contacts, orders and coverage.\nWrite AIDocs/14-Demo-Delivery/designs/core-schema.md: the relational target for patient (address, contact, consent, contact preference), payer, patient_policy, order_policy, authorization, order, order_item, order_diagnosis, order_status_history, physician, facility, branch. Typed columns, numeric money, FK statuses, PHI sealed per column with blind indexes, legacy_id unique per kind, UUIDv7 and concurrency_token from the platform mixin, plus the design-now columns. Map each new column to the legacy column it replaces.\nThen draft the OpenAPI request and response shapes for the patient, order, policy and intake-case screens. Red lane: stop for my approval before any migration. Only this session writes tenant Alembic revisions."},
+{p:"K",id:"K2",t:"Fax intake defects",lane:"Amber",h:"Mon–Tue, about 6 session-hours, one PR per defect",start:0,end:3,
+ does:["N1 oversized attachment, N3 junk with ignored pages, N5 message failing three times: each becomes a person item","Allow-list drops recorded, not silent","BA-038 inactive patient goes to a person","N4 duplicate check on every patient create, including the AI path","A regression test named after each old id"],
+ prompt:"Use fix-bug, one defect per PR, a failing test named after the old id first. Defects from AIDocs/12-Modernization/reviews/2026-12-13-migration-carryover.md: N1, N3, N5 (intake/application/collector.py:175,272; intake/domain/inbox.py:154) each becomes a person item; mail dropped by the allow list is recorded (collector.py:163); BA-038 inactive patient matched to a new fax goes to a person (intake/domain/orders.py:245); N4 duplicate check on every patient create including the AI path (contacts/application/contacts.py:391). Do not refactor the engine. Verify with the verify skill and the reviewer agent for each PR."},
+{p:"K",id:"K3",t:"Eligibility and qualification work for real",lane:"Red",h:"Tue, about 6 session-hours",start:2,end:4,
+ does:["Availity configured in dev from Key Vault (you enter secrets); pick Coverages API or Extend","Policy-added outbox event plus reaction that runs the check at once","Pick two HCPCS families (PAP and oxygen) and get their LCD seeds signed off","Eligibility report shape for Mahesh: status, dates, deductible, out-of-pocket, coinsurance, auth-required"],
+ prompt:"Use deliver-change. Goal: eligibility and qualification run live in intake, no simulator. Read integrations/eligibility/availity_source.py, hosts/eligibility.py (build_eligibility_source), modules/coverage/domain/verdict.py, modules/intake/domain/rules.py, lcd_seeds.py.\n(1) List the settings Availity needs in dev and stage (names only) for me to put in Key Vault; recommend Coverages API or Extend. (2) Design a coverage.policy_added outbox event and a reaction that requests the check immediately, replacing the 7-day polling for this case. (3) Prepare the PAP and oxygen LCD seeds for clinical sign-off: show each requirement next to its LCD source. (4) Write the eligibility report response shape for the UI.\nDo not run a live check until I confirm the consent decision for real members. Red lane for the event: design first."},
+{p:"M",id:"M1",t:"Design system foundation",lane:"Amber",h:"Mon–Tue, about 10 session-hours",start:0,end:4,
+ does:["shadcn/ui on Base UI primitives inside `@connect/ui-web`, themed from the existing tokens","Light and dark theme via `data-theme` and tokens","Motion, Sonner, cmdk, react-resizable-panels, PDF.js viewer component","Storybook with light and dark, axe checks in Vitest and Playwright","Tenant-safe query cache clearing on org switch"],
+ prompt:"Use deliver-change. Build the UI foundation in ui/packages/ui-web and ui/packages/design-tokens, one PR at a time:\n(1) shadcn/ui components on Base UI primitives (copied into ui-web, not imported per app), styled only from our tokens (AIDocs/05-UI-UX/tokens/tokens.json); (2) light and dark themes through data-theme with token pairs; (3) Motion for transitions with prefers-reduced-motion respected, Sonner toasts, cmdk command palette, react-resizable-panels; (4) a PdfViewer component on pdfjs-dist with a text layer and a highlight-region API (page, box) for field evidence; (5) Storybook with every component in both themes; axe checks in Vitest and Playwright; (6) clear tenant data from the query cache on org switch (ui/packages/cache-policy/src/index.ts:66).\nPin the latest stable version of each library and say why in the PR. Ask me before adding any dependency not listed here. Verify with tools/verify-ui.ps1 and the reviewer agent; the qa agent checks the Storybook in the browser."},
+{p:"M",id:"M2",t:"Intake screens harvest and screen map",lane:"Green",h:"Mon, about 4 session-hours (read and document)",start:0,end:2,
+ does:["Inventory `features/intake` on `origin/intake-employee-plan-and-next-steps`: which screens, which APIs, quality, size","Screen map for the demo path with what to keep, redo or drop","Wireframes in Storybook stories of the review workspace and stage board"],
+ prompt:"Read-only on the reference branch origin/intake-employee-plan-and-next-steps (do not merge it). Inventory ui/apps/main-web/src/features/intake there: each screen (IntakePage, Board, CasePage, CaseReview, SplitReview, WorkList, Queues, DecisionsPanel, AuthorizationPanel, HandoverCard, MessagesPanel, Resolve) with its APIs, lines, and a keep, redo or drop verdict. Write AIDocs/14-Demo-Delivery/designs/ui-screen-map.md: the demo path screen by screen (stage board, review workspace with PDF and evidence, patient, order, policy with eligibility report, audit timeline, ask-the-fax, dashboard), the components each needs from the design system, and what goes in the old placement (decision D-06). Use Explore subagents for the reading."},
+{p:"M",id:"M3",t:"App shell, permission menu and mocks",lane:"Amber",h:"Tue, about 6 session-hours",start:2,end:4,
+ does:["Orval MSW mocks generated from `contracts/openapi.json`, switchable by env","App shell in classic placement, new look, dark mode, Ctrl+K","Menu and dashboard cards from `/me/access` (mocked until Ghanshyam's G3 lands)","Move the five raw `fetch` downloads onto the client"],
+ prompt:"Use deliver-change. (1) Enable Orval MSW mock generation in ui/packages/api-contracts and a VITE flag to run main-web on mocks. (2) Build the /app shell in the classic placement (decision D-06) on the new design system: left menu, header, Ctrl+K palette, theme toggle following the system setting. (3) Menu items and dashboard cards come from GET /me/access; mock it from the shape Ghanshyam publishes Tuesday noon. (4) Route the raw fetch downloads (contacts/recordApi.ts:265, messaging/libraryApi.ts:69, orders/deskApi.ts:189, reporting/api.ts:140, sam/scaleApi.ts:246) through @connect/api-client. Verify with tools/verify-ui.ps1 -E2E, the reviewer agent, and the qa agent in the browser."},
+{p:"A",id:"A1",t:"Contract freeze",lane:"",h:"Tue 12:00, 45 minutes, all three",start:2.4,end:2.8,does:[],prompt:""}
+];
+const label={G:"Ghanshyam",K:"Kashyap",M:"Mahesh"};
+const rows=["G","K","M"].map(p=>{
+ const bars=T.filter(t=>t.p===p||t.p==="A").map(t=>`<div class="bar ${t.p}" style="margin-left:${t.start/4*100}%;width:${(t.end-t.start)/4*100}%" title="${esc(t.t)}">${esc(t.id)} ${esc(t.t)}</div>`).join('');
+ return `<div class="lane"><div class="who ${p.toLowerCase()}">${label[p]}</div><div class="trk">${bars}</div></div>`;
+}).join('');
+document.getElementById('board').innerHTML=rows;
+for(const p of ["G","K","M"]){
+ document.getElementById('p-'+p).innerHTML=T.filter(t=>t.p===p).map(t=>`<div class="th"><h3>${esc(t.id)} · ${esc(t.t)}</h3><div class="meta"><span class="tag">${esc(t.lane)} lane</span>${esc(t.h)}</div><ul>${t.does.map(d=>`<li>${cd(d)}</li>`).join('')}</ul><details><summary>Prompt to paste into a new Claude Code session</summary><pre id="pr-${t.id}">${esc(t.prompt)}</pre><button type="button" data-copy="pr-${t.id}">Copy prompt</button></details></div>`).join('');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-copy]');if(!b)return;const txt=document.getElementById(b.dataset.copy).textContent;navigator.clipboard.writeText(txt).then(()=>{b.textContent='Copied'},()=>{b.textContent='Select the text and copy'})});
+const LIB=[
+["Accessible primitives and components","shadcn/ui on Base UI (code copied into ui-web, our tokens)"],
+["Animation","Motion (motion.dev)"],
+["Command palette","cmdk"],
+["Toasts","Sonner"],
+["Split panes for fax and fields","react-resizable-panels"],
+["Fax viewer with text layer and highlight","pdfjs-dist (PDF.js)"],
+["Charts for dashboard and usage","Recharts"],
+["API mocks before the backend is ready","MSW, generated by Orval"],
+["Component catalogue","Storybook"],
+["Accessibility checks","axe-core with Vitest and @axe-core/playwright"],
+["Dates in the tenant's time zone","date-fns with @date-fns/tz"],
+["Live stage board updates","Server-sent events into TanStack Query"]
+];
+document.getElementById('libs').innerHTML=LIB.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+const SC=[
+["Stage board","Faxes move through receive, read, match, order, eligibility, qualify, ready in real time; turnaround clock per card","Reference branch Board, redone"],
+["Review workspace","PDF on the left, fields on the right, click a field to highlight its source; amber for low confidence; Tab and Enter keyboard flow","Reference branch CaseReview, redone on PdfViewer"],
+["AI activity feed and HITL cards","What the AI did and why, with confidence; approve, edit or reject","Reference branch DecisionsPanel, HandoverCard"],
+["Patient, order, policy","Classic placement, new look, inline edit with 409 handling","Classic screens moved to the new design system"],
+["Eligibility report","Live 271 result: plan status, dates, deductible, out-of-pocket, coinsurance, auth-required, checked at","New"],
+["Ask the fax","Chat with clickable citations into the PDF","Reference branch copilot, redone"],
+["Audit timeline","Every change with a person or AI avatar, before and after","New, on Ghanshyam's history API"],
+["Dashboard","Cards by permission; turnaround breaches, AI usage, eligibility results","New"]
+];
+document.getElementById('screens').innerHTML=SC.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const HU=[
+["Ghanshyam","Approve designs for G2, G3 and K1 (red lane); approve every PR as second reviewer for red work","Mon evening, Tue noon"],
+["Ghanshyam","Fill stage values and secrets in Key Vault and tfvars; Azure portal and Entra admin steps; ACR agent choice; DNS and TLS; renew Argo CD token","Mon–Tue, from G1's checklist"],
+["Kashyap","Approve PRs for K2; put Availity dev credentials in Key Vault","Mon–Tue"],
+["Product owner or clinical lead","Sign off PAP and oxygen LCD requirements","By Wed"],
+["Mahesh","Approve new UI dependencies; look at Storybook in both themes","Tue"],
+["All three","Contract freeze: patient, order, policy, intake case, history, /me/access, eligibility report","Tue 12:00"]
+];
+document.getElementById('human').innerHTML=HU.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const DN=[
+["Stage checklist written; registry push working; first images on stage","Ghanshyam","Pipeline run, Argo CD sync, health gate"],
+["UUIDv7 and concurrency mixin merged; staff scoping fixed","Ghanshyam","verify with database tests, reviewer, invariant tests"],
+["Audit, read logging and /me/access designed and approved","Ghanshyam","Design doc approved"],
+["Core schema designed and approved; OpenAPI shapes frozen","Kashyap","Design doc approved, contract committed"],
+["Fax defects N1, N3, N5, BA-038, N4 and allow-list fixed","Kashyap","A regression test per defect, verify, reviewer"],
+["Eligibility event designed; Availity settings listed; LCD sign-off requested","Kashyap","Design doc, sign-off request sent"],
+["shadcn on Base UI, themes, Motion, PdfViewer, Storybook merged","Mahesh","verify-ui, axe, qa agent screenshots"],
+["Screen map approved; shell with permission menu running on mocks","Mahesh","verify-ui -E2E, qa agent"]
+];
+document.getElementById('done').innerHTML=DN.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const DE=[
+["Real members for live eligibility","Staff volunteers with written consent; stage treated as PHI; results deleted after the demo","Product owner, today"],
+["Availity API for the demo","Coverages API, already proven live; Extend only after a production credential test","Kashyap, Tue"],
+["Stage domain","Keep stage.connectanswer.com for December; switch to .ai in January","Ghanshyam, today"],
+["Registry push from the pipeline","ACR Tasks agent pool, or one self-hosted agent in the stage VNet","Ghanshyam, today"],
+["O-12 design-now items","Columns only, inside K1's schema","Product owner, today"],
+["Azure OpenAI and Document Intelligence quota in the stage subscription","Confirm deployments and quota before Wednesday","Ghanshyam, Tue"]
+];
+document.getElementById('dec').innerHTML=DE.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>

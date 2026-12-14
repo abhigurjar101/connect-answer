@@ -4,7 +4,7 @@
 
 This list covers what clients have not asked for yet but will compare us against. It comes from the old and new code, current US regulation, and where DME, HME and healthcare SaaS are heading.
 
-It is a checklist, not a backlog. Each item gets built when its module is rebuilt. Items marked **Design now** shape the December schema or interfaces: leaving them out would mean reworking intake later (decision D-11).
+It is a checklist, not a backlog. Each item gets built when its module is improved. Items marked **Design now** shape the December schema or interfaces: leaving them out would mean reworking intake later (decision D-11).
 
 ## How to read it
 
