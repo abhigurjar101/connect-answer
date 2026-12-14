@@ -21,6 +21,8 @@ To refresh one: copy the upstream folder again, put the note back, update the co
 
 Declared in `.claude/settings.json` (`extraKnownMarketplaces` and `enabledPlugins`) and installed by `scripts/setup/setup-claude.ps1`.
 
+Marketplaces owned by individuals are pinned to the commit we reviewed (`ref` = full SHA; needs Claude Code 2.1.324+): `karpathy-skills` at 2c606141, `ponytail` at 5cc61361. They run code or always-on rules in every session, so they never move without a PR. To upgrade one, read the upstream diff, change the SHA, and open a PR. Anthropic-owned marketplaces (`claude-plugins-official`, `anthropic-agent-skills`, `healthcare`) follow their default branch.
+
 | Plugin | Why we have it | Watch out |
 |---|---|---|
 | pyright-lsp, typescript-lsp | Go-to-definition, references and type errors for Python and TypeScript | Needs `pyright-langserver` and `typescript-language-server` on PATH (the setup script installs them) |

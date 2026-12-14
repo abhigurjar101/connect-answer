@@ -56,13 +56,15 @@
     "karpathy-skills": {
       "source": {
         "source": "github",
-        "repo": "multica-ai/andrej-karpathy-skills"
+        "repo": "multica-ai/andrej-karpathy-skills",
+        "ref": "2c606141936f1eeef17fa3043a72095b4765b9c2"
       }
     },
     "ponytail": {
       "source": {
         "source": "github",
-        "repo": "DietrichGebert/ponytail"
+        "repo": "DietrichGebert/ponytail",
+        "ref": "5cc61361772831d090f2f4c37129580d3be692ff"
       }
     }
   }
