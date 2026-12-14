@@ -249,9 +249,9 @@ Pipeline design (waiting for G's approval):
 - Pool size sets build time: the matrix runs nine images. Maximum 3 agents, standby 0,
   is the suggested balance; 1 agent builds them one after another.
 - The prod release uses the same template and would run on this pool, a stage-VNet agent
-  holding the prod service connection. Prod does not exist, so this is accepted for now;
-  before prod, add a `pool` parameter to the template and give prod its own pool (reviewer,
-  14 Dec).
+  holding the prod service connection. Out of scope (Ghanshyam, 14 Dec): this work is stage
+  only; prod comes later in its own subscription, when the first customer moves. Then add a
+  `pool` parameter to the template and give prod its own pool (security review: HIGH).
 
 Later (not this week): fold the subnet, private endpoint and pool into OpenTofu so they
 are not hand-made.
