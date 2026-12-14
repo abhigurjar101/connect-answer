@@ -34,6 +34,7 @@ PR ──> backend ─┐
 | Runbook | When |
 |---|---|
 | [Azure first provisioning](runbooks/azure-first-provisioning.md) | Once per environment, after the ADR-004 §7 gates |
+| [Azure dev inventory](runbooks/azure-dev-inventory.md), [Azure stage inventory](runbooks/azure-stage-inventory.md) | What exists in each environment (stage was built by the partner by hand) |
 | [Deployment](runbooks/deployment.md) | Every release, and the tenant fleet migration |
 | [Rollback](runbooks/rollback.md) | A release misbehaves |
 | [Restore drill](runbooks/restore-drill.md) | Monthly (single tenant), quarterly (PITR, cluster, control plane) |
