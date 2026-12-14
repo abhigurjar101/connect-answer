@@ -545,6 +545,9 @@ class Settings(BaseSettings):
             raise ValueError("CONNECT_AUTH_DEV_BYPASS is allowed only when CONNECT_ENV=local")
         if self.intake_dme_try_it and self.env != "local":
             raise ValueError("CONNECT_INTAKE_DME_TRY_IT is allowed only when CONNECT_ENV=local")
+        if self.hydra_public_url and not self.hydra_audience and self.env != "local":
+            # Without an audience the API would take a Hydra token meant for any client.
+            raise ValueError("CONNECT_HYDRA_AUDIENCE is required with a Hydra URL outside local")
         self.database_url = normalize_database_url(self.database_url)
         self.database_migration_url = normalize_database_url(self.database_migration_url)
         for name in (
