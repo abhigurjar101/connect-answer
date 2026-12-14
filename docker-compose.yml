@@ -18,8 +18,11 @@ name: connect
 x-backend-env: &backend-env
   CONNECT_ENV: local
   CONNECT_LOG_LEVEL: INFO
-  CONNECT_CONTROL_PLANE_DATABASE_URL: postgresql://connect:connect@postgres:5432/connect_control_plane
-  CONNECT_PLATFORM_DATABASE_URL: postgresql://connect:connect@postgres:5432/connect_platform
+  CONNECT_CONTROL_PLANE_DATABASE_URL: postgresql://connect_app:connect_app@postgres:5432/connect_control_plane
+  CONNECT_PLATFORM_DATABASE_URL: postgresql://connect_app:connect_app@postgres:5432/connect_platform
+  # Migrations run as the owner; without these the runner falls back to localhost:5418.
+  CONNECT_CONTROL_PLANE_MIGRATION_URL: postgresql://connect:connect@postgres:5432/connect_control_plane
+  CONNECT_PLATFORM_MIGRATION_URL: postgresql://connect:connect@postgres:5432/connect_platform
   CONNECT_TENANT_CLUSTER_DIRECT_URL: postgresql://connect:connect@postgres:5432/postgres
   # No PgBouncer locally: the pooled URL is the direct one.
   CONNECT_TENANT_CLUSTER_POOLED_URL: postgresql://connect:connect@postgres:5432/postgres
