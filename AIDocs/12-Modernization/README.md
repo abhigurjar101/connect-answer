@@ -1,6 +1,6 @@
 # Modernization
 
-This folder holds the gap analyses, decisions and plans for raising Connect Answer AI to the standard the product owner and clients expect. Each module of the old Connect Answer (MyOfficeAnswer) is reviewed against three things before it is rebuilt or kept:
+This folder holds the gap analyses, decisions and plans for raising Connect Answer AI to the standard the product owner and clients expect. Each module of the old Connect Answer (MyOfficeAnswer) is reviewed against three things before it is improved:
 
 1. The approved platform blueprint (`AIDocs/Platform-BluePrint-Azure`, adopted through `AIDocs/03-Architecture/PlatformBlueprint/README.md`).
 2. The old system's business rules, data and known client pain points.
@@ -16,7 +16,8 @@ Start with [decisions.md](./decisions.md). It records what is decided and what i
 | [capability-checklist.md](./capability-checklist.md) | What a modern DME platform needs beyond what clients asked: 52 capabilities in must, should and good tiers, with old and new status, timing and sources; 11 marked "design now" |
 | [decisions.md](./decisions.md) | Decision log: taken, open, and who decides |
 | [reviews/2026-12-12-code-review.md](./reviews/2026-12-12-code-review.md) | First full review of the new code: platform, intake, UI, security, rules parity, demo readiness |
-| [modules/patient-order-insurance.md](./modules/patient-order-insurance.md) | Gap analysis and plan for patient, order and insurance intake, the first module rebuilt |
+| [reviews/2026-12-13-migration-carryover.md](./reviews/2026-12-13-migration-carryover.md) | Whether old bugs and old design came across in the C# to Python and Angular to React conversion: 135 old defects checked, 14 new defects, what to fix and guardrails |
+| [modules/patient-order-insurance.md](./modules/patient-order-insurance.md) | Gap analysis and plan for patient, order and insurance intake, the first modules improved |
 | [modules/_template.md](./modules/_template.md) | Template for the next module's gap analysis |
 | [briefs/2026-12-owner-brief.html](./briefs/2026-12-owner-brief.html) | Decision brief for the product owner and project manager (open in a browser) |
 | [briefs/2026-12-build-plan.html](./briefs/2026-12-build-plan.html) | Engineering plan for the team: workstreams, December schedule, definition of done (open in a browser) |
@@ -39,9 +40,9 @@ The two briefs are also published as private Claude artifacts:
 | Module | Gap analysis | Decision | State |
 |---|---|---|---|
 | Platform foundation | [review](./reviews/2026-12-12-code-review.md) | Keep and complete | Phase 0 in progress |
-| Patient, order, insurance, fax intake | [patient-order-insurance](./modules/patient-order-insurance.md) | Rebuild in place on a new schema, reuse rules | December build |
-| Billing, inventory, scheduling, payables, outreach, resupply, compliance, CRM and the rest | Not started | Frozen; rebuild later to the same standard | Frozen |
-| Classic UI (`ui/apps/main-web/src/classic`) | In the review | Frozen; layout kept, screens rebuilt on the new design system | Frozen |
+| Patient, order, insurance, fax intake | [patient-order-insurance](./modules/patient-order-insurance.md) | Improve in place (D-13): fax intake, then patient, then order and insurance; tables moved to relational by migration | December build |
+| Billing, inventory, scheduling, payables, outreach, resupply, compliance, CRM and the rest | Not started | Kept as is; improved later to the same standard | Later |
+| Classic UI (`ui/apps/main-web/src/classic`) | In the review | Kept; layout kept, screens moved to the new design system in place | Later |
 
 ## Conventions
 

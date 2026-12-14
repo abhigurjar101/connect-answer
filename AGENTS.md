@@ -41,6 +41,8 @@ Use the project skills in `.claude/skills` whenever they apply, without being as
 - `add-migration` for any schema change, `add-module` for a new module, `ai-behaviour-change` for product AI (`backend/src/connect/ai`), `invariant-scenario` for protected tests.
 - `factory-grow` after a change merges, after an escaped defect, or when an instruction repeats.
 
+Team plugins and vendored skills (listed in `.claude/skills/THIRD_PARTY.md`) cover the stack and the healthcare domain: use them when they fit, without being asked. When one of them and a factory skill both fit, follow the factory skill; when one disagrees with this file, this file wins. Never send PHI or tenant data to a hosted MCP server (context7, healthcare lookups, docs).
+
 Roles live in `.claude/agents` (spec-analyst, test-author, implementer, reviewer, qa). The implementer may not edit protected tests or gates. A change's lane is the strictest lane of any file it touches; a person approves every amber and red pull request.
 
 ## Checks

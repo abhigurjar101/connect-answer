@@ -36,6 +36,32 @@ $agents = @(Get-ChildItem -Path (Join-Path $root '.claude\agents') -Filter *.md 
 if ($skills.Count -gt 0) { Write-Ok "$($skills.Count) skills in .claude\skills" } else { Write-Miss "no skills in .claude\skills - pull the latest main" }
 if ($agents.Count -gt 0) { Write-Ok "$($agents.Count) agents in .claude\agents" } else { Write-Miss "no agents in .claude\agents - pull the latest main" }
 
+Write-Host "Team plugins (installed per machine)"
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+    Write-Miss "claude CLI not on PATH - install Claude Code, then run scripts\setup\setup-claude.ps1"
+} else {
+    $wanted = (Get-Content -Raw -LiteralPath (Join-Path $root '.claude\settings.json') | ConvertFrom-Json).enabledPlugins.PSObject.Properties |
+        Where-Object { $_.Value } | ForEach-Object { $_.Name }
+    $installedFile = Join-Path $env:USERPROFILE '.claude\plugins\installed_plugins.json'
+    $installed = @{}
+    if (Test-Path -LiteralPath $installedFile) {
+        $data = Get-Content -Raw -LiteralPath $installedFile | ConvertFrom-Json
+        foreach ($prop in $data.plugins.PSObject.Properties) {
+            foreach ($entry in $prop.Value) {
+                if ($entry.scope -eq 'user' -or ($entry.projectPath -and ((Resolve-Path -LiteralPath $entry.projectPath -ErrorAction SilentlyContinue).Path -eq $root.Path))) {
+                    $installed[$prop.Name] = $true
+                }
+            }
+        }
+    }
+    foreach ($p in $wanted) {
+        if ($installed.ContainsKey($p)) { Write-Ok $p } else { Write-Miss "$p not installed - run scripts\setup\setup-claude.ps1" }
+    }
+    foreach ($bin in 'pyright-langserver', 'typescript-language-server') {
+        if (Get-Command $bin -ErrorAction SilentlyContinue) { Write-Ok $bin } else { Write-Miss "$bin not on PATH (LSP plugins need it) - run scripts\setup\setup-claude.ps1" }
+    }
+}
+
 Write-Host ""
 if ($problems -gt 0) {
     Write-Host "$problems item(s) need attention." -ForegroundColor Yellow

@@ -12,13 +12,15 @@ Every developer on this repo runs Claude Code with the same skills, agents, hook
    ```
 
    The factory's Stop hook runs `scripts/factory/verify.py` through `uv`, so Claude Code can't finish a change cleanly without this step.
-3. Check the setup:
+3. Install the team plugins and check the setup (safe to run again after every pull):
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\setup\check-claude.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\setup\setup-claude.ps1
    ```
 
-4. Open Claude Code in the repo folder and **trust the folder**. Ask "what skills do you have?" You should see verify, deliver-change, fix-bug, add-migration, add-module, ai-behaviour-change, invariant-scenario and factory-grow.
+   It adds the plugin marketplaces, installs every plugin listed in `.claude/settings.json`, installs the Python and TypeScript language servers, and ends with `check-claude.ps1`. The list and the reasons are in `.claude/skills/THIRD_PARTY.md`.
+
+4. Open Claude Code in the repo folder and **trust the folder** (restart it if it was open). Ask "what skills do you have?" You should see the factory skills (verify, deliver-change, fix-bug, add-migration, add-module, ai-behaviour-change, invariant-scenario, factory-grow), the vendored skills (python-testing, react-testing, react-best-practices, postgres-best-practices, healthcare-phi-compliance, hipaa-compliance) and plugin skills such as `superpowers:*`, `healthcare:*`, `ponytail` and `document-skills:pdf`.
 5. Read `AGENTS.md`, then `AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md` for how lanes, roles and the verify gate work.
 
 ## 2. What the team shares (committed, reviewed by PR)
@@ -27,6 +29,7 @@ Every developer on this repo runs Claude Code with the same skills, agents, hook
 |---|---|---|
 | Rules for the coding agent | `AGENTS.md` (loaded through `CLAUDE.md`), `AIDocs/11-Agent`, `.ai/` | |
 | Skills | `.claude/skills/` | Claude uses them without being asked when they apply |
+| Plugins | `.claude/settings.json` (`enabledPlugins`) | Installed per machine by `scripts/setup/setup-claude.ps1`; see `.claude/skills/THIRD_PARTY.md` |
 | Agent roles | `.claude/agents/` | spec-analyst, test-author, implementer, reviewer, qa |
 | Hooks and permissions | `.claude/settings.json` | Stop hook = quick verify gate |
 | Merge lanes and factory log | `.ai/factory/` | Lane = the strictest lane of any file touched |
@@ -46,5 +49,5 @@ Your personal settings are added on top of the team settings; they don't replace
 
 ## 4. Staying in sync
 
-- After pulling, run `scripts\setup\check-claude.ps1`.
+- After pulling, run `scripts\setup\setup-claude.ps1` (installs any new team plugin, then checks).
 - If the Stop hook blocks you, run `uv run --frozen python scripts/factory/verify.py --quick` to see why.

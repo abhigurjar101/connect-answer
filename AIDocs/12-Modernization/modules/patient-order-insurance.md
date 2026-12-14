@@ -4,7 +4,10 @@
 
 ## Summary
 
-Rebuild in place. Keep the module folders, the ports the intake engine calls, and the pure domain rule functions. Replace the schema, repositories, services, API and screens. The current schema stores most business data in sealed JSON, so it cannot be indexed, reported on, constrained or migrated into cleanly. The rules and the intake AI are good and carry over.
+Improve in place (D-13, updated 2026-12-13). Order: fax intake first, then patient, then order and insurance. Nothing is discarded:
+- **Kept:** the module code, the ports the intake engine calls and the domain rule functions.
+- **Tables:** moved to typed relational columns by forward-only migrations. Today the schema stores most business data in sealed JSON, so it cannot be indexed, reported on, constrained or migrated into cleanly.
+- **Defects:** the carried-over and new defects from the [carry-over review](../reviews/2026-12-13-migration-carryover.md) are fixed, each with a regression test.
 
 Main risk: wiring the 10,533-line intake engine to the new core in time for the December demo. Response: the 2026-12-22 gate in the build plan.
 
@@ -94,7 +97,7 @@ Other quality issues in the new schema:
 | Different | 17 | 40% |
 | Missing | 4 | 9% |
 
-**Missing or materially different, to fix in the rebuild:**
+**Missing or materially different, to fix while improving:**
 
 | # | Rule | Old | New today |
 |---|---|---|---|
@@ -133,7 +136,7 @@ Other quality issues in the new schema:
 - `GET /orders/{id}` and contact get-by-id ignore branch scope (`modules/orders/api/action_routes.py:421`, `modules/contacts/application/contacts.py:203`).
 - No `concurrency_token`, so stale writes are not refused.
 - Module gating is not enforced.
-- Every rebuilt route will:
+- Every improved route will:
   - declare `needs(code, level)`;
   - check branch scope on reads by id;
   - refuse stale writes with 409;
@@ -212,7 +215,7 @@ The [capability checklist](../capability-checklist.md) adds 11 "design now" item
 Workstream B in the [build plan](../briefs/2026-12-build-plan.html), with A8 and C3–C4:
 
 1. Schema design and review by 2026-12-16.
-2. Rebuild contacts/patients, orders and coverage behind the existing ports.
+2. Improve contacts/patients, then orders and coverage, behind the existing ports: migrations to typed columns, repositories adjusted, carried-over and new defects fixed (build plan B0, B2, B9).
 3. Add the missing rules with tests that name the old rule.
 4. Reference catalogues and the demo seed.
 5. Wire the intake engine ports to the new core (gate 2026-12-22).
@@ -227,8 +230,8 @@ The January backlog builds the loader on the ingestion pipeline and splits the i
 |---|---|
 | Schema design | 6–10 developer-days |
 | ETL | 12–20 |
-| Rebuild across layers | 25–40 |
-| Compressed December slice with three developers and AI agents | Schema, rebuild, rules, seed and screens for the demo path; the ETL is January |
+| Improve across layers | 25–40 |
+| Compressed December slice with three developers and AI agents | Schema, improvements, rules, seed and screens for the demo path; the ETL is January |
 
 ## Data migration
 
