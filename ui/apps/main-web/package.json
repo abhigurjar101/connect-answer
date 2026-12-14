@@ -17,6 +17,7 @@
     "@connect/api-contracts": "workspace:*",
     "@connect/auth-core": "workspace:*",
     "@connect/cache-policy": "workspace:*",
+    "@connect/data-grid": "workspace:*",
     "@connect/forms": "workspace:*",
     "@connect/permissions": "workspace:*",
     "@connect/route-manifest": "workspace:*",

@@ -6,7 +6,11 @@
   --az-font: "Segoe UI Variable Text", "Inter", system-ui, -apple-system, "Helvetica Neue", Arial,
     sans-serif;
   --az-radius: 8px;
-  --az-canvas: #f3f5f9;
+}
+
+/* The light finish only: in dark the theme tokens (:root[data-theme="dark"]) must win. */
+:root:not([data-theme="dark"]) .az {
+  --az-canvas: #eef3f9;
   --az-side: #eaeef5;
   --az-side-hover: #dfe5ef;
   --az-side-open: #e3e9f2;
@@ -43,7 +47,6 @@
 /* ---- Our own structure: a deep blue side rail, one icon colour, pill states ---------------- */
 .az {
   --az-font: "Public Sans", "Segoe UI Variable Text", system-ui, -apple-system, Arial, sans-serif;
-  --az-canvas: #eef3f9;
   --rail: #0d2a4d;
   --rail-hover: rgb(255 255 255 / 0.08);
   --rail-current: rgb(255 255 255 / 0.16);

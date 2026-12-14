@@ -37,3 +37,17 @@ catalog:
   "@testing-library/jest-dom": ^6.9.0
   "@types/node": ^24.0.0
   "@playwright/test": ^1.65.1
+  # UI foundation (decision 010): exact pins, upgraded on purpose with ui-web tests.
+  "@base-ui/react": 1.9.0
+  react-resizable-panels: 4.27.3
+  pdfjs-dist: 6.5.438
+  axe-core: 4.14.1
+  # M1 additions (kickoff prompt): motion, toasts, command palette, Storybook, Playwright axe.
+  motion: 15.0.2
+  sonner: 2.0.8
+  cmdk: 1.1.1
+  storybook: 11.0.5
+  "@storybook/react-vite": 11.0.5
+  "@storybook/addon-a11y": 11.0.5
+  "@storybook/addon-themes": 11.0.5
+  "@axe-core/playwright": 4.14.1

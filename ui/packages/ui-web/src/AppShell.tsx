@@ -2,6 +2,7 @@ import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
 
+import logoOnDark from "./brand/connect-answer-on-dark.svg";
 import logoOnLight from "./brand/connect-answer-on-light.svg";
 
 /**
@@ -69,7 +70,13 @@ function AreaIcon({ area }: { area: ShellArea }) {
 }
 
 function HomeLink({ href }: { href: string }) {
-  const logo = <img src={logoOnLight} alt="" width="199" height="46" />;
+  // Both are rendered; kit.css shows the one that reads on the current theme.
+  const logo = (
+    <>
+      <img className="az-logo-light" src={logoOnLight} alt="" width="199" height="46" />
+      <img className="az-logo-dark" src={logoOnDark} alt="" width="199" height="46" />
+    </>
+  );
   if (/^https?:\/\//.test(href)) {
     return (
       <a href={href} className="az-brand" aria-label="Connect Answer home">

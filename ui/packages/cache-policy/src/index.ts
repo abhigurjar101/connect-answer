@@ -62,10 +62,12 @@ export function clearOnSignOut(client: QueryClient): void {
   client.clear();
 }
 
-/** Tenant switch is a full session change: nothing from the old tenant survives. */
-export function clearTenant(client: QueryClient, tenant: string): void {
-  client.removeQueries({ queryKey: ["tenant", tenant] });
-  client.removeQueries({ queryKey: ["reference", tenant] });
+/**
+ * Tenant switch is a full session change: nothing from the old tenant survives. Every query
+ * goes, not only `tenantKey` ones, because many keys (e.g. `["classic", …]`) carry no tenant.
+ */
+export function clearTenant(client: QueryClient): void {
+  clearOnSignOut(client);
 }
 
 /** The only keys page code may keep in `localStorage` (presentation preferences). */

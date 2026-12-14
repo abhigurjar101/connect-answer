@@ -1,0 +1,660 @@
+/* The component kit (ui-web facades over Base UI). Colours only from tokens (--az-*,
+   --color-*), so the dark theme under [data-theme="dark"] needs no rules of its own. */
+
+/* Matches the reach of the shell's `.az .ws-main .button` rules so it is not overridden. */
+.button.button-danger,
+.ws-main .button-danger,
+.az .ws-main .button-danger,
+.az .button-danger {
+  background: var(--az-danger);
+  border-color: var(--az-danger);
+  color: var(--az-on-danger);
+}
+
+.kit-label {
+  color: var(--az-text);
+  font: 600 0.875rem/1.3 var(--az-font);
+}
+
+.kit-input {
+  align-items: center;
+  background: var(--az-surface);
+  border: 1px solid var(--az-input);
+  border-radius: var(--az-radius);
+  color: var(--az-text);
+  display: flex;
+  font: 0.875rem/1.3 var(--az-font);
+  gap: var(--space-2);
+  min-height: var(--az-control);
+  padding: 0 var(--space-3);
+  width: 100%;
+}
+
+.kit-input[aria-invalid="true"] {
+  border-color: var(--az-danger);
+}
+
+.kit-select-trigger {
+  cursor: pointer;
+  justify-content: space-between;
+  text-align: start;
+}
+
+.kit-select-trigger [data-placeholder],
+.kit-input::placeholder {
+  color: var(--az-subtle);
+}
+
+.kit-select-icon {
+  color: var(--az-subtle);
+  display: inline-flex;
+}
+
+.kit-chips {
+  flex-wrap: wrap;
+  padding-block: var(--space-1);
+}
+
+.kit-chips-input {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  flex: 1;
+  font: inherit;
+  min-width: 8ch;
+  outline: none;
+}
+
+.kit-chip {
+  align-items: center;
+  background: var(--az-quiet);
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  font-size: 0.8125rem;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+}
+
+.kit-chip-remove,
+.kit-icon-button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--az-radius);
+  color: var(--az-subtle);
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  padding: 2px;
+}
+
+.kit-icon-button {
+  height: 28px;
+  width: 28px;
+}
+
+.kit-chip-remove:hover,
+.kit-icon-button:hover {
+  background: var(--az-quiet-hover);
+  color: var(--az-text);
+}
+
+/* Focus ring for every kit control. */
+:is(.kit-input, .kit-chips-input, .kit-icon-button, .kit-chip-remove, .kit-checkbox, .kit-switch, .kit-tab, .kit-accordion-trigger, .kit-split-handle, .kit-split-pane):focus-visible,
+.kit-chips:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.kit-toggle {
+  align-items: center;
+  color: var(--az-text);
+  cursor: pointer;
+  display: inline-flex;
+  font: 0.875rem/1.3 var(--az-font);
+  gap: var(--space-2);
+}
+
+.kit-checkbox {
+  align-items: center;
+  background: var(--az-surface);
+  border: 1px solid var(--az-input);
+  border-radius: 3px;
+  display: inline-flex;
+  height: 18px;
+  justify-content: center;
+  padding: 0;
+  width: 18px;
+}
+
+.kit-checkbox[data-checked] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.kit-checkbox-mark {
+  display: inline-flex;
+}
+
+.kit-switch {
+  background: var(--az-mark);
+  border: 0;
+  border-radius: var(--radius-pill);
+  height: 20px;
+  padding: 2px;
+  position: relative;
+  transition: background-color var(--motion-fast) ease;
+  width: 36px;
+}
+
+.kit-switch[data-checked] {
+  background: var(--color-accent);
+}
+
+.kit-switch-thumb {
+  background: var(--az-surface);
+  border-radius: 50%;
+  display: block;
+  height: 16px;
+  transition: transform var(--motion-fast) ease;
+  width: 16px;
+}
+
+.kit-switch[data-checked] .kit-switch-thumb {
+  transform: translateX(16px);
+}
+
+:is(.kit-checkbox, .kit-switch, .kit-select-trigger)[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Overlays */
+.kit-backdrop {
+  background: var(--az-scrim);
+  inset: 0;
+  position: fixed;
+}
+
+.kit-dialog {
+  background: var(--az-surface);
+  border-radius: 8px;
+  box-shadow: var(--az-shadow-dialog);
+  color: var(--az-text);
+  display: grid;
+  font-family: var(--az-font);
+  gap: var(--space-4);
+  /* Centred without transform: Motion owns transform for the enter and exit. */
+  height: fit-content;
+  inset: 0;
+  margin: auto;
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  padding: var(--space-5);
+  position: fixed;
+  width: min(calc(100vw - 32px), 560px);
+}
+
+.kit-dialog-sm {
+  width: min(calc(100vw - 32px), 420px);
+}
+
+.kit-dialog-lg {
+  width: min(calc(100vw - 32px), 880px);
+}
+
+.kit-dialog-head {
+  align-items: start;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.kit-dialog-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.kit-dialog-text {
+  color: var(--az-subtle);
+  margin: 0;
+}
+
+.kit-dialog-foot {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.kit-tooltip {
+  background: var(--az-text);
+  border-radius: var(--az-radius);
+  color: var(--az-surface);
+  font: 0.75rem/1.3 var(--az-font);
+  max-width: 280px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.kit-menu,
+.kit-popover {
+  background: var(--az-surface);
+  border: 1px solid var(--az-rule);
+  border-radius: var(--az-radius);
+  box-shadow: var(--az-shadow-raised);
+  color: var(--az-text);
+  font: 0.875rem/1.3 var(--az-font);
+  min-width: 180px;
+  padding: var(--space-1) 0;
+}
+
+.kit-listbox {
+  max-height: min(320px, var(--available-height, 320px));
+  min-width: var(--anchor-width, 180px);
+  overflow: auto;
+}
+
+.kit-popover {
+  padding: var(--space-3);
+}
+
+.kit-popover-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+
+.kit-menu-item {
+  align-items: center;
+  cursor: default;
+  display: flex;
+  gap: var(--space-2);
+  min-height: 32px;
+  outline: none;
+  padding: 0 var(--space-3);
+  user-select: none;
+}
+
+.kit-menu-item[data-highlighted],
+.kit-menu-item[data-selected="true"] {
+  background: var(--az-quiet);
+}
+
+/* cmdk writes data-disabled="false" on every item, so match only a real disable. */
+.kit-menu-item[data-disabled]:not([data-disabled="false"]) {
+  color: var(--az-disabled-text);
+}
+
+.kit-menu-item.is-danger {
+  color: var(--az-danger);
+}
+
+.kit-item-check {
+  display: inline-flex;
+  width: 14px;
+}
+
+.kit-empty-line {
+  color: var(--az-subtle);
+  padding: var(--space-2) var(--space-3);
+}
+
+.kit-empty-line:empty {
+  display: none;
+}
+
+/* Page pieces */
+.kit-page-header {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.kit-page-title {
+  color: var(--az-text);
+  font: 600 1.5rem/1.25 var(--az-font);
+  margin: 0;
+}
+
+.kit-page-subtitle {
+  color: var(--az-subtle);
+  margin: var(--space-1) 0 0;
+}
+
+.kit-page-actions {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kit-skeleton {
+  animation: kit-pulse 1.4s ease-in-out infinite;
+  background: var(--az-quiet);
+  border-radius: var(--az-radius);
+  display: block;
+}
+
+@keyframes kit-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.kit-empty {
+  align-items: center;
+  color: var(--az-subtle);
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.kit-empty-icon {
+  color: var(--az-mark);
+}
+
+.kit-empty-title {
+  color: var(--az-text);
+  font-weight: 600;
+  margin: 0;
+}
+
+.kit-empty-text {
+  margin: 0;
+  max-width: 48ch;
+}
+
+.kit-tab-list {
+  border-bottom: 1px solid var(--az-rule);
+  display: flex;
+  gap: var(--space-1);
+  position: relative;
+}
+
+.kit-tab {
+  background: transparent;
+  border: 0;
+  color: var(--az-subtle);
+  cursor: pointer;
+  font: 0.875rem/1.3 var(--az-font);
+  padding: var(--space-2) var(--space-3);
+}
+
+.kit-tab[data-active] {
+  color: var(--az-text);
+  font-weight: 600;
+}
+
+.kit-tab-indicator {
+  background: var(--color-accent);
+  bottom: -1px;
+  height: 2px;
+  left: var(--active-tab-left);
+  position: absolute;
+  transition: left var(--motion-base) ease, width var(--motion-base) ease;
+  width: var(--active-tab-width);
+}
+
+.kit-tab-panel {
+  padding-top: var(--space-4);
+}
+
+.kit-accordion-item {
+  border-bottom: 1px solid var(--az-rule);
+}
+
+.kit-accordion-header {
+  margin: 0;
+}
+
+.kit-accordion-trigger {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--az-text);
+  cursor: pointer;
+  display: flex;
+  font: 600 0.875rem/1.3 var(--az-font);
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  width: 100%;
+}
+
+.kit-accordion-chevron {
+  transition: transform var(--motion-fast) ease;
+}
+
+.kit-accordion-trigger[data-panel-open] .kit-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.kit-accordion-panel {
+  padding-bottom: var(--space-3);
+}
+
+/* Command palette */
+.kit-palette {
+  gap: 0;
+  margin: 15vh auto auto;
+  padding: 0;
+}
+
+.kit-palette-search {
+  align-items: center;
+  border-bottom: 1px solid var(--az-rule);
+  color: var(--az-subtle);
+  display: flex;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.kit-palette-input {
+  background: transparent;
+  border: 0;
+  color: var(--az-text);
+  flex: 1;
+  font: 1rem/1.3 var(--az-font);
+  min-height: 48px;
+  outline: none;
+}
+
+.kit-palette-list {
+  max-height: 360px;
+  overflow: auto;
+  padding: var(--space-1) 0;
+}
+
+.kit-palette-label {
+  flex: 1;
+}
+
+.kit-palette-section [cmdk-group-heading] {
+  color: var(--az-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+}
+
+.kit-kbd {
+  border: 1px solid var(--az-rule-strong);
+  border-radius: 3px;
+  color: var(--az-subtle);
+  font: 0.75rem/1 var(--font-mono);
+  padding: 2px 4px;
+}
+
+/* Split panes */
+.kit-split {
+  height: 100%;
+  min-height: 0;
+}
+
+.kit-split-pane {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.kit-split-handle {
+  background: var(--az-rule);
+  flex: 0 0 4px;
+}
+
+.kit-split-handle:hover,
+.kit-split-handle[data-separator="active"] {
+  background: var(--color-accent);
+}
+
+/* PDF viewer */
+.kit-pdf {
+  background: var(--az-canvas);
+  display: grid;
+  gap: var(--space-4);
+  justify-content: safe center;
+  padding: var(--space-4);
+}
+
+.kit-pdf-page {
+  background: var(--az-page);
+  box-shadow: var(--az-shadow);
+  position: relative;
+}
+
+.kit-pdf-canvas {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+.kit-pdf-highlight {
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  border: 2px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+}
+
+.kit-pdf-highlight.is-active {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+.kit-pdf-status {
+  color: var(--az-subtle);
+  padding: var(--space-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-skeleton {
+    animation: none;
+  }
+
+  .kit-switch,
+  .kit-switch-thumb,
+  .kit-tab-indicator,
+  .kit-accordion-chevron {
+    transition: none;
+  }
+}
+
+/* The /app/kit gallery page. */
+.kit-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  padding-bottom: var(--space-7);
+}
+
+.kit-gallery-section {
+  border-top: 1px solid var(--az-rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+.kit-gallery-title {
+  color: var(--az-text);
+  font: 600 1rem/1.3 var(--az-font);
+  margin: 0;
+}
+
+.kit-gallery-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.kit-gallery-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 420px;
+  width: 100%;
+}
+
+.kit-gallery-wide {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.kit-gallery-split {
+  border: 1px solid var(--az-rule);
+  height: 560px;
+  width: 100%;
+}
+
+.kit-gallery-fields {
+  align-content: start;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+/* Toasts (Sonner): its palette variables point at our tokens, so both themes follow them. */
+:root [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--az-surface);
+  --normal-bg-hover: var(--az-raised-hover);
+  --normal-border: var(--az-rule-strong);
+  --normal-border-hover: var(--az-rule-strong);
+  --normal-text: var(--az-text);
+  --success-bg: var(--az-success-soft);
+  --success-border: var(--az-success);
+  --success-text: var(--az-success-text);
+  --error-bg: var(--az-danger-soft);
+  --error-border: var(--az-danger);
+  --error-text: var(--az-danger);
+  --gray1: var(--az-surface);
+  --gray2: var(--az-raised-hover);
+  --gray4: var(--az-rule);
+  --gray5: var(--az-rule-strong);
+  --gray12: var(--az-text);
+  --border-radius: var(--az-radius);
+  font-family: var(--az-font);
+}
+
+/* Shell logo: the light-background version, or the on-dark version in the dark theme. */
+.az-brand .az-logo-dark,
+:root[data-theme="dark"] .az-brand .az-logo-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .az-brand .az-logo-dark {
+  display: block;
+}
+
+/* Sonner's action button is an inverted block by default; ours is a quiet button from tokens. */
+:root [data-sonner-toaster] [data-sonner-toast] [data-button] {
+  background: var(--az-surface);
+  border: 1px solid var(--az-rule-strong);
+  color: var(--az-text);
+}

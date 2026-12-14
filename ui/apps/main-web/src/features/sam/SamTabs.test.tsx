@@ -46,7 +46,7 @@ function show(children: ReactNode) {
 
 /** The toast that holds this text. */
 async function toastWith(text: string | RegExp): Promise<HTMLElement> {
-  return (await screen.findByText(text)).closest(".toast") as HTMLElement;
+  return (await screen.findByText(text)).closest("[data-sonner-toast]") as HTMLElement;
 }
 
 afterEach(() => vi.clearAllMocks());
@@ -147,7 +147,7 @@ describe("Replies", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Check now" }));
     await screen.findByText(/No emails have gone out yet/);
     expect(screen.getByRole("status").textContent).toContain("No emails have gone out yet");
-    expect(screen.getByRole("alert").textContent).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("marks a reply to a test email", async () => {

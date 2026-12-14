@@ -19,3 +19,21 @@ export { SendTo } from "./SendTo";
 export { TextField } from "./TextField";
 export { ToastProvider, useToast } from "./Toaster";
 export type { Toast, ToastAction, Toaster, ToastTone } from "./Toaster";
+
+// The kit: facades over Base UI (decision 010). Features never import Base UI directly.
+export { cn } from "./cn";
+export { applyTheme, useTheme } from "./theme";
+export type { Theme, ThemePreference } from "./theme";
+export { ConfirmDialog, Dialog } from "./Dialog";
+export type { ConfirmDialogProps, DialogProps } from "./Dialog";
+export { Menu, Popover, Tooltip } from "./Overlays";
+export type { MenuItem } from "./Overlays";
+export { Checkbox, ComboboxField, SelectField, Switch } from "./FormControls";
+export type { ComboboxFieldProps, Option, SelectFieldProps } from "./FormControls";
+export { Accordion, EmptyState, PageHeader, Skeleton, Tabs } from "./Layout";
+export type { AccordionItem, TabItem } from "./Layout";
+export { CommandPalette, useCommandPaletteShortcut } from "./CommandPalette";
+export type { Command } from "./CommandPalette";
+export { SplitPane } from "./SplitPane";
+// PdfViewer is not re-exported here: import it from "@connect/ui-web/pdf" so PDF.js stays
+// out of every page that does not show a document.

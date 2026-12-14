@@ -90,7 +90,7 @@ describe("EmailsTab", () => {
     fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Hello" } });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Short message" } });
     fireEvent.click(screen.getByRole("button", { name: "Save email" }));
-    const alert = (await screen.findByText(/"Main email" was not saved\./)).closest(".toast") as HTMLElement;
+    const alert = (await screen.findByText(/"Main email" was not saved\./)).closest("[data-sonner-toast]") as HTMLElement;
     expect(alert.textContent).toContain("The server is busy");
     expect((screen.getByLabelText("Subject") as HTMLInputElement).value).toBe("Hello");
     expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Short message");
