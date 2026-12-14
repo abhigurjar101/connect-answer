@@ -222,6 +222,19 @@ the demo, and agents are patched by Microsoft. Steps for G:
    whose private endpoint is already in the stage VNet) and the AKS API (public, Entra
    sign-in; OpenTofu sets no private cluster) are reachable from the pool. If the key stays
    in another vault, that vault needs a private endpoint in the stage VNet too.
+7. Hardening (security review, 14 Dec): the build job runs repository code (Dockerfiles,
+   package installs) inside the stage VNet. Builds run only on `main` after review, but
+   still:
+   - pool agent profile **Stateless** (a fresh agent per job), so nothing persists between
+     jobs;
+   - an NSG on `snet-pipeline-agents` that allows outbound 443 to the two registry private
+     endpoints, the Key Vault private endpoint (signing) and the internet, and **denies**
+     the PostgreSQL (5432, 6432), Redis (10000) and blob private endpoints in
+     `10.41.8.0/24`;
+   - pipeline permissions on the pool limited to this one pipeline (step 5), not "all
+     pipelines".
+   A stronger split (build and scan on hosted agents, only push/sign/attest on the pool)
+   needs a pipeline redesign; proposed for after the demo.
 
 Pipeline design (waiting for G's approval):
 
