@@ -8,8 +8,8 @@ Azure DevOps settings). **C** = Claude (code and docs in this repository, only a
 approves the design; red lane). Claude never runs `az` against Azure and never sees a
 secret value. Every command below is for G to run in PowerShell from the repository root.
 
-Sources read: `AIDocs/09-Deployment/pr-review-notes.md`, `deploy/README.md`,
-`AIDocs/09-Deployment/Runbooks/azure-dev-bring-up.md` (the dev run is the template for
+Sources read: `AIDocs/operations/pr-review-notes.md`, `deploy/README.md`,
+`AIDocs/operations/runbooks/azure-dev-bring-up.md` (the dev run is the template for
 stage), `.azuredevops/pipelines/{deploy,build-images}.yml`,
 `templates/{deploy-environment,variables}.yml`, `infrastructure/environments/stage`,
 `deploy/overlays/stage`, `deploy/config/stage`, `deploy/policies`, `deploy/jobs/bootstrap`,
@@ -17,7 +17,7 @@ stage), `.azuredevops/pipelines/{deploy,build-images}.yml`,
 
 ## Update 14 Dec: stage was built by the partner, not by OpenTofu
 
-The partner's handover ([azure-stage-inventory.md](../09-Deployment/Runbooks/azure-stage-inventory.md))
+The partner's handover ([azure-stage-inventory.md](../operations/runbooks/azure-stage-inventory.md))
 shows stage exists under other names (`rg-connectai-stage`, `aks-connectai-stage`,
 `kv-connectai-stage`, `connectaistaging`, `redis-connectai`, `postgresql-connectai-staging`,
 VNet 10.62.0.0/16) with the Basic, public registry `moaregistry`. What that changes below:
