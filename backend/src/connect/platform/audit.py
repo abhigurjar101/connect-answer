@@ -1,9 +1,12 @@
-"""The organization's audit log (t_0004): what an entry is, and how its hash is made.
+"""The organization's audit log (t_0004, t_0116): what an entry is, and how the old chain's
+hash is made.
 
-Entries live in the organization's own database, hash-chained and insert-only. The
-database assigns each entry's place and hash, so code cannot write a wrong one; reading and
-writing are in `connect.platform.persistence.audit_log`. This module has no database code
-so application layers can use `AuditRecord` and the `AuditLog` port.
+Entries live in the organization's own database, insert-only. Since t_0116 they are no
+longer chained per row, so writing one takes no lock; sealing them in batches comes in step
+2 of the audit design. The entries written before then stay in `audit_entry_v1`, frozen,
+with the hash chain below. Reading and writing are in
+`connect.platform.persistence.audit_log`. This module has no database code so application
+layers can use `AuditRecord` and the `AuditLog` port.
 
 Detail is for ids and short labels. Never put secrets, tokens or PHI in it.
 """

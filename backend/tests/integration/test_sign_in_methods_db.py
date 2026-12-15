@@ -119,9 +119,7 @@ async def test_codes_pin_options_and_single_sign_on_are_kept_safely(
         assert pin_hash.startswith("$argon2") and "4826" not in pin_hash
         actions = [
             row[0]
-            for row in await session.execute(
-                text("SELECT action FROM audit_entry ORDER BY chain_seq")
-            )
+            for row in await session.execute(text("SELECT action FROM audit_entry ORDER BY seq"))
         ]
         assert {"sign_in_codes.sms_on", "pin.set", "pin.confirmed", "pin.locked"} <= set(actions)
         details = " ".join(

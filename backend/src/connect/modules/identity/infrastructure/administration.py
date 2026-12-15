@@ -339,7 +339,7 @@ class SqlActivitySource:
             text(
                 "SELECT occurred_at, action, actor_id, actor_kind, target_type, target_id"
                 " FROM audit_entry WHERE (target_type = 'person' AND target_id = :target)"
-                " OR actor_id = :user ORDER BY chain_seq DESC LIMIT :limit"
+                " OR actor_id = :user ORDER BY seq DESC LIMIT :limit"
             ),
             {"target": str(user_id), "user": user_id, "limit": limit},
         )

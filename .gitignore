@@ -24,6 +24,7 @@ Thumbs.db
 .local/
 .claude/worktrees/
 .claude/settings.local.json
+.claude/data/
 CLAUDE.local.md
 .expo/
 
