@@ -8916,7 +8916,7 @@
           "audit trail"
         ],
         "summary": "Verify Audit Log",
-        "description": "Recompute every link of the hash chain: a changed or removed entry shows.",
+        "description": "Recompute every link of the hash chain of entries made before t_0116: a changed or\nremoved one shows. Later entries are not chained; sealing them is audit step 2.",
         "operationId": "verify_audit_log_api_v1_tenants__tenant_id__audit_log_verify_post",
         "parameters": [
           {

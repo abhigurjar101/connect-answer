@@ -180,6 +180,28 @@ def test_every_old_row_is_in_the_new_table(legacy: Legacy, engine: Engine) -> No
     assert found == legacy.rows
 
 
+def test_old_rows_sit_in_their_own_months_and_the_default_partition_is_empty(
+    legacy: Legacy, engine: Engine
+) -> None:
+    """Old months get partitions of their own (t_0117), so adding a month never scans or
+    trips over history kept in the default partition."""
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY_MM'),"
+                " tableoid::regclass::text FROM audit_entry WHERE seq <= :top"
+            ),
+            {"top": len(legacy.rows)},
+        ).all()
+        in_default = connection.execute(
+            text("SELECT count(*) FROM audit_entry_default")
+        ).scalar_one()
+    assert len(rows) == len(legacy.rows)
+    for month, partition in rows:
+        assert partition == f"audit_entry_{month}"
+    assert in_default == 0
+
+
 async def test_the_next_entry_continues_above_the_old_ones(legacy: Legacy) -> None:
     db = shared_engine(legacy.url, null_pool=True)
     try:

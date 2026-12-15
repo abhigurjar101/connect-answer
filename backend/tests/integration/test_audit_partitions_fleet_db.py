@@ -99,3 +99,45 @@ def test_partitions_cover_this_month_and_the_next_twelve_and_the_rest_has_a_defa
             assert far == "DEFAULT"
     finally:
         engine.dispose()
+
+
+def test_the_app_and_worker_roles_cannot_change_any_partition(
+    database_urls: DatabaseUrls, provisioned: str
+) -> None:
+    """Given a freshly provisioned tenant, the app and worker roles hold no UPDATE, DELETE or
+    TRUNCATE on the audit log or any of its partitions, and cannot insert into the frozen
+    first table."""
+    engine = create_engine(
+        with_database(database_urls.server, database_name(provisioned)), poolclass=pool.NullPool
+    )
+    try:
+        with engine.connect() as connection:
+            tables = [
+                "audit_entry",
+                *connection.execute(
+                    text(
+                        "SELECT inhrelid::regclass::text FROM pg_inherits"
+                        " WHERE inhparent = 'audit_entry'::regclass"
+                    )
+                ).scalars(),
+            ]
+            assert len(tables) >= 14  # parent, default and at least 13 months
+            for role in ("app", "worker"):
+                name = role_name(provisioned, role)
+                for table in tables:
+                    for privilege in ("UPDATE", "DELETE", "TRUNCATE"):
+                        held = connection.execute(
+                            text("SELECT has_table_privilege(:r, :t, :p)"),
+                            {"r": name, "t": table, "p": privilege},
+                        ).scalar_one()
+                        assert not held, f"{name} holds {privilege} on {table}"
+                    assert connection.execute(
+                        text("SELECT has_table_privilege(:r, :t, 'INSERT')"),
+                        {"r": name, "t": table},
+                    ).scalar_one(), f"{name} cannot insert into {table}"
+                assert not connection.execute(
+                    text("SELECT has_table_privilege(:r, 'audit_entry_v1', 'INSERT')"),
+                    {"r": name},
+                ).scalar_one()
+    finally:
+        engine.dispose()

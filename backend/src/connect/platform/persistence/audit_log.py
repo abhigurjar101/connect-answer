@@ -56,7 +56,10 @@ class SqlAuditLog:
 
 
 async def verify_chain(session: AsyncSession) -> ChainReport:
-    """Walk the frozen log (`audit_entry_v1`) in order and recompute every link."""
+    """Walk the frozen log (`audit_entry_v1`) in order and recompute every link.
+
+    Covers entries made before t_0116 only; later ones are not chained (audit step 2 seals
+    them)."""
     expected = 1
     previous = GENESIS
     while True:
