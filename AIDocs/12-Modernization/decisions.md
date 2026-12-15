@@ -29,7 +29,7 @@ Numbered `D-NN` to keep them apart from the blueprint adoption decisions `D1`–
 | O-03 | Foreign keys across modules for core entities inside a tenant database | Allow for patient, order, insurance and directory; keep port boundaries in code. | Architect | 2026-12-15 |
 | O-04 | Staff emergency access to tenant data | Per-tenant grant with reason and expiry; every access audited. | Product owner, security | 2026-12-15 |
 | O-05 | Alert channels and on-call | Teams channel plus email; one on-call developer per week. | Project manager | 2026-12-18 |
-| O-06 | Document reading: cloud service only, or self-hosted OCR and models on a GPU server | Keep Azure Document Intelligence for December; decide after a January benchmark on real faxes. | Product owner, architect | January |
+| O-06 | Document reading: cloud service only, or self-hosted OCR and models on a GPU server | Keep Azure Document Intelligence as primary for 2027 (Read on every page, Layout by page kind); a self-hosted reader only as a second opinion, and only if the January benchmark on real faxes justifies it. See [ocr/](./ocr/README.md). | Product owner, architect | January |
 | O-07 | Reset the tenant migration chain to a clean baseline before the first real client | Yes; only development data exists today. | Architect | January |
 | O-08 | Which client pilots in February | | Product owner | January |
 | O-09 | The three developers and their areas | | Project manager | 2026-12-13 |

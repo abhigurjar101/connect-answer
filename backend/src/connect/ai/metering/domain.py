@@ -78,6 +78,8 @@ class UsageCall:
     outcome: Outcome = "answered"
     measured: bool = True
     """False when the vendor did not say how many tokens were used."""
+    prompt_version: str = ""
+    """Which version of the prompt made the call (D45); empty when the caller gives none."""
 
 
 @dataclass(frozen=True, slots=True)
