@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 
 from connect.hosts.api.app import create_app
@@ -25,6 +26,9 @@ from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
 from connect.platform.config.settings import Settings
 from connect.platform.secrets.store import MemorySecretStore
+
+# The caller holds every permission: these tests are about the routes, not the catalog.
+pytestmark = pytest.mark.usefixtures("every_permission")
 
 BASE = f"/api/v1/tenants/{TENANT}/intake/connections/logins"
 PASSWORD = "Fixture-Pass-9921"
@@ -47,7 +51,7 @@ def _client(kept: Kept, *, administrator: bool = True, me: UUID = USER) -> TestC
     world = World()
     app = create_app(Settings(env="local", anthropic_api_key=""))
     principal = Principal(
-        user_id=me, email="staff@example.test", kind="staff", tenant_ids=frozenset()
+        user_id=me, email="member@example.test", kind="client", tenant_ids=frozenset({TENANT})
     )
     client = ClientIntake(
         tenant_id=TENANT,

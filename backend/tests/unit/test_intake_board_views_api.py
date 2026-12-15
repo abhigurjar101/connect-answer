@@ -3,6 +3,7 @@ bringing browser views in, and the permission each route asks for. All data is i
 
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 
 from connect.hosts.api.app import create_app
@@ -16,6 +17,10 @@ from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
 from connect.platform.config.settings import Settings
 
+# The caller holds every permission: these tests are about the routes, not the catalog.
+pytestmark = pytest.mark.usefixtures("every_permission")
+
+
 BASE = f"/api/v1/tenants/{TENANT}/intake/board/views"
 OTHER = UUID("55555555-5555-4555-8555-555555555555")
 
@@ -24,7 +29,7 @@ def _client(store: MemoryViews, me: UUID = USER) -> TestClient:
     world = World()
     app = create_app(Settings(env="local", anthropic_api_key=""))
     principal = Principal(
-        user_id=me, email="staff@example.test", kind="staff", tenant_ids=frozenset()
+        user_id=me, email="member@example.test", kind="client", tenant_ids=frozenset({TENANT})
     )
     client = ClientIntake(
         tenant_id=TENANT,

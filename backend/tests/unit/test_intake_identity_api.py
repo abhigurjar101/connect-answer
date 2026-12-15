@@ -47,6 +47,9 @@ from connect.platform.security.catalog import (
     Level,
 )
 
+# The caller holds every permission: these tests are about the routes, not the catalog.
+pytestmark = pytest.mark.usefixtures("every_permission")
+
 BASE = f"/api/v1/tenants/{TENANT}/intake"
 FIRST_PAGE = CPAP_FAX.split("\f")[0]
 OTHER = UUID("55555555-5555-4555-8555-555555555555")
@@ -85,7 +88,7 @@ def _client(
     audit = Audit()
     app = create_app(Settings(env="local", anthropic_api_key=""))
     principal = Principal(
-        user_id=USER, email="staff@example.test", kind="staff", tenant_ids=frozenset()
+        user_id=USER, email="member@example.test", kind="client", tenant_ids=frozenset({TENANT})
     )
     client = ClientIntake(
         tenant_id=TENANT,

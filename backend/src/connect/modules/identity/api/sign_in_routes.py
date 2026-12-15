@@ -70,9 +70,9 @@ from connect.platform.security.policies import require_tenant_access
 
 router = APIRouter(tags=["sign-in methods"])
 
-SEE = needs(ORGANIZATION_SIGN_IN, Level.READ)
-CHANGE = needs(ORGANIZATION_SIGN_IN, Level.WRITE)
-PEOPLE_CHANGE = needs(ORGANIZATION_PEOPLE, Level.WRITE)
+SEE = needs(ORGANIZATION_SIGN_IN, Level.READ, staff=True)
+CHANGE = needs(ORGANIZATION_SIGN_IN, Level.WRITE, staff=True)
+PEOPLE_CHANGE = needs(ORGANIZATION_PEOPLE, Level.WRITE, staff=True)
 
 
 def code_sender(request: Request) -> CodeSender | None:

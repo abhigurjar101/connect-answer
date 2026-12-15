@@ -10,6 +10,7 @@ import copy
 from typing import Any, cast
 from uuid import UUID
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -31,6 +32,9 @@ from connect.platform.auth.principal import Principal
 from connect.platform.common.errors import PermissionDeniedError
 from connect.platform.config.settings import Settings
 
+# The caller holds every permission: these tests are about the routes, not the catalog.
+pytestmark = pytest.mark.usefixtures("every_permission")
+
 BASE = f"/api/v1/tenants/{TENANT}/intake/process"
 SKIP_SS: dict[str, Any] = {
     "key": "no_ss",
@@ -49,7 +53,7 @@ def _client(*, administrator: bool = True) -> tuple[TestClient, World]:
     world = World()
     app = create_app(Settings(env="local", anthropic_api_key=""))
     principal = Principal(
-        user_id=USER, email="staff@example.test", kind="staff", tenant_ids=frozenset()
+        user_id=USER, email="member@example.test", kind="client", tenant_ids=frozenset({TENANT})
     )
     client = ClientIntake(
         tenant_id=TENANT,

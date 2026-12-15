@@ -16,8 +16,8 @@ from connect.platform.security.catalog import ORGANIZATION_PEOPLE, Level
 
 router = APIRouter(prefix="/tenants/{tenant_id}/roles", tags=["tenant setup"])
 
-SEE = needs(ORGANIZATION_PEOPLE, Level.READ)
-CHANGE = needs(ORGANIZATION_PEOPLE, Level.WRITE)
+SEE = needs(ORGANIZATION_PEOPLE, Level.READ, staff=True)
+CHANGE = needs(ORGANIZATION_PEOPLE, Level.WRITE, staff=True)
 
 Handlers = Annotated[SetupHandlers, Depends(get_setup_handlers)]
 LevelName = Literal["deny", "read", "write"]

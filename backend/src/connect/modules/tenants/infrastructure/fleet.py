@@ -467,27 +467,48 @@ def sync_catalog(connection: Connection) -> None:
     Then `CARRIED_GRANTS` give any role, the organization's own roles included, what a
     catalog change would otherwise take away; again only where the role has no level yet.
     """
-    features = [{"code": item.code, "module": item.module, "name": item.name} for item in FEATURES]
+    # Declaration order is display order. `is_enabled` is the organization's own switch: a
+    # new feature starts on, and the sync never writes it again.
+    features = [
+        {
+            "code": item.code,
+            "module": item.module,
+            "name": item.name,
+            "description": item.description,
+            "sort": position,
+        }
+        for position, item in enumerate(FEATURES)
+    ]
     functionalities = [
-        {"code": item.code, "feature": feature.code, "name": item.name}
+        {
+            "code": item.code,
+            "feature": feature.code,
+            "name": item.name,
+            "kind": int(item.kind),
+            "description": item.description,
+            "sort": position,
+        }
         for feature in FEATURES
-        for item in feature.functionalities
+        for position, item in enumerate(feature.functionalities)
     ]
     connection.execute(
         text(
-            "INSERT INTO auth_feature (code, module, name, is_active, synced_at)"
-            " VALUES (:code, :module, :name, true, now()) ON CONFLICT (code) DO UPDATE SET"
-            " module = excluded.module, name = excluded.name, is_active = true,"
-            " synced_at = now()"
+            "INSERT INTO auth_feature (code, module, name, description, sort_order, is_active,"
+            " synced_at) VALUES (:code, :module, :name, :description, :sort, true, now())"
+            " ON CONFLICT (code) DO UPDATE SET module = excluded.module, name = excluded.name,"
+            " description = excluded.description, sort_order = excluded.sort_order,"
+            " is_active = true, synced_at = now()"
         ),
         features,
     )
     connection.execute(
         text(
-            "INSERT INTO auth_functionality (code, feature_code, name, is_active, synced_at)"
-            " VALUES (:code, :feature, :name, true, now()) ON CONFLICT (code) DO UPDATE SET"
-            " feature_code = excluded.feature_code, name = excluded.name, is_active = true,"
-            " synced_at = now()"
+            "INSERT INTO auth_functionality (code, feature_code, name, kind, description,"
+            " sort_order, is_active, synced_at) VALUES (:code, :feature, :name, :kind,"
+            " :description, :sort, true, now()) ON CONFLICT (code) DO UPDATE SET"
+            " feature_code = excluded.feature_code, name = excluded.name, kind = excluded.kind,"
+            " description = excluded.description, sort_order = excluded.sort_order,"
+            " is_active = true, synced_at = now()"
         ),
         functionalities,
     )

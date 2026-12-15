@@ -36,8 +36,8 @@ from connect.platform.security.policies import require_tenant_access
 
 router = APIRouter(prefix="/tenants/{tenant_id}/audit", tags=["audit trail"])
 
-SEE = needs(ORGANIZATION_AUDIT, Level.READ)
-CHANGE = needs(ORGANIZATION_AUDIT, Level.WRITE)
+SEE = needs(ORGANIZATION_AUDIT, Level.READ, staff=True)
+CHANGE = needs(ORGANIZATION_AUDIT, Level.WRITE, staff=True)
 
 
 @dataclass(frozen=True, slots=True)

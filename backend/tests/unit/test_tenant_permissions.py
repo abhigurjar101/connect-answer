@@ -71,13 +71,18 @@ def test_a_route_cannot_ask_for_a_code_outside_the_catalog() -> None:
 def test_openapi_carries_the_permission_each_setup_route_needs() -> None:
     paths = create_app().openapi()["paths"]
     profile = paths["/api/v1/tenants/{tenant_id}/profile"]
-    assert profile["get"][EXTENSION] == {"code": ORGANIZATION_SETUP, "level": "read"}
-    assert profile["put"][EXTENSION] == {"code": ORGANIZATION_SETUP, "level": "write"}
+    assert profile["get"][EXTENSION] == {"code": ORGANIZATION_SETUP, "level": "read", "staff": True}
+    assert profile["put"][EXTENSION] == {
+        "code": ORGANIZATION_SETUP,
+        "level": "write",
+        "staff": True,
+    }
     people = paths["/api/v1/tenants/{tenant_id}/people"]["get"]
-    assert people[EXTENSION] == {"code": ORGANIZATION_PEOPLE, "level": "read"}
+    assert people[EXTENSION] == {"code": ORGANIZATION_PEOPLE, "level": "read", "staff": True}
     invite = paths["/api/v1/tenants/{tenant_id}/invitations"]["post"]
-    assert invite[EXTENSION] == {"code": ORGANIZATION_PEOPLE, "level": "write"}
-    # Routes that declare nothing get nothing.
+    assert invite[EXTENSION] == {"code": ORGANIZATION_PEOPLE, "level": "write", "staff": True}
+    # Setup routes let staff in on purpose (D49), and say so. Routes that declare nothing get
+    # nothing.
     assert EXTENSION not in paths["/api/v1/auth/me"]["get"]
 
 

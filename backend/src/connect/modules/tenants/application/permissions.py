@@ -143,8 +143,8 @@ class PersonPermissions:
 def _access(
     code: str, name: str, from_role: Mapping[str, Level], on_person: Mapping[str, Level]
 ) -> FunctionalityAccess:
-    # The same grants the route check counts (`granted_level`): a role grant only when the
-    # role has a row for it.
+    # The same grants the route check counts (`access_snapshot`; the store drops grants on a
+    # retired functionality or a feature switched off): a role grant only when it has a row.
     role_level = from_role.get(code)
     person_level = on_person.get(code)
     grants = [int(found) for found in (role_level, person_level) if found is not None]
