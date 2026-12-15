@@ -18,6 +18,7 @@ import {
   DataGrid,
   DateField,
   Dialog,
+  NoAccess,
   SelectField,
   StatusChip,
   TextArea,
@@ -471,15 +472,7 @@ function ActionButtons({ row, onNotes }: { row: OrderRow; onNotes: (row: OrderRo
   );
 }
 
-/** A whole order bucket: the grid, selection and the Bulk Action button under it. */
-export function OrderBucketGrid({
-  label,
-  queryKey,
-  search,
-  keep,
-  storageKey,
-  toolbar,
-}: {
+type GridProps = {
   label: string;
   queryKey: string;
   search: OrderSearch;
@@ -487,7 +480,24 @@ export function OrderBucketGrid({
   keep?: (order: Order) => boolean;
   storageKey: string;
   toolbar?: ReactNode;
-}) {
+};
+
+/** A whole order bucket: the grid, selection and the Bulk Action button under it. Without
+ *  `orders.see` it says so instead of asking the API. */
+export function OrderBucketGrid(props: GridProps) {
+  const access = useClassicAccess();
+  if (access.known && !access.can("orders.see")) return <NoAccess permission="orders.see" what="the orders" />;
+  return <OrderBucketGridBody {...props} />;
+}
+
+function OrderBucketGridBody({
+  label,
+  queryKey,
+  search,
+  keep,
+  storageKey,
+  toolbar,
+}: GridProps) {
   const access = useClassicAccess();
   const client = useQueryClient();
   const navigate = useNavigate();

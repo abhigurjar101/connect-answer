@@ -1,5 +1,6 @@
 """Account request and response bodies."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -107,6 +108,17 @@ class TenantAccessResponse(BaseModel):
     role: str
     code: str
     lifecycle_status: str
+
+
+class AccessResponse(BaseModel):
+    """The signed-in person's access snapshot (D49): codes held at read or write. A code that
+    is absent is denied."""
+
+    tenant_id: UUID
+    role: str
+    permissions: dict[str, Literal["read", "write"]]
+    # How often the UI asks again while in use (blueprint 01 §8).
+    refresh_seconds: int = 30
 
 
 class SessionResponse(BaseModel):
