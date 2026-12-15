@@ -18,6 +18,7 @@ from connect.modules.identity.infrastructure.models import (
     TokenRow,
     UserRow,
 )
+from connect.platform.cache import SESSION, note_change
 from connect.platform.common.errors import ConflictError
 from connect.platform.common.ids import new_id
 from connect.platform.persistence.field_keys import field_cipher
@@ -146,6 +147,7 @@ class SqlUserRepository:
         await self._session.execute(
             update(UserRow).where(UserRow.id == user_id).values(full_name=full_name, updated_at=now)
         )
+        note_change(self._session, SESSION, str(user_id))
 
     async def unverified_created_before(self, cutoff: datetime) -> list[UUID]:
         return list(

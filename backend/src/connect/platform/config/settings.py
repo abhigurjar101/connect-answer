@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     #   secret:<name>   a 32-byte key kept in the secret store (local and dev only);
     #   keyvault:<url>  a Key Vault key, which never leaves the vault (required elsewhere).
     field_kek: str = "secret:platform/field-kek"
+    # Valkey or Azure Managed Redis (ADR-013, D44): `redis://` locally, `rediss://` on Azure.
+    # Empty: no shared cache; every read goes to the database.
+    cache_url: str = ""
     # Bounded per-process cache of tenant engines (blueprint 17 §1).
     tenant_engine_cache_size: int = Field(default=150, ge=1)
     tenant_engine_idle_seconds: int = Field(default=300, ge=10)
