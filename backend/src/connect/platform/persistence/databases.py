@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+import structlog
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -28,6 +29,8 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from connect.platform.cache import NOTES_KEY as CACHE_NOTES
+from connect.platform.cache import current_cache
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.models import OutboxRow
 from connect.platform.messaging.work_items import announce
@@ -138,6 +141,7 @@ class Databases:
         async with self.tenant_engines.session(database) as session:
             session.info[FIELD_KEYS] = self.field_keys
             session.info[DIRECTORY_NOTES] = []
+            session.info[CACHE_NOTES] = []
             committed = _watch_outbox(session)
             # Who changed which field of which record (final parity), without values.
             watch_changes(session)
@@ -146,6 +150,10 @@ class Databases:
                 with working_for(tenant_id):
                     yield session
             finally:
+                if committed["cache"]:
+                    # Cached data this session changed (D44). First, so a failure below
+                    # cannot skip it; it never raises into the request.
+                    await _apply_cache_notes(tenant_id, committed["cache"])
                 if committed["outbox"]:
                     # Tell the worker this tenant has outbox work (blueprint 08 §6).
                     await announce(self.platform, tenant_id)
@@ -159,10 +167,18 @@ class Databases:
         await self.platform_engine.dispose()
 
 
+async def _apply_cache_notes(tenant_id: UUID, notes: list[Any]) -> None:
+    try:
+        await current_cache().for_tenant(tenant_id).apply(notes)
+    except Exception:
+        # A stale entry lasts at most its family's TTL; a lost request would be worse.
+        log.warning("cache.apply_failed", tenant_key=tenant_id.hex)
+
+
 def _watch_outbox(session: AsyncSession) -> dict[str, Any]:
-    """Notes when this session commits outbox rows, and which sign-in directory notes it
-    committed; no I/O happens inside the hooks."""
-    state: dict[str, Any] = {"queued": False, "outbox": False, "directory": []}
+    """Notes when this session commits outbox rows, and which sign-in directory and cache
+    notes it committed; no I/O happens inside the hooks."""
+    state: dict[str, Any] = {"queued": False, "outbox": False, "directory": [], "cache": []}
 
     def after_flush(flushed: Session, _context: object) -> None:
         if any(isinstance(item, OutboxRow) for item in flushed.new):
@@ -176,11 +192,16 @@ def _watch_outbox(session: AsyncSession) -> dict[str, Any]:
         if isinstance(notes, list) and notes:
             state["directory"].extend(notes)
             notes.clear()
+        changed = session.info.get(CACHE_NOTES)
+        if isinstance(changed, list) and changed:
+            state["cache"].extend(changed)
+            changed.clear()
 
     def after_rollback(_rolled_back: Session) -> None:
-        notes = session.info.get(DIRECTORY_NOTES)
-        if isinstance(notes, list):
-            notes.clear()
+        for key in (DIRECTORY_NOTES, CACHE_NOTES):
+            notes = session.info.get(key)
+            if isinstance(notes, list):
+                notes.clear()
 
     event.listen(session.sync_session, "after_flush", after_flush)
     event.listen(session.sync_session, "after_commit", after_commit)
@@ -188,6 +209,7 @@ def _watch_outbox(session: AsyncSession) -> dict[str, Any]:
     return state
 
 
+log = structlog.get_logger()
 _current: Databases | None = None
 
 

@@ -23,6 +23,7 @@ from connect.modules.identity.application.administration import (
 )
 from connect.modules.identity.domain.sign_in_settings import SignInSettings
 from connect.modules.identity.domain.teams import Team, TeamMember
+from connect.platform.cache import SESSION, note_change
 from connect.platform.common.errors import ConflictError
 
 _TEAM_COLUMNS = "id, tenant_id, name, description, manager_user_id, active, created_at, updated_at"
@@ -202,6 +203,7 @@ class SqlAccountStore:
                 "user": user_id,
             },
         )
+        note_change(self._session, SESSION, str(user_id))
 
     async def end_sessions(self, user_id: UUID, *, now: datetime) -> None:
         # The API also refuses a deactivated person on their next request: the principal is
