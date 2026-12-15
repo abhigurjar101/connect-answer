@@ -3,7 +3,8 @@
 Traces go over OTLP to the cluster's OpenTelemetry collector (blueprint 02: "Azure Monitor
 via the OTel collector"), which redacts again and forwards them (D48). Spans carry the route,
 the SQL statement shape and the outbound host. Every span is scrubbed before it leaves the
-process: query strings are cut from URLs (a search can hold a patient's name), exception
+process: URLs keep only their host and route template (a path can hold a token, a search a
+patient's name), exception
 events keep only the exception type, and error statuses keep no description, because an
 exception message can carry a patient's details.
 """
@@ -19,25 +20,32 @@ from opentelemetry.trace import Status
 from connect.platform.config.settings import Settings
 
 _URL_KEYS = ("url.full", "http.url")
+_PATH_KEYS = ("url.path", "http.target")
 _QUERY_KEYS = ("url.query",)
-_TARGET_KEYS = ("http.target",)
 _configured = False
 
 
-def _no_query(url: str) -> str:
+def _host_only(url: str, route: str) -> str:
     parts = urlsplit(url)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    return urlunsplit((parts.scheme, parts.netloc, route, "", ""))
 
 
 def scrubbed(span: ReadableSpan) -> ReadableSpan:
-    """The span without query strings, exception messages or error descriptions."""
+    """The span without real paths, query strings, exception messages or error
+    descriptions. A path can carry a token or an id (`/outreach/t/o/{token}`), so a URL
+    keeps only its host and, for our own routes, the route template."""
     attributes = dict(span.attributes or {})
+    route = attributes.get("http.route")
+    template = route if isinstance(route, str) else ""
     for key in _URL_KEYS:
         if isinstance(attributes.get(key), str):
-            attributes[key] = _no_query(str(attributes[key]))
-    for key in _TARGET_KEYS:
-        if isinstance(attributes.get(key), str):
-            attributes[key] = str(attributes[key]).split("?", 1)[0]
+            attributes[key] = _host_only(str(attributes[key]), template)
+    for key in _PATH_KEYS:
+        if key in attributes:
+            if template:
+                attributes[key] = template
+            else:
+                attributes.pop(key)
     for key in _QUERY_KEYS:
         attributes.pop(key, None)
     events = [
