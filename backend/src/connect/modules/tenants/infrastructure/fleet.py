@@ -28,6 +28,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Connection, Engine, create_engine, pool, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -317,18 +318,6 @@ class Fleet:
         try:
             with engine.connect() as connection:
                 app, worker, ro = (role_name(key, item) for item in ("app", "worker", "ro"))
-                # The audit log's monthly partitions, always 12 months ahead (t_0116).
-                connection.exec_driver_sql("SELECT audit_entry_ensure_partitions(12)")
-                audit = ", ".join(
-                    [
-                        "audit_entry",
-                        "audit_entry_v1",
-                        *connection.exec_driver_sql(
-                            "SELECT inhrelid::regclass::text FROM pg_inherits"
-                            " WHERE inhparent = 'audit_entry'::regclass"
-                        ).scalars(),
-                    ]
-                )
                 statements = [
                     "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
                     f"GRANT USAGE ON SCHEMA public TO {app}, {worker}, {ro}",
@@ -343,13 +332,10 @@ class Fleet:
                     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {ro}",
                     # The alembic version table is the migrate role's alone.
                     f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {app}, {worker}",
-                    # The audit log is insert-only, on every partition, and its frozen first
-                    # table takes nothing (t_0004, t_0116; triggers refuse changes as well).
-                    f"REVOKE UPDATE, DELETE, TRUNCATE ON {audit} FROM {app}, {worker}",
-                    f"REVOKE INSERT ON audit_entry_v1 FROM {app}, {worker}",
                 ]
                 for statement in statements:
                     connection.exec_driver_sql(statement)
+                self._audit_partitions(connection, key)
                 sync_catalog(connection)
         finally:
             engine.dispose()
@@ -390,11 +376,52 @@ class Fleet:
                 break
         return outcomes
 
+    @staticmethod
+    def _audit_partitions(connection: Connection, key: str) -> None:
+        """Keep the audit log's months 12 ahead and every partition insert-only (t_0116).
+
+        Runs on every release, migrated or not, after the grants. `connection` is the
+        migrate role's, in autocommit."""
+        app, worker = role_name(key, "app"), role_name(key, "worker")
+        try:
+            # Adding a month briefly locks the audit log; never queue saves behind it.
+            connection.exec_driver_sql("SET lock_timeout = '5s'")
+            connection.exec_driver_sql("SELECT audit_entry_ensure_partitions(12)")
+        except DBAPIError as exc:
+            # Twelve months are made ahead, so the next release adds what this one skipped.
+            log.warning("fleet.audit_partitions_skipped", tenant_key=key, error=type(exc).__name__)
+        finally:
+            connection.exec_driver_sql("RESET lock_timeout")
+        tables = ", ".join(
+            [
+                "audit_entry",
+                "audit_entry_v1",
+                *connection.exec_driver_sql(
+                    "SELECT inhrelid::regclass::text FROM pg_inherits"
+                    " WHERE inhparent = 'audit_entry'::regclass"
+                ).scalars(),
+            ]
+        )
+        # Insert-only on every partition; the frozen first table takes nothing (triggers
+        # refuse changes as well).
+        connection.exec_driver_sql(
+            f"REVOKE UPDATE, DELETE, TRUNCATE ON {tables} FROM {app}, {worker}"
+        )
+        connection.exec_driver_sql(f"REVOKE INSERT ON audit_entry_v1 FROM {app}, {worker}")
+
     def _reapply(self, key: str) -> None:
         engine = self._admin()
         try:
             with engine.connect() as connection:
                 self._apply_timeouts(connection, key)
+        finally:
+            engine.dispose()
+        engine = create_engine(
+            self.role_url(key, "migrate"), poolclass=pool.NullPool, isolation_level="AUTOCOMMIT"
+        )
+        try:
+            with engine.connect() as connection:
+                self._audit_partitions(connection, key)
         finally:
             engine.dispose()
         # A release can change the permission catalog without a tenant migration.

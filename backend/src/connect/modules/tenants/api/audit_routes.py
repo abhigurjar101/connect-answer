@@ -211,7 +211,8 @@ async def list_audit_log(
 
 @router.post("/log/verify", **SEE)
 async def verify_audit_log(client: Client) -> AuditChainModel:
-    """Recompute every link of the hash chain: a changed or removed entry shows."""
+    """Recompute every link of the hash chain of entries made before t_0116: a changed or
+    removed one shows. Later entries are not chained; sealing them is audit step 2."""
     report = await verify_chain(client.session)
     return AuditChainModel(
         intact=report.intact,

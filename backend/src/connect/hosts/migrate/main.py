@@ -428,8 +428,9 @@ def seal_fields(settings: Settings, *, tenant: str = "") -> int:
 
 
 def audit_verify(settings: Settings, *, tenant: str = "") -> int:
-    """Recompute every active tenant's audit chain. Prints one line per tenant with the
-    head (place and hash prefix) to compare with an earlier run; 1 if any chain is broken."""
+    """Recompute every active tenant's audit chain (entries before t_0116; newer ones are
+    counted as not sealed yet, until audit step 2). Prints one line per tenant with the head
+    (place and hash prefix) to compare with an earlier run; 1 if any chain is broken."""
     import asyncio
 
     from connect.platform.persistence.audit_log import verify_chain
@@ -443,10 +444,16 @@ def audit_verify(settings: Settings, *, tenant: str = "") -> int:
         for row in rows:
             async with databases.tenant(row.id) as tenant_session:
                 report = await verify_chain(tenant_session)
+                unsealed = (
+                    await tenant_session.execute(text("SELECT count(*) FROM audit_entry"))
+                ).scalar_one() - report.entries
                 await tenant_session.rollback()
             head = report.head_hash.hex()[:16]
             if report.intact:
-                print(f"{row.key}: intact, {report.entries} entries, head {report.head_seq} {head}")
+                print(
+                    f"{row.key}: intact, {report.entries} entries before t_0116, head"
+                    f" {report.head_seq} {head}; {unsealed} newer entries not sealed yet"
+                )
             else:
                 broken += 1
                 print(f"{row.key}: BROKEN at {report.broken_at} ({report.reason})")
