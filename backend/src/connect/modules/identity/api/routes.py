@@ -25,6 +25,7 @@ from connect.modules.identity.api.dependencies import (
 from connect.modules.identity.api.schemas import (
     AcceptedResponse,
     AcceptInvitationRequest,
+    AccessResponse,
     EmailRequest,
     InvitationPreviewResponse,
     OrganizationEmailRequest,
@@ -45,10 +46,12 @@ from connect.modules.identity.domain.errors import InvalidTokenError
 from connect.modules.identity.domain.registration import PASSWORD_MIN, TERMS_VERSION
 from connect.modules.identity.infrastructure.repository import SqlUserRepository
 from connect.platform.auth.dependencies import get_request_settings, hydra_principal
+from connect.platform.auth.permissions import request_snapshot
 from connect.platform.cache import SESSION, get_cache
 from connect.platform.common.errors import TenantStateError, UnauthorizedError
 from connect.platform.config.settings import Settings
 from connect.platform.persistence.databases import get_databases
+from connect.platform.security.catalog import Level
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -69,13 +72,9 @@ class _Person(BaseModel):
 _PERSON = TypeAdapter(_Person)
 
 
-@router.get("/me")
-async def me(
-    request: Request,
-    settings: Annotated[Settings, Depends(get_request_settings)],
-) -> SessionResponse:
-    """The signed-in person and their organization, from the platform access token the BFF
-    sends. The token is bound to one organization (D30). 401 without one."""
+async def _signed_in(request: Request, settings: Settings) -> tuple[UUID, _Person]:
+    """The organization and the person from the platform access token the BFF sends. The
+    token is bound to one organization (D30). 401 without one."""
     # The person and their role are cached for five minutes (D44); a role, membership, name
     # or activation change clears them. The token is checked on every call; a refusal is
     # never cached.
@@ -96,7 +95,16 @@ async def me(
         return _Person(id=user.id, email=user.email, full_name=user.full_name, role=str(role))
 
     cache = get_cache(settings).for_tenant(tenant_id)
-    person = await cache.get_or_load(SESSION, str(user_id), load, _PERSON)
+    return tenant_id, await cache.get_or_load(SESSION, str(user_id), load, _PERSON)
+
+
+@router.get("/me")
+async def me(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> SessionResponse:
+    """The signed-in person and their organization. 401 without a platform token."""
+    tenant_id, person = await _signed_in(request, settings)
     record = await get_databases(settings).registry.by_id(tenant_id)
     return SessionResponse(
         user=UserResponse(id=person.id, email=person.email, full_name=person.full_name),
@@ -110,6 +118,25 @@ async def me(
                 lifecycle_status=record.lifecycle_status,
             )
         ],
+    )
+
+
+@router.get("/me/access")
+async def my_access(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> AccessResponse:
+    """What the signed-in person may do in their organization: every functionality they hold
+    at read or write, decided by the same rule as every route check (D49). The UI hides what
+    is absent; the API still checks every call. 401 without a platform token."""
+    tenant_id, person = await _signed_in(request, settings)
+    snapshot = await request_snapshot(request, settings, tenant_id, person.id)
+    return AccessResponse(
+        tenant_id=tenant_id,
+        role=person.role,
+        permissions={
+            code: "write" if level is Level.WRITE else "read" for code, level in snapshot.items()
+        },
     )
 
 

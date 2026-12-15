@@ -1,7 +1,7 @@
 /** The classic shared components. Import from here in classic modules. */
 export { AddressBlock, EMPTY_ADDRESS, formatAddress, TIMEZONE_OPTIONS, US_STATES, zipError } from "./AddressBlock";
 export type { AddressValue } from "./AddressBlock";
-export { Card, LoadState } from "./Card";
+export { Card, LoadState, NoAccess } from "./Card";
 export {
   applyQuery,
   DataGrid,

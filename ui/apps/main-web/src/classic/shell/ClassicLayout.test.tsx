@@ -7,12 +7,12 @@ const ops = vi.hoisted(() => ({
   getPreferencesApiV1MePreferencesGet: vi.fn(),
   savePreferencesApiV1MePreferencesPut: vi.fn(),
   saveOrganizationDefaultsApiV1MePreferencesOrganizationPut: vi.fn(),
+  myAccessApiV1AuthMeAccessGet: vi.fn(),
 }));
 const data = vi.hoisted(() => ({
   fetchOrders: vi.fn(),
   fetchItems: vi.fn(),
   fetchTasks: vi.fn(),
-  fetchPersonAccess: vi.fn(),
   role: "owner",
 }));
 vi.mock("@connect/api-contracts", () => ops);
@@ -33,10 +33,6 @@ vi.mock("../../features/workqueue/api", async (original) => ({
   ...(await original<typeof import("../../features/workqueue/api")>()),
   fetchItems: data.fetchItems,
   fetchTasks: data.fetchTasks,
-}));
-vi.mock("../../features/workspace/api", async (original) => ({
-  ...(await original<typeof import("../../features/workspace/api")>()),
-  fetchPersonAccess: data.fetchPersonAccess,
 }));
 
 import { ApiError } from "../../lib/api";
@@ -91,7 +87,8 @@ function ready() {
           total: 1,
         },
   );
-  data.fetchPersonAccess.mockRejectedValue(new ApiError(403, "permission_denied", "no"));
+  // Snapshot not read yet (or offline): everything shows, the API decides.
+  ops.myAccessApiV1AuthMeAccessGet.mockRejectedValue(new ApiError(503, "unavailable", "no"));
 }
 
 // Load the lazy shell and home page once, so each test waits only for its data.
@@ -150,21 +147,19 @@ describe("the classic shell", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/claims"));
   });
 
-  it("hides menu items the person's permission sheet denies", async () => {
+  it("hides menu items the person's access snapshot does not hold", async () => {
     ready();
-    data.fetchPersonAccess.mockResolvedValue({
-      features: [
-        {
-          code: "billing",
-          name: "Billing",
-          functionalities: [{ code: "billing.see", name: "", from_role: "deny", on_person: null, effective: "deny" }],
-        },
-      ],
+    // `/auth/me/access`: only what the person holds at read or write is listed.
+    ops.myAccessApiV1AuthMeAccessGet.mockResolvedValue({
+      tenant_id: "t1",
+      role: "member",
+      permissions: { "orders.see": "read" },
+      refresh_seconds: 30,
     });
     show("/classic/dashboard/user");
     const menu = await screen.findByRole("navigation", { name: "Main menu" }, { timeout: 10_000 });
     await waitFor(() => expect(within(menu).queryByRole("link", { name: "Billing" })).toBeNull());
-    // Not in the sheet at all counts as denied once the sheet is known.
+    // Absent from the snapshot is denied.
     expect(within(menu).queryByRole("link", { name: "Inventory" })).toBeNull();
     expect(within(menu).getByRole("link", { name: "Care Navigator" })).toBeTruthy();
   });

@@ -112,7 +112,7 @@
           "auth"
         ],
         "summary": "Me",
-        "description": "The signed-in person and their organization, from the platform access token the BFF\nsends. The token is bound to one organization (D30). 401 without one.",
+        "description": "The signed-in person and their organization. 401 without a platform token.",
         "operationId": "me_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -121,6 +121,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me/access": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "My Access",
+        "description": "What the signed-in person may do in their organization: every functionality they hold\nat read or write, decided by the same rule as every route check (D49). The UI hides what\nis absent; the API still checks every call. 401 without a platform token.",
+        "operationId": "my_access_api_v1_auth_me_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessResponse"
                 }
               }
             }
@@ -128892,6 +128914,43 @@
         },
         "type": "object",
         "title": "AcceptedResponse"
+      },
+      "AccessResponse": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "permissions": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write"
+              ]
+            },
+            "type": "object",
+            "title": "Permissions"
+          },
+          "refresh_seconds": {
+            "type": "integer",
+            "title": "Refresh Seconds",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "role",
+          "permissions"
+        ],
+        "title": "AccessResponse",
+        "description": "The signed-in person's access snapshot (D49): codes held at read or write. A code that\nis absent is denied."
       },
       "AccountModel": {
         "properties": {

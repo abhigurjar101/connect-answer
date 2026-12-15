@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
-import { isNoAccess } from "../../lib/access";
+import type { PermissionCode } from "@connect/permissions";
+
+import { isNoAccess, noAccessText } from "../../lib/access";
 import { messageOf } from "../../lib/api";
 
 /** A white card with an optional title row, the old dashboards' panels. */
@@ -67,4 +69,13 @@ export function LoadState({
     );
   }
   return <>{children}</>;
+}
+
+/** A screen the person's access snapshot does not open: says which permission is missing. */
+export function NoAccess({ permission, what }: { permission: PermissionCode; what: string }) {
+  return (
+    <div className="cc-alert" data-tone="error" role="alert">
+      {noAccessText(permission, what)}
+    </div>
+  );
 }

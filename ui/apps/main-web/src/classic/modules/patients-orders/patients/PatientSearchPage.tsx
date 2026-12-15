@@ -9,7 +9,7 @@ import { fetchPolicies } from "../../../../features/coverage/api";
 import { fetchChecks, isEligibilityNotice } from "../../../../features/eligibility/api";
 import { fetchOrders, STATUS_LABEL } from "../../../../features/orders/api";
 import { messageOf } from "../../../../lib/api";
-import { Checkbox, DateField, LoadState, SelectField, TextField, US_STATES, useClassicAccess, useClassicHeader } from "../../../components";
+import { Checkbox, DateField, LoadState, NoAccess, SelectField, TextField, US_STATES, useClassicAccess, useClassicHeader } from "../../../components";
 import { mdy, phone } from "../shared/format";
 import "../shared/po.css";
 import { contactAddress, newOrderPath, orderPath, patientPath, USER } from "./common";
@@ -208,6 +208,7 @@ function PatientOrders({ contactId }: { contactId: string }) {
 function PatientCard({ contact }: { contact: Contact }) {
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState(false);
+  const access = useClassicAccess();
   return (
     <article className="cc-card pt-result" aria-label={`Patient ${contact.last_name}, ${contact.first_name}`}>
       <div className="pt-result-row">
@@ -232,9 +233,11 @@ function PatientCard({ contact }: { contact: Contact }) {
           <Info size={16} aria-hidden />
         </button>
         <span className="po-space" style={{ flex: 1 }} />
-        <Link className="cc-btn cc-btn-stroked po-small" to={newOrderPath(contact.id)}>
-          Add Order
-        </Link>
+        {access.canWrite("orders.change") ? (
+          <Link className="cc-btn cc-btn-stroked po-small" to={newOrderPath(contact.id)}>
+            Add Order
+          </Link>
+        ) : null}
       </div>
       {info ? (
         <dl className="po-facts pt-info">
@@ -297,6 +300,7 @@ export function PatientSearchPage() {
     [access, navigate],
   );
   useClassicHeader(header);
+  if (access.known && !access.can("contacts.see")) return <NoAccess permission="contacts.see" what="patient search" />;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
