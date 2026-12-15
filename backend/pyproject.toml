@@ -38,6 +38,10 @@ dependencies = [
     "pillow>=11.0",
     # SAML single sign-on: XML signature checks on the identity provider's assertions.
     "signxml==5.4.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.28",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
+    "opentelemetry-instrumentation-httpx>=0.49b0",
+    "opentelemetry-instrumentation-asyncpg>=0.49b0",
 ]
 
 [project.scripts]

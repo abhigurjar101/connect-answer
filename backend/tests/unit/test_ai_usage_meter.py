@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from connect.ai.metering.application import (
+    AiFeatureSwitchedOff,
     AiLimitReached,
     MeteredLanguageModel,
 )
@@ -28,6 +29,7 @@ from connect.ai.metering.domain import (
     price_for,
     report_of,
 )
+from connect.ai.metering.infrastructure import UsageMeter
 from connect.integrations.llm.azure.client import AzureOpenAiLanguageModel
 from connect.integrations.ports import (
     LlmConversation,
@@ -183,23 +185,33 @@ class _Recorder:
 
 
 class _Gate:
-    def __init__(self, held: set[UUID]) -> None:
+    def __init__(self, held: set[UUID], off: set[str] | None = None) -> None:
         self.held = held
+        self.off = off or set()
 
     def holds_new_work(self, tenant_id: UUID) -> bool:
         return tenant_id in self.held
 
+    def switched_off(self, tenant_id: UUID | None, feature: str) -> bool:
+        return feature in self.off
 
-def _wrapped(end: LlmTurnEnd | None, recorder: _Recorder, held: set[UUID] | None = None):
+
+def _wrapped(
+    end: LlmTurnEnd | None,
+    recorder: _Recorder,
+    held: set[UUID] | None = None,
+    off: set[str] | None = None,
+):
     inner = _Model(end)
     model = MeteredLanguageModel(
         inner,
         recorder=recorder,
-        gate=_Gate(held if held is not None else set()),
+        gate=_Gate(held if held is not None else set(), off),
         provider="anthropic",
         employee="intake",
         feature="documents",
         model_name="claude-sonnet-5-5",
+        prompt_version="documents-2026-12-15.1",
         now=lambda: NOW,
     )
     return model, inner
@@ -233,6 +245,7 @@ def test_each_turn_is_counted_for_the_organization_being_worked_for_with_no_text
         True,
     )
     assert "fictional" not in repr(first).lower()
+    assert first.prompt_version == "documents-2026-12-15.1"
 
 
 def test_a_turn_without_counts_or_a_failed_turn_is_still_counted() -> None:
@@ -298,3 +311,27 @@ def test_azure_reports_its_tokens_with_the_cached_part() -> None:
     assert end.usage == LlmUsage(
         model="gpt-4.1-2025-04-14", input_tokens=120, output_tokens=7, cached_tokens=100
     )
+
+
+def test_a_switched_off_feature_refuses_new_work_for_every_organization_and_counts_nothing() -> (
+    None
+):
+    recorder = _Recorder()
+    model, _inner = _wrapped(
+        LlmTurnEnd(stop_reason="end", usage=USAGE), recorder, off={"documents"}
+    )
+    with working_for(ORG), pytest.raises(AiFeatureSwitchedOff):
+        _talk(model)
+    with pytest.raises(AiFeatureSwitchedOff):
+        _talk(model)
+    assert recorder.calls == []
+
+
+def test_the_meter_switches_a_feature_off_for_one_organization_or_for_all() -> None:
+    meter = UsageMeter(lambda: None)  # pyright: ignore[reportArgumentType]
+    other = UUID("00000000-0000-4000-8000-0000000000aa")
+    meter._off = frozenset({("documents", ORG), ("questions", None)})  # pyright: ignore[reportPrivateUsage]
+    assert meter.switched_off(ORG, "documents")
+    assert not meter.switched_off(other, "documents")
+    assert meter.switched_off(other, "questions") and meter.switched_off(None, "questions")
+    assert not meter.switched_off(ORG, "writing")

@@ -4,6 +4,7 @@ changed once added, starter prices are marked, and an organization whose limit i
 with new work held is known to the gate. No text is stored: the table has no column for
 it. All names are invented."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -119,3 +120,46 @@ async def test_calls_are_written_priced_and_a_reached_limit_holds_new_work(
         )
     assert not columns & {"prompt", "answer", "text", "content"}
     await engine.dispose()
+
+
+async def test_switched_off_features_and_prompt_versions_are_kept(
+    database_urls: DatabaseUrls, platform_engine: Engine, clean_database: None
+) -> None:
+    engine = shared_engine(database_urls.platform_app, null_pool=True)
+
+    def session() -> AsyncSession:
+        return AsyncSession(engine, expire_on_commit=False)
+
+    meter = UsageMeter(session, now=lambda: NOW)
+    call = replace(_call("gpt-4.1", 10, 10), prompt_version="v7")
+    meter.record(call)
+    assert await meter.flush() == 1
+
+    async with session() as one:
+        await one.execute(
+            text(
+                "INSERT INTO ai_feature_switch (id, feature, tenant_id, reason, switched_off_by)"
+                " VALUES (:a, 'documents', :org, 'test', 'staff@example.test'),"
+                " (:b, 'questions', NULL, 'test', 'staff@example.test')"
+            ),
+            {"a": uuid4(), "b": uuid4(), "org": ORG},
+        )
+        kept = await one.scalar(
+            text("SELECT prompt_version FROM ai_usage_call WHERE id = :id"), {"id": call.id}
+        )
+        await one.commit()
+    assert kept == "v7"
+
+    await meter.refresh_limits()
+    assert meter.switched_off(ORG, "documents")
+    assert not meter.switched_off(uuid4(), "documents")
+    assert meter.switched_off(None, "questions")
+
+    with platform_engine.begin() as connection, pytest.raises(DBAPIError):
+        connection.execute(  # one row per feature, NULL organization included
+            text(
+                "INSERT INTO ai_feature_switch (id, feature, tenant_id)"
+                " VALUES (:id, 'questions', NULL)"
+            ),
+            {"id": uuid4()},
+        )

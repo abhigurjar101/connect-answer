@@ -45,10 +45,12 @@ MAX_WAITING = 50_000
 
 _INSERT_CALL = text(
     "INSERT INTO ai_usage_call (id, called_at, tenant_id, employee, feature, provider, model,"
-    " input_tokens, cached_tokens, output_tokens, outcome, measured) VALUES (:id, :called_at,"
-    " :tenant_id, :employee, :feature, :provider, :model, :input_tokens, :cached_tokens,"
-    " :output_tokens, :outcome, :measured) ON CONFLICT (id) DO NOTHING"
+    " input_tokens, cached_tokens, output_tokens, outcome, measured, prompt_version) VALUES"
+    " (:id, :called_at, :tenant_id, :employee, :feature, :provider, :model, :input_tokens,"
+    " :cached_tokens, :output_tokens, :outcome, :measured, :prompt_version)"
+    " ON CONFLICT (id) DO NOTHING"
 )
+_SWITCHES = text("SELECT feature, tenant_id FROM ai_feature_switch")
 _GROUPS = (
     "SELECT (called_at AT TIME ZONE 'UTC')::date AS day, tenant_id, employee, feature,"
     " provider, model, count(*) AS calls, sum(input_tokens) AS input_tokens,"
@@ -128,6 +130,7 @@ def _values(call: UsageCall) -> dict[str, Any]:
         "output_tokens": call.output_tokens,
         "outcome": call.outcome,
         "measured": call.measured,
+        "prompt_version": call.prompt_version[:64],
     }
 
 
@@ -145,6 +148,7 @@ class UsageMeter:
         self._waiting: deque[UsageCall] = deque()
         self._lock = threading.Lock()
         self._held: frozenset[UUID] = frozenset()
+        self._off: frozenset[tuple[str, UUID | None]] = frozenset()
 
     # Called from any thread; never waits on the database.
 
@@ -157,6 +161,9 @@ class UsageMeter:
 
     def holds_new_work(self, tenant_id: UUID) -> bool:
         return tenant_id in self._held
+
+    def switched_off(self, tenant_id: UUID | None, feature: str) -> bool:
+        return (feature, None) in self._off or (feature, tenant_id) in self._off
 
     @property
     def waiting(self) -> int:
@@ -188,7 +195,8 @@ class UsageMeter:
         return len(calls)
 
     async def refresh_limits(self) -> frozenset[UUID]:
-        """Read which organizations have reached a limit set to hold new work."""
+        """Read which organizations have reached a limit set to hold new work, and which
+        features staff switched off (D46)."""
         session = self._sessions()
         try:
             store = SqlUsageStore(session)
@@ -205,10 +213,14 @@ class UsageMeter:
                 groups = await store.groups(start, end, limit.tenant_id, every=False)
                 if pauses_new_work(report_of(limit.tenant_id, month, groups, prices, limit)):
                     held.add(limit.tenant_id)
+            off = frozenset(
+                (str(feature), tenant) for feature, tenant in await session.execute(_SWITCHES)
+            )
             await session.rollback()
         finally:
             await session.close()
         self._held = frozenset(held)
+        self._off = off
         return self._held
 
     async def run(
