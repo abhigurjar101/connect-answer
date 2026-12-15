@@ -10,13 +10,15 @@
     "test:e2e:main": "playwright test -c e2e/main-web/playwright.config.ts",
     "test:e2e:admin": "playwright test -c e2e/admin-web/playwright.config.ts",
     "lint": "eslint e2e",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:e2e:storybook": "playwright test -c e2e/storybook/playwright.config.ts"
   },
   "devDependencies": {
     "@connect/config": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@axe-core/playwright": "catalog:"
   }
 }

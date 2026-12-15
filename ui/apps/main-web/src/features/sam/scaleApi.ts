@@ -1,6 +1,4 @@
-import { BFF_CSRF_HEADER } from "@connect/auth-core";
-
-import { apiCall } from "../../lib/api";
+import { api, apiCall } from "../../lib/api";
 import { env } from "../../lib/env";
 import type { Mailbox, MicrosoftConnect } from "./api";
 
@@ -242,27 +240,14 @@ export interface AgencyLine extends HeldOrganization {
   summary: AgencySummary | null;
 }
 
-async function bffJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${env.bffUrl}${path}`, {
-    credentials: "include",
-    ...init,
-    headers: { accept: "application/json", ...(init.headers ?? {}) },
-  });
-  if (!response.ok) throw new Error(`The sign-in service answered ${response.status}.`);
-  return (await response.json()) as T;
-}
-
+// The BFF's own routes: requestPath leaves paths outside /api/v1 as they are.
 export const fetchHeldOrganizations = () =>
-  bffJson<{ items: HeldOrganization[] }>("/bff/organizations");
+  api.requestPath<{ items: HeldOrganization[] }>("/bff/organizations");
 
-export const fetchAgency = () => bffJson<{ items: AgencyLine[] }>("/bff/agency");
+export const fetchAgency = () => api.requestPath<{ items: AgencyLine[] }>("/bff/agency");
 
 export const switchOrganization = (code: string) =>
-  bffJson<{ switched: boolean }>("/bff/switch", {
-    method: "POST",
-    headers: { "content-type": "application/json", ...BFF_CSRF_HEADER },
-    body: JSON.stringify({ code }),
-  });
+  api.requestPath<{ switched: boolean }>("/bff/switch", { method: "POST", body: { code } });
 
 /** Sign in to one more client: that organization's own sign-in, kept beside this one. */
 export const addOrganizationUrl = (returnTo: string) =>

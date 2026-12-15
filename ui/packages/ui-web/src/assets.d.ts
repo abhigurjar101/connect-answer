@@ -4,3 +4,9 @@ declare module "*.svg" {
 }
 
 declare module "*.css";
+
+/** Vite: the URL of a bundled file (the PDF.js worker). */
+declare module "*?url" {
+  const url: string;
+  export default url;
+}

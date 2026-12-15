@@ -37,8 +37,9 @@ export function WorkspaceProvider({
             tenant,
             tenants,
             select: (tenantId: string) => {
+              if (tenantId === tenant.id) return;
               // Switching organization drops everything cached for the old one (13 §1).
-              clearTenant(queryClient, tenant.id);
+              clearTenant(queryClient);
               setSelected(tenantId);
             },
             canManage: tenant.role === "owner" || tenant.role === "admin",

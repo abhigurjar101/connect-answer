@@ -17,17 +17,19 @@ describe("query keys", () => {
 });
 
 describe("cache cleanup", () => {
-  it("drops one tenant's queries on switch and everything on sign-out", () => {
+  it("drops every query on tenant switch, including keys without a tenant", () => {
     const client = createQueryClient();
     client.setQueryData(tenantKey("t1", "people"), [1]);
     client.setQueryData(referenceKey("t1", "en", "states"), ["VA"]);
-    client.setQueryData(tenantKey("t2", "people"), [2]);
+    client.setQueryData(["classic", "patients"], [{ id: "p1" }]);
 
-    clearTenant(client, "t1");
-    expect(client.getQueryData(tenantKey("t1", "people"))).toBeUndefined();
-    expect(client.getQueryData(referenceKey("t1", "en", "states"))).toBeUndefined();
-    expect(client.getQueryData(tenantKey("t2", "people"))).toEqual([2]);
+    clearTenant(client);
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
 
+  it("drops everything on sign-out", () => {
+    const client = createQueryClient();
+    client.setQueryData(tenantKey("t1", "people"), [1]);
     clearOnSignOut(client);
     expect(client.getQueryCache().getAll()).toHaveLength(0);
   });

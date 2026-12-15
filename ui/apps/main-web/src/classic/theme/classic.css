@@ -1,13 +1,14 @@
 /* The classic look: the earlier product's shell and controls, re-created in our own CSS.
    Every rule sits under `.ca-classic`, the root of the classic layout, so nothing here
-   reaches the new UI. Font: Mulish (Google Fonts, loaded in index.html). */
+   reaches the new UI. Font: Inter, self-hosted (app.css), the same as the new look. */
 
 .ca-classic {
   --cc-blue: #004891;
   --cc-blue-rgb: 0, 72, 145;
   --cc-icon: #039be5;
   --cc-teal: #15c39a;
-  --cc-orange: #ff7300;
+  /* Darkened from #ff7300 and #f44336 so white text and error text pass contrast (axe). */
+  --cc-orange: #c2410c;
   --cc-bg: #f9f9f9;
   --cc-white: #ffffff;
   --cc-text: rgba(0, 0, 0, 0.87);
@@ -21,7 +22,7 @@
   --cc-footer-bg: #e0e0e0;
   --cc-card: #f1f4fb;
   --cc-success: #29a746;
-  --cc-error: #f44336;
+  --cc-error: #d32f2f;
   --cc-warning: #bb7b07;
   --cc-info: #18a2b8;
   --cc-edit: #fff9c4;
@@ -29,6 +30,18 @@
   --cc-side-folded: 56px;
   --cc-header-h: 40px;
   --cc-radius: 4px;
+  /* UI polish step 1, chosen in Storybook "Polish/All controls": Inter, Compact (13px text,
+     28px controls and rows). The new look uses the same values (app/workspace-look.css). */
+  --cc-font: "Inter Variable", "Segoe UI", sans-serif;
+  --cc-text-xs: 12px;
+  --cc-text-sm: 13px;
+  --cc-text-md: 13px;
+  --cc-text-lg: 15px;
+  --cc-text-xl: 18px;
+  --cc-control-h: 28px;
+  --cc-field-h: 28px;
+  --cc-row-h: 28px;
+  --cc-head-h: 30px;
   --cc-shadow: 0 2px 1px -1px rgba(0, 0, 0, 0.2), 0 1px 1px 0 rgba(0, 0, 0, 0.14),
     0 1px 3px 0 rgba(0, 0, 0, 0.12);
 
@@ -36,8 +49,8 @@
   min-height: 100vh;
   background: var(--cc-bg);
   color: var(--cc-text);
-  font-family: "Mulish", "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-family: var(--cc-font);
+  font-size: var(--cc-text-md);
   line-height: 1.4;
 }
 
@@ -56,7 +69,13 @@
 .ca-classic select,
 .ca-classic textarea {
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--cc-text-md);
+}
+
+/* The app's global h1 is the serif display face; Classic headings use Classic's font. */
+.ca-classic :is(h1, h2, h3, h4, h5, h6) {
+  font-family: inherit;
+  letter-spacing: normal;
 }
 
 /* ---- side navigation ---------------------------------------------------------------- */
@@ -241,18 +260,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--cc-control-h);
+  height: var(--cc-control-h);
   border: 0;
-  border-radius: 50%;
+  border-radius: 6px;
   background: transparent;
-  color: rgba(0, 0, 0, 0.6);
+  color: #4a5361;
   cursor: pointer;
   text-decoration: none;
 }
 
 .ca-classic .cc-icon-button:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: color-mix(in srgb, var(--cc-blue) 10%, transparent);
+  color: var(--cc-blue);
 }
 
 .ca-classic .cc-badge {
@@ -359,7 +379,7 @@
 
 .ca-classic .cc-title-panel h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--cc-text-xl);
   font-weight: 600;
 }
 
@@ -374,7 +394,7 @@
 }
 
 .ca-classic .cc-title-actions .cc-btn {
-  height: 30px;
+  height: var(--cc-control-h);
 }
 
 .ca-classic .cc-breadcrumb {
@@ -434,7 +454,7 @@
 
 .ca-classic .cc-mounted {
   padding: 0 12px;
-  font-family: var(--font-sans, "Segoe UI", sans-serif);
+  font-family: var(--cc-font);
   font-size: 14px;
 }
 
@@ -459,50 +479,91 @@
   padding: 12px 16px;
 }
 
+/* Buttons (UI polish step 2, "Solid", chosen in Storybook "Polish/All controls/Buttons"): the
+   main action filled, Cancel white with a grey border, accent and delete filled, 6px corners.
+   The new look matches (app/workspace-look.css). */
 .ca-classic .cc-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 16px;
-  border: 1px solid transparent;
-  border-radius: var(--cc-radius);
+  height: var(--cc-control-h);
+  padding: 0 12px;
+  border: 1px solid var(--cc-blue);
+  border-radius: 6px;
   background: var(--cc-blue);
   color: var(--cc-white);
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 
-.ca-classic .cc-btn:hover {
-  filter: brightness(1.1);
+.ca-classic .cc-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--cc-blue) 85%, #000);
+  background: color-mix(in srgb, var(--cc-blue) 85%, #000);
 }
 
-.ca-classic .cc-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  filter: none;
+.ca-classic .cc-btn:focus-visible,
+.ca-classic .cc-icon-button:focus-visible {
+  outline: 2px solid var(--cc-blue);
+  outline-offset: 2px;
 }
 
 .ca-classic .cc-btn-accent {
+  border-color: var(--cc-orange);
   background: var(--cc-orange);
 }
 
-.ca-classic .cc-btn-stroked {
-  border-color: rgba(0, 0, 0, 0.12);
-  background: var(--cc-white);
-  color: var(--cc-blue);
+.ca-classic .cc-btn-warn {
+  border-color: #c62828;
+  background: #c62828;
 }
 
-.ca-classic .cc-btn-warn {
-  background: var(--cc-error);
+/* Accent and delete keep their colour on hover (the rule above would turn them blue), only darker. */
+.ca-classic :is(.cc-btn-accent, .cc-btn-warn):hover:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+.ca-classic .cc-btn-accent:hover:not(:disabled) {
+  border-color: var(--cc-orange);
+  background: var(--cc-orange);
+}
+
+.ca-classic .cc-btn-warn:hover:not(:disabled) {
+  border-color: #c62828;
+  background: #c62828;
+}
+
+.ca-classic .cc-btn-stroked {
+  border-color: #c8ced6;
+  background: var(--cc-white);
+  color: #1f2933;
+}
+
+.ca-classic .cc-btn-stroked:hover:not(:disabled) {
+  border-color: #aab2bd;
+  background: #f3f5f8;
+}
+
+.ca-classic .cc-btn:disabled {
+  border-color: #e1e4e8;
+  background: #eef0f3;
+  color: #8a939e;
+  cursor: not-allowed;
 }
 
 .ca-classic .cc-title-panel .cc-btn {
   border-color: rgba(255, 255, 255, 0.6);
   background: transparent;
   color: var(--cc-white);
+}
+
+.ca-classic .cc-title-panel .cc-btn:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 /* ---- dashboard buckets -------------------------------------------------------------- */
@@ -601,16 +662,20 @@
   gap: 4px 16px;
 }
 
+/* Fields (UI polish step 3, "Boxed" with grey labels, chosen in Storybook "Polish/All
+   controls"): white box, light grey border, 6px corners, blue border and soft ring on focus,
+   red border and text on error. The new look matches (app/workspace-look.css). */
 .ca-classic .cc-field {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding: 6px 0;
 }
 
 .ca-classic .cc-field-label {
-  color: var(--cc-muted);
-  font-size: 11px;
+  color: #5f6b7a;
+  font-size: var(--cc-text-xs);
+  font-weight: 500;
 }
 
 .ca-classic .cc-field-label .cc-required {
@@ -620,49 +685,72 @@
 .ca-classic .cc-field input,
 .ca-classic .cc-field select,
 .ca-classic .cc-field textarea {
+  box-sizing: border-box;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 2px;
-  border: 0;
-  border-bottom: 1px solid var(--cc-input-border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--cc-text);
+  min-height: var(--cc-field-h);
+  padding: 0 8px;
+  border: 1px solid #c8ced6;
+  border-radius: 6px;
+  background-color: var(--cc-white);
+  color: #1f2933;
   outline: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.ca-classic .cc-field select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235f6b7a' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+}
+
+.ca-classic .cc-field :is(input, select, textarea):hover {
+  border-color: #aab2bd;
 }
 
 .ca-classic .cc-field textarea {
   min-height: 60px;
+  padding-block: 6px;
   resize: vertical;
 }
 
-.ca-classic .cc-field input:focus,
-.ca-classic .cc-field select:focus,
-.ca-classic .cc-field textarea:focus {
-  border-bottom: 2px solid var(--cc-blue);
+.ca-classic .cc-field :is(input, select, textarea):focus {
+  border-color: var(--cc-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-blue) 15%, transparent);
 }
 
-.ca-classic .cc-field input:disabled,
-.ca-classic .cc-field select:disabled,
-.ca-classic .cc-field textarea:disabled {
-  border-bottom-style: dotted;
-  color: rgba(0, 0, 0, 0.38);
+.ca-classic .cc-field :is(input, select, textarea):disabled {
+  border-color: #e1e4e8;
+  background-color: #f3f5f8;
+  color: #8a939e;
+  cursor: not-allowed;
 }
 
 .ca-classic .cc-field-error {
-  color: var(--cc-error);
-  font-size: 11px;
+  color: #c62828;
+  font-size: 12px;
 }
 
 .ca-classic .cc-field-hint {
-  color: var(--cc-muted);
-  font-size: 11px;
+  color: #5f6b7a;
+  font-size: 12px;
 }
 
-.ca-classic .cc-field.cc-invalid input,
-.ca-classic .cc-field.cc-invalid select,
-.ca-classic .cc-field.cc-invalid textarea {
-  border-bottom-color: var(--cc-error);
+.ca-classic .cc-field.cc-invalid :is(input, select, textarea) {
+  border-color: #c62828;
+}
+
+.ca-classic .cc-field.cc-invalid :is(input, select, textarea):focus {
+  box-shadow: 0 0 0 3px rgb(198 40 40 / 0.15);
+}
+
+.ca-classic input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cc-blue);
 }
 
 .ca-classic .cc-check {
@@ -693,33 +781,35 @@
 
 /* ---- tabs --------------------------------------------------------------------------- */
 
+/* Tabs (UI polish step 5, "Underline"): grey labels, the open tab dark with a 2px blue line,
+   no fill. The new look matches (app/workspace-look.css). */
 .ca-classic .cc-tabs {
   display: flex;
   flex-wrap: wrap;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  border-bottom: 1px solid #dde1e6;
   background: var(--cc-white);
 }
 
 .ca-classic .cc-tab {
-  min-width: 90px;
-  height: 40px;
-  padding: 0 16px;
+  height: 36px;
+  padding: 0 14px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: rgba(0, 0, 0, 0.6);
-  font-weight: 600;
+  color: #5f6b7a;
+  font-size: var(--cc-text-md);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .ca-classic .cc-tab:hover {
-  background: rgba(0, 0, 0, 0.04);
+  color: #1f2933;
 }
 
 .ca-classic .cc-tab[aria-selected="true"] {
   border-bottom-color: var(--cc-blue);
-  background: rgba(0, 0, 0, 0.06);
-  color: rgba(0, 0, 0, 0.87);
+  color: #1f2933;
+  font-weight: 600;
 }
 
 .ca-classic .cc-tab-panel {
@@ -743,10 +833,9 @@
   flex-direction: column;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
-  border-radius: var(--cc-radius);
+  border-radius: 10px;
   background: var(--cc-white);
-  box-shadow: 0 11px 15px -7px rgba(0, 0, 0, 0.2), 0 24px 38px 3px rgba(0, 0, 0, 0.14),
-    0 9px 46px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 12px 32px rgb(15 23 42 / 0.18);
   overflow: hidden;
 }
 
@@ -754,8 +843,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  box-sizing: border-box;
   min-height: 44px;
-  padding: 0 8px 0 16px;
+  padding: 0 8px 0 20px;
   background: var(--cc-blue);
   color: var(--cc-white);
   font-size: 15px;
@@ -765,6 +855,7 @@
 .ca-classic .cc-dialog-head h2 {
   margin: 0;
   font-size: 15px;
+  font-weight: 600;
 }
 
 .ca-classic .cc-dialog-head .cc-icon-button {
@@ -772,7 +863,7 @@
 }
 
 .ca-classic .cc-dialog-body {
-  padding: 16px;
+  padding: 16px 20px;
   overflow-y: auto;
 }
 
@@ -780,7 +871,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px 16px 16px;
+  padding: 0 20px 16px;
 }
 
 /* ---- toasts ------------------------------------------------------------------------- */
@@ -801,22 +892,24 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--cc-radius);
-  background: var(--cc-info);
+  border-radius: 8px;
+  background: #0b5cad;
   color: var(--cc-white);
-  box-shadow: var(--cc-shadow);
+  box-shadow: 0 6px 16px rgb(15 23 42 / 0.18);
 }
 
+/* Toasts (UI polish step 5, "Solid"): darker fills than before so white text passes contrast.
+   The new look matches (app/workspace-look.css). */
 .ca-classic .cc-toast[data-tone="success"] {
-  background: var(--cc-success);
+  background: #1e7e34;
 }
 
 .ca-classic .cc-toast[data-tone="error"] {
-  background: var(--cc-error);
+  background: #c62828;
 }
 
 .ca-classic .cc-toast[data-tone="warning"] {
-  background: var(--cc-warning);
+  background: #b45309;
 }
 
 .ca-classic .cc-toast p {
@@ -833,8 +926,13 @@
 
 /* ---- data grid ---------------------------------------------------------------------- */
 
+/* Grid (UI polish step 4, "Soft header", chosen in Storybook "Polish/All controls"): light grey
+   header with dark 12px labels, row lines only, faint zebra, light blue hover, rounded frame.
+   The new look matches (app/workspace-look.css). */
 .ca-classic .cc-grid {
-  border: 1px solid var(--cc-grid-border);
+  overflow: hidden;
+  border: 1px solid #dde1e6;
+  border-radius: 8px;
   background: var(--cc-white);
 }
 
@@ -844,8 +942,8 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 8px;
-  border-bottom: 1px solid var(--cc-grid-border);
-  background: var(--cc-grid-head);
+  border-bottom: 1px solid #dde1e6;
+  background: #f3f5f8;
 }
 
 .ca-classic .cc-grid-tools input[type="search"] {
@@ -867,14 +965,13 @@
 
 .ca-classic .cc-grid th {
   position: relative;
-  height: 34px;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--cc-grid-border);
-  border-right: 1px solid rgba(186, 191, 199, 0.5);
-  background: var(--cc-grid-head);
-  color: rgba(0, 0, 0, 0.87);
-  font-size: 12px;
-  font-weight: 700;
+  height: var(--cc-head-h);
+  padding: 0 10px;
+  border-bottom: 1px solid #dde1e6;
+  background: #f3f5f8;
+  color: #1f2933;
+  font-size: var(--cc-text-xs);
+  font-weight: 600;
   text-align: left;
   white-space: nowrap;
 }
@@ -900,28 +997,39 @@
 
 .ca-classic .cc-grid tr.cc-grid-filters input,
 .ca-classic .cc-grid tr.cc-grid-filters select {
+  box-sizing: border-box;
   width: 100%;
   height: 24px;
-  padding: 0 4px;
-  border: 1px solid var(--cc-grid-border);
-  border-radius: 2px;
+  padding: 0 6px;
+  border: 1px solid #c8ced6;
+  border-radius: 6px;
   font-size: 12px;
+  outline: none;
+}
+
+.ca-classic .cc-grid tr.cc-grid-filters :is(input, select):focus {
+  border-color: var(--cc-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-blue) 15%, transparent);
 }
 
 .ca-classic .cc-grid td {
-  height: 32px;
-  padding: 0 8px;
-  border-bottom: 1px solid rgba(186, 191, 199, 0.5);
-  font-size: 12px;
+  height: var(--cc-row-h);
+  padding: 0 10px;
+  border-bottom: 1px solid #eef0f3;
+  font-size: var(--cc-text-sm);
   white-space: nowrap;
 }
 
+.ca-classic .cc-grid tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .ca-classic .cc-grid tbody tr:nth-child(even) td {
-  background: var(--cc-grid-alt);
+  background: #fafbfc;
 }
 
 .ca-classic .cc-grid tbody tr:hover td {
-  background: #e3eeff;
+  background: #eaf2fb;
 }
 
 .ca-classic .cc-grid tbody tr.cc-clickable {
@@ -941,8 +1049,8 @@
   flex-wrap: wrap;
   gap: 16px;
   padding: 4px 8px;
-  border-top: 1px solid var(--cc-grid-border);
-  background: var(--cc-grid-head);
+  border-top: 1px solid #dde1e6;
+  background: #f3f5f8;
   font-size: 12px;
 }
 
@@ -1049,42 +1157,46 @@
   font-weight: 600;
 }
 
+/* Status chips (UI polish step 5, "Soft"): 22px pill, 12px semibold, light tinted fill.
+   The new look matches (app/workspace-look.css). */
 .ca-classic .cc-chip {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   height: 22px;
   padding: 0 10px;
-  border-radius: 11px;
-  background: #e0e0e0;
-  color: rgba(0, 0, 0, 0.87);
-  font-size: 11px;
-  font-weight: 700;
+  border-radius: 999px;
+  background: #eef0f3;
+  color: #3d4652;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
 }
 
 .ca-classic .cc-chip[data-tone="success"] {
-  background: rgba(41, 167, 70, 0.15);
-  color: #1d7a33;
+  background: #e6f4ea;
+  color: #17692b;
 }
 
 .ca-classic .cc-chip[data-tone="error"] {
-  background: rgba(244, 67, 54, 0.15);
+  background: #fde8e8;
   color: #b3261e;
 }
 
 .ca-classic .cc-chip[data-tone="warning"] {
-  background: rgba(187, 123, 7, 0.15);
+  background: #fdf1dc;
   color: #8a5a04;
 }
 
 .ca-classic .cc-chip[data-tone="info"] {
-  background: rgba(24, 162, 184, 0.15);
+  background: #e3f2f7;
   color: #0f6b7a;
 }
 
 .ca-classic .cc-chip[data-tone="blue"] {
-  background: rgba(0, 72, 145, 0.12);
-  color: var(--cc-blue);
+  background: #e8f0fa;
+  color: #0b5cad;
 }
 
 .ca-classic .cc-alert {

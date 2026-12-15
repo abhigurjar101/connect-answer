@@ -21,7 +21,8 @@ export const bff = createBffClient({ baseUrl: env.bffUrl });
 export const api = createApiClient({
   baseUrl: env.bffUrl,
   credentials: "include",
-  rewritePath: bff.rewriteApiPath,
+  // The generated mock handlers answer `/api/v1/...`, so mock mode keeps the API path.
+  rewritePath: import.meta.env.VITE_API_MOCKS === "1" ? undefined : bff.rewriteApiPath,
   mutationHeaders: { ...BFF_CSRF_HEADER },
   clientVersion: env.version,
   platform: "web",
@@ -33,6 +34,16 @@ configureApiClient(api);
 /** One JSON call to `/api/v1{path}` (through the BFF in BFF mode). Throws `ApiError`. */
 export function apiCall<T>(path: string, init: RequestOptions = {}): Promise<T> {
   return api.request<T>(path, init);
+}
+
+/** Hands the person a downloaded file. */
+export function saveBlob(file: { name: string; blob: Blob }) {
+  const url = URL.createObjectURL(file.blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = file.name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export { ApiError, messageOf };

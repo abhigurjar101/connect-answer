@@ -1,4 +1,3 @@
-import { errorFromBody } from "@connect/api-client";
 import {
   addDashboardApiV1TenantsTenantIdReportingDashboardsPost,
   addReportViewApiV1TenantsTenantIdReportingViewsPost,
@@ -26,7 +25,6 @@ import {
   type TileModel,
   type TileValueModel,
 } from "@connect/api-contracts";
-import { BFF_CSRF_HEADER } from "@connect/auth-core";
 
 import { guarded } from "../../lib/access";
 import { api, apiCall } from "../../lib/api";
@@ -137,34 +135,14 @@ const ACCEPT: Record<ExportFormat, string> = {
 export const exportReport = (tenantId: string, report: Report, ask: RunAsk, format: ExportFormat = "csv"): Promise<{ name: string; blob: Blob }> =>
   exporting("exporting reports", async () => {
     const query = format === "csv" ? "" : `?format=${format}`;
-    const response = await fetch(api.url(`/tenants/${tenantId}/reporting/reports/${encodeURIComponent(report.id)}/export${query}`), {
+    const file = await api.download(`/tenants/${tenantId}/reporting/reports/${encodeURIComponent(report.id)}/export${query}`, {
       method: "POST",
-      credentials: "include",
-      headers: { accept: ACCEPT[format], "content-type": "application/json", ...BFF_CSRF_HEADER },
-      body: JSON.stringify(runBody(report, ask)),
+      accept: ACCEPT[format],
+      body: runBody(report, ask),
     });
-    if (!response.ok) {
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        body = undefined;
-      }
-      throw errorFromBody(response.status, body, { correlationId: response.headers.get("x-request-id") ?? undefined });
-    }
-    const named = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "");
-    return { name: named?.[1] ?? `${report.id.replace(/\./g, "-")}.${format}`, blob: await response.blob() };
+    return { name: file.name ?? `${report.id.replace(/\./g, "-")}.${format}`, blob: file.blob };
   });
 
-/** Hands the person the file. */
-export function saveFile(file: { name: string; blob: Blob }) {
-  const url = URL.createObjectURL(file.blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = file.name;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /* ---------- saved views ---------- */
 

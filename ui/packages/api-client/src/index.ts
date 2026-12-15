@@ -171,6 +171,8 @@ export interface RequestOptions {
   contentType?: string;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Abort after this many milliseconds; overrides the client's own timeout. */
+  timeoutMs?: number;
 }
 
 export interface ApiClientOptions {
@@ -197,11 +199,23 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
 }
 
+export interface DownloadedFile {
+  blob: Blob;
+  /** Undefined when the server did not name the file. */
+  name: string | undefined;
+}
+
 export interface ApiClient {
   /** A JSON call to `prefix + path`. Resolves with the result; throws `ApiError`. */
   request<T>(path: string, init?: RequestOptions): Promise<T>;
   /** The same call for an absolute API path such as `/api/v1/auth/me` (Orval uses this). */
   requestPath<T>(path: string, init?: RequestOptions): Promise<T>;
+  /**
+   * A file from `prefix + path` (a PDF, CSV or spreadsheet), with the same headers, CSRF,
+   * and errors as `request`, and a 2-minute timeout unless `timeoutMs` says otherwise. `name`
+   * is the server's `content-disposition` file name.
+   */
+  download(path: string, init: RequestOptions & { accept: string }): Promise<DownloadedFile>;
   /** The full URL for a path, for links such as a CSV download. */
   url(path: string): string;
 }
@@ -227,10 +241,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const prefix = options.prefix ?? "/api/v1";
   const doFetch = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
-  async function requestPath<T>(path: string, init: RequestOptions = {}): Promise<T> {
+  /** Sends one request; resolves with a successful response, throws `ApiError` otherwise. */
+  async function send(path: string, init: RequestOptions, accept: string): Promise<Response> {
     const extra = options.headers ? await options.headers() : {};
     if (extra === null) throw new ApiError(401, "unauthorized", "Sign in to continue.");
-    const headers: Record<string, string> = { accept: "application/json", ...extra, ...init.headers };
+    const headers: Record<string, string> = { accept, ...extra, ...init.headers };
     if (init.raw !== undefined) headers["content-type"] = init.contentType || "application/octet-stream";
     else if (init.body !== undefined) headers["content-type"] = "application/json";
     if (options.clientVersion) headers["x-client-version"] = options.clientVersion;
@@ -242,7 +257,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const target = options.rewritePath ? options.rewritePath(path) : path;
 
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), options.timeoutMs ?? 30_000);
+    const timer = setTimeout(() => timeout.abort(), init.timeoutMs ?? options.timeoutMs ?? 30_000);
     const caller = init.signal;
     if (caller) {
       // AbortSignal.any is missing on some engines (Hermes); link the caller's signal by hand.
@@ -267,15 +282,30 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       clearTimeout(timer);
     }
 
-    const correlationId = response.headers.get("x-request-id") ?? undefined;
-    const body = await readJson(response);
-    if (!response.ok) throw errorFromBody(response.status, body, { correlationId });
-    return unwrap<T>(response.status, body, { correlationId });
+    if (!response.ok) {
+      const correlationId = response.headers.get("x-request-id") ?? undefined;
+      throw errorFromBody(response.status, await readJson(response), { correlationId });
+    }
+    return response;
   }
 
+  async function requestPath<T>(path: string, init: RequestOptions = {}): Promise<T> {
+    const response = await send(path, init, "application/json");
+    const correlationId = response.headers.get("x-request-id") ?? undefined;
+    return unwrap<T>(response.status, await readJson(response), { correlationId });
+  }
+
+  const prefixed = (path: string) => `${prefix}${path.startsWith("/") ? path : `/${path}`}`;
+
   return {
-    request: (path, init) => requestPath(`${prefix}${path.startsWith("/") ? path : `/${path}`}`, init),
+    request: (path, init) => requestPath(prefixed(path), init),
     requestPath,
+    download: async (path, init) => {
+      // A file is made on demand (a long report export), so wait longer than for JSON.
+      const response = await send(prefixed(path), { timeoutMs: 120_000, ...init }, init.accept);
+      const named = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "");
+      return { blob: await response.blob(), name: named?.[1] };
+    },
     url: (path) => {
       const full = `${prefix}${path}`;
       return `${base}${options.rewritePath ? options.rewritePath(full) : full}`;

@@ -1,4 +1,3 @@
-import { errorFromBody } from "@connect/api-client";
 import {
   addMessagingLibraryTemplateApiV1TenantsTenantIdMessagingLibraryPost,
   changeMessagingLibraryTemplateApiV1TenantsTenantIdMessagingLibraryTemplateIdPut,
@@ -16,7 +15,6 @@ import {
   type MessagingLibraryTemplateModel,
   type MessagingLibraryVersionModel,
 } from "@connect/api-contracts";
-import { BFF_CSRF_HEADER } from "@connect/auth-core";
 
 import { guarded } from "../../lib/access";
 import { api } from "../../lib/api";
@@ -66,23 +64,8 @@ export const keepLetter = (tenantId: string, id: string, contactId: string, orde
   );
 
 async function pdf(path: string, body: unknown): Promise<{ name: string; blob: Blob }> {
-  const response = await fetch(api.url(path), {
-    method: "POST",
-    credentials: "include",
-    headers: { accept: "application/pdf", "content-type": "application/json", ...BFF_CSRF_HEADER },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    let answer: unknown;
-    try {
-      answer = await response.json();
-    } catch {
-      answer = undefined;
-    }
-    throw errorFromBody(response.status, answer, { correlationId: response.headers.get("x-request-id") ?? undefined });
-  }
-  const named = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "");
-  return { name: named?.[1] ?? "letter.pdf", blob: await response.blob() };
+  const file = await api.download(path, { method: "POST", accept: "application/pdf", body });
+  return { name: file.name ?? "letter.pdf", blob: file.blob };
 }
 
 /** A letter's wording printed with made-up values. */

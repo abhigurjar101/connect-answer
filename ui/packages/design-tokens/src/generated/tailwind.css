@@ -65,6 +65,11 @@
   --color-az-success-text: var(--az-success-text);
   --color-az-danger: var(--az-danger);
   --color-az-danger-soft: var(--az-danger-soft);
+  --color-az-warning-soft: var(--az-warning-soft);
+  --color-az-warning-text: var(--az-warning-text);
+  --color-az-on-danger: var(--az-on-danger);
+  --color-az-page: var(--az-page);
+  --color-az-scrim: var(--az-scrim);
   --color-az-tile-blue: var(--az-tile-blue);
   --color-az-tile-green: var(--az-tile-green);
   --color-az-tile-orange: var(--az-tile-orange);

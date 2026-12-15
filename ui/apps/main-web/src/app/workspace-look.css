@@ -6,7 +6,11 @@
   --az-font: "Segoe UI Variable Text", "Inter", system-ui, -apple-system, "Helvetica Neue", Arial,
     sans-serif;
   --az-radius: 8px;
-  --az-canvas: #f3f5f9;
+}
+
+/* The light finish only: in dark the theme tokens (:root[data-theme="dark"]) must win. */
+:root:not([data-theme="dark"]) .az {
+  --az-canvas: #eef3f9;
   --az-side: #eaeef5;
   --az-side-hover: #dfe5ef;
   --az-side-open: #e3e9f2;
@@ -42,8 +46,10 @@
 
 /* ---- Our own structure: a deep blue side rail, one icon colour, pill states ---------------- */
 .az {
-  --az-font: "Public Sans", "Segoe UI Variable Text", system-ui, -apple-system, Arial, sans-serif;
-  --az-canvas: #eef3f9;
+  /* Inter, self-hosted in app.css: one font for the new look and Classic (UI polish). */
+  --az-font: "Inter Variable", "Segoe UI Variable Text", system-ui, -apple-system, Arial, sans-serif;
+  /* The staff frame (.ad-shell) sets Public Sans on the same element; the workspace uses its own font. */
+  font-family: var(--az-font);
   --rail: #0d2a4d;
   --rail-hover: rgb(255 255 255 / 0.08);
   --rail-current: rgb(255 255 255 / 0.16);
@@ -141,13 +147,503 @@
   border-radius: 999px;
 }
 
-.az .button {
-  border-radius: 999px;
+/* Buttons (UI polish step 2, "Solid"): the same as Classic's .cc-btn (classic.css). The kit's
+   .az .ws-main rules are matched so these win wherever a button sits. */
+.az .button,
+.az .ws-main .button {
+  padding-inline: 12px;
+  border-radius: 6px;
   font-weight: 600;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+
+.az .button:not(.button-secondary, .button-danger):hover:not(:disabled),
+.az .ws-main .button:not(.button-secondary, .button-danger):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-accent) 85%, #000);
+  background: color-mix(in srgb, var(--color-accent) 85%, #000);
+}
+
+.az .button:focus-visible,
+.az .ws-main .button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.az .button-secondary,
+.az .ws-main .button-secondary {
+  border-color: color-mix(in srgb, var(--az-text) 22%, var(--az-surface));
+  background: var(--az-surface);
+  color: var(--az-text);
+}
+
+.az .button-secondary:hover:not(:disabled),
+.az .ws-main .button-secondary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--az-text) 35%, var(--az-surface));
+  background: var(--az-row-hover);
+}
+
+.az .button-danger,
+.az .ws-main .button-danger {
+  --button-danger: #c62828;
+  border-color: var(--button-danger);
+  background: var(--button-danger);
+  color: #fff;
+}
+
+:root[data-theme="dark"] .az .button-danger {
+  --button-danger: var(--az-danger);
+  color: var(--az-on-danger);
+}
+
+.az .button-danger:hover:not(:disabled),
+.az .ws-main .button-danger:hover:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+.az .button:disabled,
+.az .ws-main .button:disabled {
+  border-color: var(--az-rule);
+  background: var(--az-disabled-fill);
+  color: var(--az-disabled-text);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .az .ws-main .panel h1,
 .az .az-main h1 {
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* Home cards (HomeCards.tsx): the classic dashboard's counts, in the new look. */
+.ws-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.ws-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--az-rule);
+  border-left: 4px solid var(--az-tile-blue);
+  border-radius: var(--az-radius);
+  background: var(--az-surface);
+  color: var(--az-text);
+  text-decoration: none;
+}
+
+.ws-card:hover {
+  background: var(--az-row-hover);
+}
+
+.ws-card strong {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.ws-card[data-tone="orange"] {
+  border-left-color: var(--az-tile-orange);
+}
+
+.ws-card[data-tone="red"] {
+  border-left-color: var(--az-danger);
+}
+
+.ws-card[data-tone="teal"] {
+  border-left-color: var(--az-tile-teal);
+}
+
+.ws-cards-empty {
+  margin: 0 0 var(--space-4);
+  color: var(--az-subtle);
+}
+
+/* ---- UI polish step 1b: Compact, the same sizes as Classic (classic.css --cc-*) -------------
+   13px text, 12px labels, 18px titles, 28px controls and table rows. Chosen in Storybook
+   "Polish/All controls". Touch screens keep 44px controls. */
+.az {
+  --az-control: 28px;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .az {
+    --az-control: 44px;
+  }
+}
+
+.az .az-main h1,
+.az .ws-main .panel h1 {
+  font-size: 18px;
+}
+
+.az .button,
+.az .ws-field input,
+.az .ws-field textarea,
+.az .kit-input,
+.az .kit-toggle,
+.az .ws-table,
+.az .dt table {
+  font-size: 13px;
+}
+
+.az .button {
+  padding-inline: 14px;
+}
+
+.az .ws-field label,
+.az .kit-label {
+  font-size: 12px;
+}
+
+/* The text boxes added their padding on top of the height (a 36px box was 50px). */
+.az .ws-field input {
+  box-sizing: border-box;
+  padding-block: 2px;
+}
+
+.az .ws-field textarea {
+  box-sizing: border-box;
+  padding-block: 4px;
+}
+
+.az .kit-select-trigger {
+  height: var(--az-control);
+  min-height: 0;
+}
+
+.az .dt td,
+.az .ws-table td,
+.az .ws-table th {
+  padding-block: 4px;
+}
+
+.az .dt td {
+  box-sizing: border-box;
+  height: 28px;
+}
+
+.az .ws-chip {
+  padding-block: 0;
+  line-height: 1.4;
+}
+
+/* ---- UI polish step 3: fields, "Boxed" with grey labels (the same as Classic's .cc-field) ----
+   White box, light grey border, 6px corners; blue border and soft ring on focus; red border and
+   red text on error (no pink box). Inputs in editable tables are 26px. */
+.az {
+  --field-border: #c8ced6;
+  --field-border-hover: #aab2bd;
+  --field-danger: #c62828;
+}
+
+:root[data-theme="dark"] .az {
+  --field-border: var(--az-rule-strong);
+  --field-border-hover: var(--az-mark);
+  --field-danger: var(--az-danger);
+}
+
+/* A neighbour's hint or error no longer stretches the box. */
+.az .ws-field {
+  gap: 4px;
+  align-content: start;
+}
+
+.az .ws-field label,
+.az .kit-label {
+  color: var(--az-subtle);
+  font-weight: 500;
+}
+
+.az .ws-field :is(input, textarea),
+.az .kit-input,
+.az .ws-table :is(input:not([type="checkbox"], [type="radio"]), select) {
+  box-sizing: border-box;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background-color: var(--az-surface);
+  color: var(--az-text);
+  outline: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.az .ws-field input,
+.az .kit-input {
+  padding: 0 8px;
+}
+
+.az .ws-field textarea {
+  min-height: 60px;
+  padding: 6px 8px;
+}
+
+.az .ws-table :is(input:not([type="checkbox"], [type="radio"]), select) {
+  height: 26px;
+  padding: 0 6px;
+  font: inherit;
+}
+
+.az .ws-table select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235f6b7a' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+}
+
+.az .ws-field :is(input, textarea):hover,
+.az .kit-input:hover,
+.az .ws-table :is(input, select):hover {
+  border-color: var(--field-border-hover);
+}
+
+.az .ws-field :is(input, textarea):focus,
+.az .kit-input:focus-within,
+.az .kit-input[data-popup-open],
+.az .ws-table :is(input, select):focus {
+  border-color: var(--color-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 15%, transparent);
+}
+
+.az .ws-field :is(input, textarea):disabled,
+.az .kit-input[data-disabled] {
+  border-color: var(--az-rule);
+  background-color: var(--az-disabled-fill);
+  color: var(--az-disabled-text);
+  cursor: not-allowed;
+}
+
+.az .ws-field :is(input, textarea)[aria-invalid="true"],
+.az .kit-input[aria-invalid="true"] {
+  border-color: var(--field-danger);
+}
+
+.az .ws-field :is(input, textarea)[aria-invalid="true"]:focus,
+.az .kit-input[aria-invalid="true"]:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--field-danger) 15%, transparent);
+}
+
+.az .ws-hint {
+  font-size: 12px;
+}
+
+.az .ws-hint.error {
+  padding: 0;
+  background: none;
+  color: var(--field-danger);
+}
+
+.az input[type="radio"],
+.az .ws-table input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+}
+
+.az .kit-checkbox {
+  width: 16px;
+  height: 16px;
+  border-color: var(--field-border-hover);
+  border-radius: 4px;
+}
+
+/* ---- UI polish step 4: grid, "Soft header" (the same as Classic's .cc-grid and .pt-table) ----
+   Light grey header with dark 12px labels, row lines only, faint zebra, light blue hover,
+   rounded frame; 30px header, 28px rows. Colours mix from the theme so dark mode follows. */
+.az {
+  --grid-head: color-mix(in srgb, var(--az-text) 5%, var(--az-surface));
+  --grid-line: color-mix(in srgb, var(--az-text) 14%, var(--az-surface));
+  --grid-row-line: color-mix(in srgb, var(--az-text) 7%, var(--az-surface));
+  --grid-zebra: color-mix(in srgb, var(--az-text) 2%, var(--az-surface));
+  --grid-hover: color-mix(in srgb, var(--color-accent) 10%, var(--az-surface));
+}
+
+.az .dt,
+.az .ws-table {
+  overflow: hidden;
+  border: 1px solid var(--grid-line);
+  border-radius: 8px;
+  background: var(--az-surface);
+}
+
+.az .ws-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.az :is(.dt, .ws-table) th {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--grid-line);
+  background: var(--grid-head);
+  color: var(--az-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.az :is(.dt, .ws-table) td {
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--grid-row-line);
+  font-size: 13px;
+}
+
+.az .ws-table td {
+  box-sizing: border-box;
+  height: 32px;
+}
+
+.az :is(.dt, .ws-table) tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.az :is(.dt, .ws-table) tbody tr:nth-child(even) td {
+  background: var(--grid-zebra);
+}
+
+.az .dt tbody tr:hover {
+  background: none;
+}
+
+.az :is(.dt, .ws-table) tbody tr:hover td {
+  background: var(--grid-hover);
+}
+
+.az .dt-foot {
+  border-top: 1px solid var(--grid-line);
+  background: var(--grid-head);
+}
+
+/* ---- UI polish step 5: dialogs, toasts, chips, tabs (the same as Classic's, classic.css) ----
+   Dialogs and toasts open outside .az (portalled to the page body), so they are matched there;
+   this file loads in main-web only. */
+
+/* Dialogs, "Blue header": the title bar in the accent blue with a white title, 10px corners. */
+body .kit-dialog {
+  gap: 0;
+  padding: 0;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(15 23 42 / 0.18);
+}
+
+body .kit-dialog-head {
+  box-sizing: border-box;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px 0 20px;
+  background: var(--color-accent);
+  color: #fff;
+}
+
+body .kit-dialog h2.kit-dialog-title {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+body .kit-dialog-head .kit-icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  color: #fff;
+}
+
+body :is(.kit-dialog-text, .kit-dialog-body) {
+  padding: 16px 20px;
+  font-size: 13px;
+}
+
+body .kit-dialog-text + .kit-dialog-body {
+  padding-top: 0;
+}
+
+body .kit-dialog-foot {
+  padding: 0 20px 16px;
+}
+
+/* Toasts, "Solid": filled in the tone's colour with white text. */
+:root body [data-sonner-toaster][data-sonner-theme] {
+  --success-bg: #1e7e34;
+  --success-border: #1e7e34;
+  --success-text: #fff;
+  --error-bg: #c62828;
+  --error-border: #c62828;
+  --error-text: #fff;
+  --border-radius: 8px;
+}
+
+:root body [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+/* Status chips, "Soft": 22px pill, 12px semibold, light tinted fill. */
+.az .ws-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+:root:not([data-theme="dark"]) .az .ws-chip {
+  background: #eef0f3;
+  color: #3d4652;
+}
+
+:root:not([data-theme="dark"]) .az .ws-chip:is([data-tone="good"], [data-status="completed"]) {
+  background: #e6f4ea;
+  color: #17692b;
+}
+
+:root:not([data-theme="dark"]) .az .ws-chip[data-tone="warn"] {
+  background: #fdf1dc;
+  color: #8a5a04;
+}
+
+:root:not([data-theme="dark"]) .az .ws-chip:is([data-tone="accent"], [data-status="pending"]) {
+  background: #e8f0fa;
+  color: #0b5cad;
+}
+
+/* Tabs, "Underline": grey labels, the open tab dark with the 2px blue line (the kit's
+   indicator), no fill. */
+.az .kit-tab-list {
+  gap: 0;
+  border-bottom-color: var(--grid-line);
+}
+
+.az .kit-tab {
+  height: 36px;
+  padding: 0 14px;
+  color: var(--az-subtle);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.az .kit-tab:hover,
+.az .kit-tab[data-active] {
+  color: var(--az-text);
+}
+
+.az .kit-tab[data-active] {
+  font-weight: 600;
 }

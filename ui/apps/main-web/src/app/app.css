@@ -2,6 +2,7 @@
    account pages, the app shell and kit, the AI employee pages, then the shared tokens,
    controls and base rules last. Tailwind adds layered utilities only (no preflight), so
    it never restyles the existing screens. */
+@import "@fontsource-variable/inter";
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@connect/design-tokens/tailwind.css";
@@ -16,3 +17,17 @@
 @import "./workspace-look.css";
 
 @source "../../../../packages/ui-web/src";
+
+/* Mock mode only (VITE_API_MOCKS=1): says the data on screen is made up. */
+.mock-badge {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1000;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--az-warning-soft);
+  color: var(--az-warning-text);
+  font: 600 12px/1.4 var(--az-font);
+  pointer-events: none;
+}

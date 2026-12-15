@@ -72,18 +72,30 @@ test("a failed sign-in shows a generic message instead of looping", async ({ pag
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
-test("the workspace opens in the shared Azure DevOps shell", async ({ page }) => {
+test("the workspace keeps the classic menu placement, with Ctrl+K and the theme", async ({ page }) => {
+  // The permission sheet and the module list answer 404 here: the menu shows everything.
   await stubApi(page, { "/bff/session": bffSession, "/auth/me": me });
   await page.goto("/app/setup");
-  const nav = page.getByRole("navigation", { name: "Workspace" });
-  await expect(nav.getByRole("link", { name: "Overview" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "AI employees" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Billing" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main menu" });
+  await expect(nav.getByRole("link", { name: "Mail" })).toBeVisible();
+  const labels = await nav.locator(".az-hubs > li > a").allInnerTexts();
+  expect(labels.slice(0, 4).map((text) => text.trim())).toEqual(["Dashboard", "Compliance", "Patient Dashboard", "Mail"]);
+  // Built /app pages link there; the rest open the classic screen.
+  await expect(nav.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/app/setup");
+  await expect(nav.getByRole("link", { name: "Mail" })).toHaveAttribute("href", "/classic/email");
   await expect(nav.getByRole("link", { name: "Checklist" })).toBeVisible();
-  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: "Acme DME" })).toBeVisible();
-  await expect(page.locator(".az-top")).toHaveCSS("height", "48px");
-  await expect(page.locator(".az-side")).toHaveCSS("background-color", "rgb(238, 238, 238)");
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Acme DME" })).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("users");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/app\/users$/);
+
+  await page.getByRole("button", { name: /^Theme: Follow the system/ }).click();
+  await page.getByRole("button", { name: /^Theme: Light/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
 test("the account pages are all reachable", async ({ page }) => {
@@ -96,4 +108,16 @@ test("the account pages are all reachable", async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("h1").first()).toBeVisible();
   }
+});
+
+test("a normal build ships no mock service worker and registers none", async ({ page }) => {
+  await stubApi(page, { "/bff/session": bffSession, "/auth/me": me });
+  await page.goto("/app");
+  await expect(page.getByText("Acme DME").first()).toBeVisible();
+  const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+  expect(registrations).toBe(0);
+  await expect(page.getByText("Mock data")).toHaveCount(0);
+  // The preview server answers unknown paths with index.html, so a missing worker is HTML.
+  const worker = await page.request.get("/mockServiceWorker.js");
+  expect(worker.headers()["content-type"]).toContain("text/html");
 });

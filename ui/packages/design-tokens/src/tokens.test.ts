@@ -56,10 +56,70 @@ describe("design tokens", () => {
     expect(tokens["az-control"]).toBe("36px");
   });
 
+  it("overrides only existing tokens in the dark theme, and only when opted in", () => {
+    const dark = JSON.parse(read("../tokens/dark.tokens.json")) as Record<string, Record<string, string>>;
+    const block = css.slice(css.indexOf(':root[data-theme="dark"] {'));
+    expect(block).toContain("color-scheme: dark;");
+    for (const group of ["color", "az"]) {
+      for (const [name, value] of Object.entries(dark[group] ?? {})) {
+        expect(css.indexOf(`--${group}-${name}: `)).toBeLessThan(css.indexOf(":root[data-theme"));
+        expect(block).toContain(`--${group}-${name}: ${value};`);
+      }
+    }
+    // The OS setting alone never switches screens that were not designed for dark.
+    expect(css).not.toContain("prefers-color-scheme");
+  });
+
   it("maps Tailwind utilities onto the tokens without re-declaring values", () => {
     const tailwind = read("./generated/tailwind.css");
     expect(tailwind).toContain("@theme inline");
     expect(tailwind).toContain("--color-accent: var(--color-accent);");
     expect(tailwind).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
+});
+
+/** WCAG 2 contrast ratio of two #rrggbb colours. */
+function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+describe("theme contrast (WCAG AA, 4.5:1 for text)", () => {
+  const css = read("./generated/tokens.css");
+  const block = (selector: string) => css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
+  const values = (text: string) => Object.fromEntries([...text.matchAll(/(--[\w-]+): (#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]));
+  const light = values(block(":root {"));
+  const dark = { ...light, ...values(block(':root[data-theme="dark"]')) };
+  // Text colour, background it sits on.
+  const pairs = [
+    ["--az-text", "--az-surface"],
+    ["--az-text", "--az-canvas"],
+    ["--az-subtle", "--az-surface"],
+    ["--az-subtle", "--az-canvas"],
+    ["--az-danger", "--az-surface"],
+    ["--az-on-danger", "--az-danger"],
+    ["--az-success-text", "--az-success-soft"],
+    ["--az-danger", "--az-danger-soft"],
+    ["--az-warning-text", "--az-warning-soft"],
+    ["--color-ink", "--color-paper"],
+    ["--color-muted", "--color-paper"],
+    ["--color-accent", "--az-surface"],
+    ["--color-accent-ink", "--color-accent"],
+    ["--color-danger", "--color-paper"],
+  ] as const;
+
+  for (const [name, theme] of [["light", light], ["dark", dark]] as const) {
+    it.each(pairs)(`${name}: %s on %s`, (fg, bg) => {
+      expect(theme[fg], fg).toBeDefined();
+      expect(theme[bg], bg).toBeDefined();
+      expect(contrast(theme[fg]!, theme[bg]!)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });

@@ -25,6 +25,8 @@ export interface ClassicAccess {
   canManage: boolean;
   can: (code: string) => boolean;
   canWrite: (code: string) => boolean;
+  /** True while the sheet is being read (the /app shell waits for it before showing). */
+  pending?: boolean;
 }
 
 export function accessFrom(levels: Record<string, PermissionLevel> | null, canManage: boolean): ClassicAccess {

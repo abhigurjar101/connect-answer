@@ -94,6 +94,8 @@
   border-radius: var(--cc-radius);
   padding: 8px 12px;
   margin-bottom: 8px;
+  /* A wide table scrolls inside its section instead of pushing the page sideways (UI polish screen pass). */
+  overflow-x: auto;
 }
 
 .ca-classic .pt-section-head {
@@ -167,18 +169,78 @@
   color: var(--cc-blue);
 }
 
+/* Editable tables: the "Soft header" grid look (classic.css .cc-grid). */
 .ca-classic .pt-table {
   width: 100%;
-  border-collapse: collapse;
+  overflow: hidden;
+  border: 1px solid #dde1e6;
+  border-collapse: separate;
+  border-radius: 8px;
+  border-spacing: 0;
 }
 
 .ca-classic .pt-table th,
 .ca-classic .pt-table td {
-  border: 1px solid var(--cc-grid-border);
-  padding: 4px 6px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-bottom: 1px solid #eef0f3;
   text-align: left;
 }
 
+.ca-classic .pt-table td {
+  height: 32px;
+  overflow-wrap: anywhere; /* a long unbroken value (an email, an id) wraps instead of widening the table */
+}
+
 .ca-classic .pt-table th {
-  background: var(--cc-grid-head);
+  height: var(--cc-head-h);
+  border-bottom-color: #dde1e6;
+  background: #f3f5f8;
+  color: #1f2933;
+  font-size: var(--cc-text-xs);
+  font-weight: 600;
+}
+
+.ca-classic .pt-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ca-classic .pt-table tbody tr:nth-child(even) td {
+  background: #fafbfc;
+}
+
+.ca-classic .pt-table tbody tr:hover td {
+  background: #eaf2fb;
+}
+
+/* Inputs in editable tables: the Boxed field look (classic.css), 26px so rows stay compact. */
+.ca-classic .pt-table :is(input:not([type="checkbox"], [type="radio"]), select) {
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #c8ced6;
+  border-radius: 6px;
+  background-color: var(--cc-white);
+  color: #1f2933;
+  font: inherit;
+  outline: none;
+}
+
+.ca-classic .pt-table select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235f6b7a' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+}
+
+.ca-classic .pt-table :is(input, select):focus {
+  border-color: var(--cc-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-blue) 15%, transparent);
+}
+
+.ca-classic .pt-table input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cc-blue);
 }

@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@connect/config": "workspace:*",
+    "@storybook/react-vite": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/react": "catalog:",

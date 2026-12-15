@@ -6,7 +6,7 @@
  * have these routes yet.
  */
 import { guarded } from "../../lib/access";
-import { api, apiCall, ApiError } from "../../lib/api";
+import { api, apiCall, saveBlob } from "../../lib/api";
 import type { Order } from "./api";
 
 const base = (tenantId: string) => `/tenants/${tenantId}/orders`;
@@ -186,17 +186,8 @@ export const sendConfirmation = (tenantId: string, orderId: string, kind: string
   apiCall<Confirmations>(`${base(tenantId)}/${orderId}/confirmations`, json({ kind, channel }));
 /** Downloads a confirmation as a PDF, which `apiCall` cannot read as JSON. */
 export async function downloadConfirmation(tenantId: string, orderId: string, id: string, fileName: string): Promise<void> {
-  const response = await fetch(api.url(`${base(tenantId)}/${orderId}/confirmations/${id}/download`), {
-    credentials: "include",
-    headers: { accept: "application/pdf" },
-  });
-  if (!response.ok) throw new ApiError(response.status, "confirmation", "The confirmation could not be downloaded. Try again.");
-  const url = URL.createObjectURL(await response.blob());
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const file = await api.download(`${base(tenantId)}/${orderId}/confirmations/${id}/download`, { accept: "application/pdf" });
+  saveBlob({ name: fileName, blob: file.blob });
 }
 
 /* ---------- notes ---------- */

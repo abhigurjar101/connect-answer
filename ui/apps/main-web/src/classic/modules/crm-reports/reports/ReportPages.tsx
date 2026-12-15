@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { useWorkspace } from "../../../../app/WorkspaceContext";
+import { saveBlob } from "../../../../lib/api";
 import {
   embedBiReport,
   exportReport,
@@ -15,7 +16,6 @@ import {
   missing,
   OWNER,
   runReport,
-  saveFile,
   tileTotal,
   type BiEmbed,
   type Report,
@@ -118,7 +118,7 @@ function ReportFilter({ report }: { report: Report }) {
 
   const download = async () => {
     try {
-      saveFile(await exportReport(tenant.id, report, ask));
+      saveBlob(await exportReport(tenant.id, report, ask));
     } catch (failure) {
       toast.error(messageOf(failure));
     }

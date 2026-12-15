@@ -14,6 +14,9 @@ if (!root) {
   throw new Error("root element is missing");
 }
 
+// Read import.meta.env here, not through `env`, so a normal build drops the mocks entirely.
+if (import.meta.env.VITE_API_MOCKS === "1") await (await import("./mocks/browser")).startMocks();
+
 setContext({ app: "main-web", version: env.version });
 startWebVitals();
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { HomeCards } from "../../app/HomeCards";
 import { messageOf } from "../../lib/api";
 import { fetchOnboarding } from "./api";
 import { Loading } from "./Loading";
@@ -7,8 +8,8 @@ import { OnboardingPage } from "./OnboardingPage";
 import { useWorkspace } from "../../app/WorkspaceContext";
 
 /**
- * The first screen of the workspace. While the organization still has setup steps to
- * do, it is the setup page.
+ * The first screen of the workspace: the classic dashboard's counts the person may see,
+ * then the setup steps while the organization still has some to do.
  */
 export function WorkspaceHome() {
   const { tenant } = useWorkspace();
@@ -34,11 +35,19 @@ export function WorkspaceHome() {
 
   if (done === null) {
     return (
-      <section className="panel">
-        <h1>Welcome</h1>
-        <Loading what="Your workspace" error={error} onRetry={() => setAttempt((count) => count + 1)} />
-      </section>
+      <>
+        <HomeCards />
+        <section className="panel">
+          <h1>Welcome</h1>
+          <Loading what="Your workspace" error={error} onRetry={() => setAttempt((count) => count + 1)} />
+        </section>
+      </>
     );
   }
-  return <OnboardingPage />;
+  return (
+    <>
+      <HomeCards />
+      <OnboardingPage />
+    </>
+  );
 }
