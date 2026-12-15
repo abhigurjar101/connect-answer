@@ -21,3 +21,4 @@ Growth steps for the developer factory. Each step waits for its trigger; `factor
 | Date | Step | Evidence |
 |---|---|---|
 | 2026-12-13 | Stage 1: lanes, verify gate and Stop hook, implementer guard, 8 skills, 5 roles, PR lane stage | Research verdict 2026-12-12 adapted to Connect Answer |
+| 2026-12-14 | `deep-research` skill, listed from `AGENTS.md` | Owner asked for competitor and industry notes in the Harmony pattern. The repo had the Harmony folder and no skill. Claude Code's `/deep-research` workflow is a product feature, not a file here. |
