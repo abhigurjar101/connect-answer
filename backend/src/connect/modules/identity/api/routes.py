@@ -4,8 +4,10 @@ Signing in and out happens in the BFF and Hydra (D32); the API accepts platform 
 """
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import text
 
 from connect.modules.identity.api.dependencies import (
@@ -23,6 +25,7 @@ from connect.modules.identity.api.dependencies import (
 from connect.modules.identity.api.schemas import (
     AcceptedResponse,
     AcceptInvitationRequest,
+    AccessResponse,
     EmailRequest,
     InvitationPreviewResponse,
     OrganizationEmailRequest,
@@ -32,8 +35,10 @@ from connect.modules.identity.api.schemas import (
     RegisterResponse,
     ResetPasswordRequest,
     SessionResponse,
+    TenantAccessResponse,
     TermsResponse,
     TokenRequest,
+    UserResponse,
 )
 from connect.modules.identity.application.commands import RegisterCommand
 from connect.modules.identity.application.invitations import AcceptCommand
@@ -41,10 +46,12 @@ from connect.modules.identity.domain.errors import InvalidTokenError
 from connect.modules.identity.domain.registration import PASSWORD_MIN, TERMS_VERSION
 from connect.modules.identity.infrastructure.repository import SqlUserRepository
 from connect.platform.auth.dependencies import get_request_settings, hydra_principal
+from connect.platform.auth.permissions import request_snapshot
+from connect.platform.cache import SESSION, get_cache
 from connect.platform.common.errors import TenantStateError, UnauthorizedError
 from connect.platform.config.settings import Settings
 from connect.platform.persistence.databases import get_databases
-from connect.platform.tenancy.directory import TenantAccess
+from connect.platform.security.catalog import Level
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -52,34 +59,85 @@ _INVALID_LINK = "This link is not valid any more. Ask for a new one."
 _INVALID_INVITATION = "This invitation is not valid any more. Ask for a new one."
 
 
+class _Person(BaseModel):
+    """The cached part of a session: who the person is and their role. The organization's
+    name and status come from the registry on every call, so its changes show at once."""
+
+    id: UUID
+    email: str
+    full_name: str
+    role: str
+
+
+_PERSON = TypeAdapter(_Person)
+
+
+async def _signed_in(request: Request, settings: Settings) -> tuple[UUID, _Person]:
+    """The organization and the person from the platform access token the BFF sends. The
+    token is bound to one organization (D30). 401 without one."""
+    # The person and their role are cached for five minutes (D44); a role, membership, name
+    # or activation change clears them. The token is checked on every call; a refusal is
+    # never cached.
+    principal = await hydra_principal(request)
+    if principal is None or len(principal.tenant_ids) != 1:
+        raise UnauthorizedError("sign-in required")
+    tenant_id = next(iter(principal.tenant_ids))
+    user_id = principal.user_id
+
+    async def load() -> _Person:
+        async with organization_session(settings, tenant_id) as session:
+            user = await SqlUserRepository(session).get(user_id)
+            role = await session.scalar(
+                text("SELECT role FROM user_role WHERE user_id = :user"), {"user": user_id}
+            )
+        if user is None or role is None:
+            raise UnauthorizedError("sign-in required")
+        return _Person(id=user.id, email=user.email, full_name=user.full_name, role=str(role))
+
+    cache = get_cache(settings).for_tenant(tenant_id)
+    return tenant_id, await cache.get_or_load(SESSION, str(user_id), load, _PERSON)
+
+
 @router.get("/me")
 async def me(
     request: Request,
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> SessionResponse:
-    """The signed-in person and their organization, from the platform access token the BFF
-    sends. The token is bound to one organization (D30). 401 without one."""
-    principal = await hydra_principal(request)
-    if principal is None or len(principal.tenant_ids) != 1:
-        raise UnauthorizedError("sign-in required")
-    tenant_id = next(iter(principal.tenant_ids))
+    """The signed-in person and their organization. 401 without a platform token."""
+    tenant_id, person = await _signed_in(request, settings)
     record = await get_databases(settings).registry.by_id(tenant_id)
-    async with organization_session(settings, tenant_id) as session:
-        user = await SqlUserRepository(session).get(principal.user_id)
-        role = await session.scalar(
-            text("SELECT role FROM user_role WHERE user_id = :user"), {"user": principal.user_id}
-        )
-    if user is None or role is None:
-        raise UnauthorizedError("sign-in required")
-    access = TenantAccess(
-        tenant_id=tenant_id,
-        name=record.name,
-        slug=record.slug,
-        role=str(role),
-        code=record.code,
-        lifecycle_status=record.lifecycle_status,
+    return SessionResponse(
+        user=UserResponse(id=person.id, email=person.email, full_name=person.full_name),
+        tenants=[
+            TenantAccessResponse(
+                id=tenant_id,
+                name=record.name,
+                slug=record.slug,
+                role=person.role,
+                code=record.code,
+                lifecycle_status=record.lifecycle_status,
+            )
+        ],
     )
-    return SessionResponse.of(user, [access])
+
+
+@router.get("/me/access")
+async def my_access(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> AccessResponse:
+    """What the signed-in person may do in their organization: every functionality they hold
+    at read or write, decided by the same rule as every route check (D49). The UI hides what
+    is absent; the API still checks every call. 401 without a platform token."""
+    tenant_id, person = await _signed_in(request, settings)
+    snapshot = await request_snapshot(request, settings, tenant_id, person.id)
+    return AccessResponse(
+        tenant_id=tenant_id,
+        role=person.role,
+        permissions={
+            code: "write" if level is Level.WRITE else "read" for code, level in snapshot.items()
+        },
+    )
 
 
 @router.get("/terms")

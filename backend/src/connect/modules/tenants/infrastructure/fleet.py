@@ -28,6 +28,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Connection, Engine, create_engine, pool, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -331,11 +332,10 @@ class Fleet:
                     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {ro}",
                     # The alembic version table is the migrate role's alone.
                     f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {app}, {worker}",
-                    # The audit log is insert-only (t_0004; triggers refuse changes as well).
-                    f"REVOKE UPDATE, DELETE, TRUNCATE ON audit_entry FROM {app}, {worker}",
                 ]
                 for statement in statements:
                     connection.exec_driver_sql(statement)
+                self._audit_partitions(connection, key)
                 sync_catalog(connection)
         finally:
             engine.dispose()
@@ -376,11 +376,52 @@ class Fleet:
                 break
         return outcomes
 
+    @staticmethod
+    def _audit_partitions(connection: Connection, key: str) -> None:
+        """Keep the audit log's months 12 ahead and every partition insert-only (t_0116).
+
+        Runs on every release, migrated or not, after the grants. `connection` is the
+        migrate role's, in autocommit."""
+        app, worker = role_name(key, "app"), role_name(key, "worker")
+        try:
+            # Adding a month briefly locks the audit log; never queue saves behind it.
+            connection.exec_driver_sql("SET lock_timeout = '5s'")
+            connection.exec_driver_sql("SELECT audit_entry_ensure_partitions(12)")
+        except DBAPIError as exc:
+            # Twelve months are made ahead, so the next release adds what this one skipped.
+            log.warning("fleet.audit_partitions_skipped", tenant_key=key, error=type(exc).__name__)
+        finally:
+            connection.exec_driver_sql("RESET lock_timeout")
+        tables = ", ".join(
+            [
+                "audit_entry",
+                "audit_entry_v1",
+                *connection.exec_driver_sql(
+                    "SELECT inhrelid::regclass::text FROM pg_inherits"
+                    " WHERE inhparent = 'audit_entry'::regclass"
+                ).scalars(),
+            ]
+        )
+        # Insert-only on every partition; the frozen first table takes nothing (triggers
+        # refuse changes as well).
+        connection.exec_driver_sql(
+            f"REVOKE UPDATE, DELETE, TRUNCATE ON {tables} FROM {app}, {worker}"
+        )
+        connection.exec_driver_sql(f"REVOKE INSERT ON audit_entry_v1 FROM {app}, {worker}")
+
     def _reapply(self, key: str) -> None:
         engine = self._admin()
         try:
             with engine.connect() as connection:
                 self._apply_timeouts(connection, key)
+        finally:
+            engine.dispose()
+        engine = create_engine(
+            self.role_url(key, "migrate"), poolclass=pool.NullPool, isolation_level="AUTOCOMMIT"
+        )
+        try:
+            with engine.connect() as connection:
+                self._audit_partitions(connection, key)
         finally:
             engine.dispose()
         # A release can change the permission catalog without a tenant migration.
@@ -467,27 +508,48 @@ def sync_catalog(connection: Connection) -> None:
     Then `CARRIED_GRANTS` give any role, the organization's own roles included, what a
     catalog change would otherwise take away; again only where the role has no level yet.
     """
-    features = [{"code": item.code, "module": item.module, "name": item.name} for item in FEATURES]
+    # Declaration order is display order. `is_enabled` is the organization's own switch: a
+    # new feature starts on, and the sync never writes it again.
+    features = [
+        {
+            "code": item.code,
+            "module": item.module,
+            "name": item.name,
+            "description": item.description,
+            "sort": position,
+        }
+        for position, item in enumerate(FEATURES)
+    ]
     functionalities = [
-        {"code": item.code, "feature": feature.code, "name": item.name}
+        {
+            "code": item.code,
+            "feature": feature.code,
+            "name": item.name,
+            "kind": int(item.kind),
+            "description": item.description,
+            "sort": position,
+        }
         for feature in FEATURES
-        for item in feature.functionalities
+        for position, item in enumerate(feature.functionalities)
     ]
     connection.execute(
         text(
-            "INSERT INTO auth_feature (code, module, name, is_active, synced_at)"
-            " VALUES (:code, :module, :name, true, now()) ON CONFLICT (code) DO UPDATE SET"
-            " module = excluded.module, name = excluded.name, is_active = true,"
-            " synced_at = now()"
+            "INSERT INTO auth_feature (code, module, name, description, sort_order, is_active,"
+            " synced_at) VALUES (:code, :module, :name, :description, :sort, true, now())"
+            " ON CONFLICT (code) DO UPDATE SET module = excluded.module, name = excluded.name,"
+            " description = excluded.description, sort_order = excluded.sort_order,"
+            " is_active = true, synced_at = now()"
         ),
         features,
     )
     connection.execute(
         text(
-            "INSERT INTO auth_functionality (code, feature_code, name, is_active, synced_at)"
-            " VALUES (:code, :feature, :name, true, now()) ON CONFLICT (code) DO UPDATE SET"
-            " feature_code = excluded.feature_code, name = excluded.name, is_active = true,"
-            " synced_at = now()"
+            "INSERT INTO auth_functionality (code, feature_code, name, kind, description,"
+            " sort_order, is_active, synced_at) VALUES (:code, :feature, :name, :kind,"
+            " :description, :sort, true, now()) ON CONFLICT (code) DO UPDATE SET"
+            " feature_code = excluded.feature_code, name = excluded.name, kind = excluded.kind,"
+            " description = excluded.description, sort_order = excluded.sort_order,"
+            " is_active = true, synced_at = now()"
         ),
         functionalities,
     )

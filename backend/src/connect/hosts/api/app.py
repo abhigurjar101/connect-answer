@@ -287,6 +287,7 @@ from connect.modules.workflows.api.run_routes import router as workflow_runs_rou
 from connect.modules.workqueue.api.organize_routes import router as workqueue_organize_router
 from connect.modules.workqueue.api.routes import router as workqueue_router
 from connect.platform.auth.hydra import HydraTokenVerifier
+from connect.platform.cache import get_cache, set_cache
 from connect.platform.common.ids import new_id
 from connect.platform.config.settings import Settings, load_settings
 from connect.platform.http_guard import HttpGuard
@@ -343,17 +344,20 @@ def concierge_handlers(settings: Settings) -> ConciergeHandlers:
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings or load_settings()
     configure_logging(resolved)
-    configure_telemetry(resolved)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        # The shared cache (D44); without CONNECT_CACHE_URL every read goes to the database.
+        get_cache(resolved)
         # AI employees' model calls are counted; the meter writes them as it goes.
         async with running_usage_meter(resolved), running_call_log(resolved):
             yield
-        # Engines belong to this event loop: close them with it.
+        # Engines and the cache pool belong to this event loop: close them with it.
         await set_databases(None)
+        await set_cache(None)
 
     app = FastAPI(title="Connect Answer AI", version="0.1.0", lifespan=lifespan)
+    configure_telemetry(resolved, app)
     app.state.settings = resolved
     app.state.concierge = concierge_handlers(resolved)
     identity = IdentityRuntime(

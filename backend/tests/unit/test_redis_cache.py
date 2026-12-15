@@ -1,11 +1,8 @@
 """Tenant-prefixed cache client and the fail-closed authorization helper, on a fake."""
 
 import asyncio
-from collections.abc import Mapping
-from typing import Any
 
 import pytest
-from redis.exceptions import ConnectionError as RedisConnectionError
 
 from connect.integrations.cache.redis import (
     AuthorizationUnavailable,
@@ -14,126 +11,11 @@ from connect.integrations.cache.redis import (
     TenantCache,
     read_through_fail_closed,
 )
+from fake_redis import FakeRedis
 
 
-class _FakeRedis:
-    """In-memory stand-in for the core commands. TTLs are recorded, not enforced."""
-
-    def __init__(self) -> None:
-        self.strings: dict[str, bytes] = {}
-        self.hashes: dict[str, dict[bytes, bytes]] = {}
-        self.zsets: dict[str, dict[str, float]] = {}
-        self.ttls: dict[str, int] = {}
-        self.published: list[tuple[str, bytes]] = []
-        self.down = False
-        self.slow = False
-        self.closed = False
-
-    async def _check(self) -> None:
-        if self.slow:
-            await asyncio.sleep(10)
-        if self.down:
-            raise RedisConnectionError("connection refused")
-
-    def _all_keys(self) -> set[str]:
-        return set(self.strings) | set(self.hashes) | set(self.zsets)
-
-    async def get(self, name: str) -> bytes | None:
-        await self._check()
-        return self.strings.get(name)
-
-    async def set(self, name: str, value: bytes, **kwargs: Any) -> bool | None:
-        await self._check()
-        if kwargs.get("nx") and name in self.strings:
-            return None
-        self.strings[name] = value
-        if kwargs.get("ex") is not None:
-            self.ttls[name] = int(kwargs["ex"])
-        return True
-
-    async def delete(self, *names: str) -> int:
-        await self._check()
-        removed = 0
-        for name in names:
-            for store in (self.strings, self.hashes, self.zsets):
-                if name in store:
-                    del store[name]
-                    removed += 1
-        return removed
-
-    async def exists(self, *names: str) -> int:
-        await self._check()
-        return sum(1 for name in names if name in self._all_keys())
-
-    async def expire(self, name: str, time: int) -> bool:
-        await self._check()
-        if name not in self._all_keys():
-            return False
-        self.ttls[name] = time
-        return True
-
-    async def ttl(self, name: str) -> int:
-        await self._check()
-        return self.ttls.get(name, -2 if name not in self._all_keys() else -1)
-
-    async def incrby(self, name: str, amount: int) -> int:
-        await self._check()
-        value = int(self.strings.get(name, b"0")) + amount
-        self.strings[name] = str(value).encode()
-        return value
-
-    async def hget(self, name: str, key: str) -> bytes | None:
-        await self._check()
-        return self.hashes.get(name, {}).get(key.encode())
-
-    async def hset(self, name: str, *, mapping: Mapping[str, bytes]) -> int:
-        await self._check()
-        target = self.hashes.setdefault(name, {})
-        added = sum(1 for field in mapping if field.encode() not in target)
-        target.update({field.encode(): value for field, value in mapping.items()})
-        return added
-
-    async def hgetall(self, name: str) -> dict[bytes, bytes]:
-        await self._check()
-        return dict(self.hashes.get(name, {}))
-
-    async def hdel(self, name: str, *keys: str) -> int:
-        await self._check()
-        target = self.hashes.get(name, {})
-        return sum(1 for key in keys if target.pop(key.encode(), None) is not None)
-
-    async def zadd(self, name: str, mapping: Mapping[str, float]) -> int:
-        await self._check()
-        target = self.zsets.setdefault(name, {})
-        added = sum(1 for member in mapping if member not in target)
-        target.update(mapping)
-        return added
-
-    async def zrangebyscore(self, name: str, min: float, max: float) -> list[bytes]:
-        await self._check()
-        members = sorted(self.zsets.get(name, {}).items(), key=lambda item: item[1])
-        return [member.encode() for member, score in members if min <= score <= max]
-
-    async def zrem(self, name: str, *values: str) -> int:
-        await self._check()
-        target = self.zsets.get(name, {})
-        return sum(1 for value in values if target.pop(value, None) is not None)
-
-    async def publish(self, channel: str, message: bytes) -> int:
-        await self._check()
-        self.published.append((channel, message))
-        return 1
-
-    async def ping(self) -> bool:
-        await self._check()
-        return True
-
-    async def aclose(self) -> None:
-        self.closed = True
-
-
-def _tenant(key: str = "acme", *, timeout: float = 0.25) -> tuple[TenantCache, _FakeRedis]:
-    fake = _FakeRedis()
+def _tenant(key: str = "acme", *, timeout: float = 0.25) -> tuple[TenantCache, FakeRedis]:
+    fake = FakeRedis()
     cache = RedisCache(fake, namespace="connect", timeout_seconds=timeout)
     return cache.for_tenant(key), fake
 
@@ -155,7 +37,7 @@ def test_every_key_is_prefixed_with_the_tenant() -> None:
 
 
 def test_two_tenants_never_see_each_others_keys() -> None:
-    fake = _FakeRedis()
+    fake = FakeRedis()
     cache = RedisCache(fake)
     acme, beta = cache.for_tenant("acme"), cache.for_tenant("beta")
 
@@ -172,7 +54,7 @@ def test_two_tenants_never_see_each_others_keys() -> None:
 @pytest.mark.parametrize("tenant_key", ["", "Acme", "1acme", "ac", "acme-co", "a" * 41, "*"])
 def test_tenant_keys_follow_the_registry_rule(tenant_key: str) -> None:
     with pytest.raises(ValueError):
-        RedisCache(_FakeRedis()).for_tenant(tenant_key)
+        RedisCache(FakeRedis()).for_tenant(tenant_key)
 
 
 @pytest.mark.parametrize("key", ["", "has space", "new\nline", "k" * 513])
@@ -240,7 +122,7 @@ def test_failures_and_slowness_become_cache_unavailable() -> None:
 
 
 def test_ping_reports_degraded_instead_of_raising() -> None:
-    fake = _FakeRedis()
+    fake = FakeRedis()
     cache = RedisCache(fake)
     assert asyncio.run(cache.ping()) is True
     fake.down = True
@@ -290,7 +172,7 @@ def test_authorization_lookup_fails_closed_when_nothing_can_answer() -> None:
 
 def test_namespace_is_validated() -> None:
     with pytest.raises(ValueError):
-        RedisCache(_FakeRedis(), namespace="Bad Namespace")
+        RedisCache(FakeRedis(), namespace="Bad Namespace")
 
 
 def test_from_url_builds_a_client_without_connecting() -> None:

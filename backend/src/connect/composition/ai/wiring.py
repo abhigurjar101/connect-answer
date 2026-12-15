@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager
 
 from connect.ai.metering.application import MeteredLanguageModel
 from connect.ai.metering.infrastructure import UsageMeter
+from connect.ai.prompts.concierge import CONCIERGE_PROMPT_VERSION
 from connect.integrations.llm.anthropic.client import AnthropicLanguageModel
 from connect.integrations.llm.azure.client import AzureOpenAiLanguageModel
 from connect.integrations.ports import LanguageModel
@@ -60,6 +61,7 @@ def metered(
     employee: str,
     feature: str,
     model_name: str = "",
+    prompt_version: str = "",
 ) -> MeteredLanguageModel:
     meter = usage_meter(settings)
     return MeteredLanguageModel(
@@ -70,6 +72,7 @@ def metered(
         employee=employee,
         feature=feature,
         model_name=model_name,
+        prompt_version=prompt_version,
     )
 
 
@@ -125,6 +128,7 @@ def concierge_model(settings: Settings) -> LanguageModel:
         employee="concierge",
         feature="website_chat",
         model_name=settings.concierge_model,
+        prompt_version=CONCIERGE_PROMPT_VERSION,
     )
 
 

@@ -41,8 +41,8 @@ from connect.platform.security.policies import require_tenant_access
 router = APIRouter(prefix="/tenants/{tenant_id}/organization", tags=["organization look"])
 public_router = APIRouter(prefix="/public/go", tags=["organization look"])
 
-SEE = needs(ORGANIZATION_SETUP, Level.READ)
-CHANGE = needs(ORGANIZATION_SETUP, Level.WRITE)
+SEE = needs(ORGANIZATION_SETUP, Level.READ, staff=True)
+CHANGE = needs(ORGANIZATION_SETUP, Level.WRITE, staff=True)
 
 
 @dataclass(frozen=True, slots=True)

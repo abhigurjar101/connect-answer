@@ -4,6 +4,7 @@ messages and the permission each new route asks for. All data is invented."""
 
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 
 from connect.hosts.api.app import create_app
@@ -22,6 +23,9 @@ from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
 from connect.platform.config.settings import Settings
 
+# The caller holds every permission: these tests are about the routes, not the catalog.
+pytestmark = pytest.mark.usefixtures("every_permission")
+
 BASE = f"/api/v1/tenants/{TENANT}/intake"
 
 
@@ -29,7 +33,7 @@ def _client() -> tuple[TestClient, World]:
     world = World()
     app = create_app(Settings(env="local", anthropic_api_key=""))
     principal = Principal(
-        user_id=USER, email="staff@example.test", kind="staff", tenant_ids=frozenset()
+        user_id=USER, email="member@example.test", kind="client", tenant_ids=frozenset({TENANT})
     )
     client = ClientIntake(
         tenant_id=TENANT,

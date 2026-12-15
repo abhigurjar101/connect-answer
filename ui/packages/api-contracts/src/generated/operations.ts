@@ -7,6 +7,7 @@
 import type {
   AcceptInvitationRequest,
   AcceptedResponse,
+  AccessResponse,
   AccountActivityApiV1TenantsTenantIdAccountsUserIdActivityGetParams,
   AccountModel,
   AccountPageResponse,
@@ -2289,13 +2290,39 @@ export const getMeApiV1AuthMeGetUrl = () => {
 }
 
 /**
- * The signed-in person and their organization, from the platform access token the BFF
- * sends. The token is bound to one organization (D30). 401 without one.
+ * The signed-in person and their organization. 401 without a platform token.
  * @summary Me
  */
 export const meApiV1AuthMeGet = async ( options?: RequestInit): Promise<SessionResponse> => {
 
   return contractFetch<SessionResponse>(getMeApiV1AuthMeGetUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyAccessApiV1AuthMeAccessGetUrl = () => {
+
+
+
+
+  return `/api/v1/auth/me/access`
+}
+
+/**
+ * What the signed-in person may do in their organization: every functionality they hold
+ * at read or write, decided by the same rule as every route check (D49). The UI hides what
+ * is absent; the API still checks every call. 401 without a platform token.
+ * @summary My Access
+ */
+export const myAccessApiV1AuthMeAccessGet = async ( options?: RequestInit): Promise<AccessResponse> => {
+
+  return contractFetch<AccessResponse>(getMyAccessApiV1AuthMeAccessGetUrl(),
   {
     ...options,
     method: 'GET'

@@ -98,7 +98,7 @@ def test_a_summary_is_proposed_cited_sealed_and_saved_once_approved(
         with engine.connect() as connection:
             actions = list(
                 connection.execute(
-                    text("SELECT action FROM audit_entry WHERE target_id = :id ORDER BY chain_seq"),
+                    text("SELECT action FROM audit_entry WHERE target_id = :id ORDER BY seq"),
                     {"id": proposal["id"]},
                 ).scalars()
             )

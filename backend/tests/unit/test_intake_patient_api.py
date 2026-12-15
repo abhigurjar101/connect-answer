@@ -8,6 +8,7 @@ import io
 from datetime import timedelta
 from typing import Annotated, Any
 
+import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -38,6 +39,9 @@ from connect.modules.workqueue.tests.fakes import FixedMembers, MemoryWorkStore
 from connect.platform.auth.dependencies import get_principal
 from connect.platform.auth.principal import Principal
 from connect.platform.config.settings import Settings
+
+# The caller holds every permission: these tests are about the routes, not the catalog.
+pytestmark = pytest.mark.usefixtures("every_permission")
 
 DOB = "03/04/1957"
 # Intake's desk here is in memory with its own orders; the runtime only needs the port.
@@ -81,7 +85,7 @@ def _client() -> tuple[TestClient, World]:
         verify_link=lambda message, signature: signature == _sign(message),
     )
     principal = Principal(
-        user_id=USER, email="staff@example.test", kind="staff", tenant_ids=frozenset()
+        user_id=USER, email="member@example.test", kind="client", tenant_ids=frozenset({TENANT})
     )
     client = ClientIntake(
         tenant_id=TENANT,

@@ -45,8 +45,8 @@ from connect.platform.security.policies import require_tenant_access
 router = APIRouter(prefix="/tenants/{tenant_id}/api-accounts", tags=["integration accounts"])
 token_router = APIRouter(prefix="/partner", tags=["partner api"])
 
-SEE = needs(ORGANIZATION_API_ACCOUNTS, Level.READ)
-CHANGE = needs(ORGANIZATION_API_ACCOUNTS, Level.WRITE)
+SEE = needs(ORGANIZATION_API_ACCOUNTS, Level.READ, staff=True)
+CHANGE = needs(ORGANIZATION_API_ACCOUNTS, Level.WRITE, staff=True)
 
 
 @dataclass(frozen=True, slots=True)

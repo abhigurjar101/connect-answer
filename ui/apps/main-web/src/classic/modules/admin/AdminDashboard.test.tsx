@@ -17,12 +17,16 @@ vi.mock("../../../features/workspace/api", async (original) => ({
 }));
 
 import { ApiError } from "../../../lib/api";
+import { stubAccess } from "../patients-orders/shared/accessStub";
 import { AdminDashboardPage } from "./AdminDashboardPage";
 import { ADMIN_CARDS } from "./dashboard";
 import adminModule from "./index";
 import { showAdmin } from "./testing";
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("the classic Admin dashboard", () => {
   it("shows the old setup cards and their pages in the old order", async () => {
@@ -49,25 +53,16 @@ describe("the classic Admin dashboard", () => {
   });
 
   it("hides the pages the person is known to lack, and a card left empty", async () => {
-    const features = [
-      {
-        code: "people",
-        name: "People",
-        functionalities: [
-          { code: "organization.people", name: "People", from_role: "deny", on_person: null, effective: "deny" },
-          { code: "power", name: "x", from_role: "write", on_person: null, effective: "write" },
-          { code: "reporting.see", name: "Reports", from_role: "deny", on_person: null, effective: "deny" },
-        ],
-      },
-    ];
-    data.fetchPersonAccess.mockResolvedValue({ user_id: "u1", features });
+    // `/auth/me/access` lists what the person holds; organization.people and reporting.see
+    // are absent, so they are denied.
+    const fetched = stubAccess({ power: "write" });
     showAdmin(<AdminDashboardPage />);
     await screen.findByRole("region", { name: "Super Admin Function" });
     await waitFor(() => expect(screen.queryByRole("link", { name: "User & Permission" })).toBeNull(), {
       timeout: 5000,
     });
-    expect(data.fetchPersonAccess).toHaveBeenCalledWith("t1", "u1");
-    // Every Tenant Setup and Power BI page needs a permission the sheet denies.
+    expect(fetched.mock.calls.some(([input]) => String(input).includes("/auth/me/access"))).toBe(true);
+    // Every Tenant Setup and Power BI page needs a permission the snapshot does not hold.
     expect(screen.queryByRole("region", { name: "Tenant Setup" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Power BI Config" })).toBeNull();
     expect(screen.getByRole("link", { name: "Job" })).toBeTruthy();

@@ -68,7 +68,7 @@ async def test_adding_and_removing_a_passkey(
     assert api.delete(f"/api/v1/auth/passkeys/{added['id']}", headers=HEADERS).status_code == 404
     async with tenant_dbs.session(TENANT, admin=True) as session:
         actions = (
-            (await session.execute(text("SELECT action FROM audit_entry ORDER BY chain_seq")))
+            (await session.execute(text("SELECT action FROM audit_entry ORDER BY seq")))
             .scalars()
             .all()
         )

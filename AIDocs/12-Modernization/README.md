@@ -14,6 +14,8 @@ Start with [decisions.md](./decisions.md). It records what is decided and what i
 |---|---|
 | [expectations.md](./expectations.md) | What the owner, clients and team expect from the new platform, and the old system's pain points it must fix |
 | [capability-checklist.md](./capability-checklist.md) | What a modern DME platform needs beyond what clients asked: 52 capabilities in must, should and good tiers, with old and new status, timing and sources; 11 marked "design now" |
+| [base-infra-plan.md](./base-infra-plan.md) | The 36 base platform building blocks (events, audit, permissions, alerts, AI, meters, archive and more), ranked P0–P2 and mapped to blueprint decisions |
+| [ocr/](./ocr/README.md) | Document reading (OCR) for fax intake: the agreed engine and pipeline, page routing, engines compared, industry research and the January benchmark |
 | [decisions.md](./decisions.md) | Decision log: taken, open, and who decides |
 | [reviews/2026-12-12-code-review.md](./reviews/2026-12-12-code-review.md) | First full review of the new code: platform, intake, UI, security, rules parity, demo readiness |
 | [reviews/2026-12-13-migration-carryover.md](./reviews/2026-12-13-migration-carryover.md) | Whether old bugs and old design came across in the C# to Python and Angular to React conversion: 135 old defects checked, 14 new defects, what to fix and guardrails |

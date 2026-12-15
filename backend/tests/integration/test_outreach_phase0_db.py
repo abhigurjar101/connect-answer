@@ -202,7 +202,7 @@ async def test_audit_entries_are_kept_without_lead_details(
             await session.execute(
                 text(
                     "SELECT action, actor_id, detail::text AS detail FROM audit_entry"
-                    " WHERE action LIKE 'outreach.%' ORDER BY chain_seq"
+                    " WHERE action LIKE 'outreach.%' ORDER BY seq"
                 )
             )
         ).all()

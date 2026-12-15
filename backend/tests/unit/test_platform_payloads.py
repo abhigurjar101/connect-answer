@@ -42,6 +42,7 @@ REVIEWED = {
     "dead_letter.payload": "a platform event: ids and codes only",
     "messaging_outbox.payload": "a platform event: ids and codes only",
     "ai_model_price.note": "staff's note on a model price",
+    "ai_usage_call.prompt_version": "a prompt version label (D45), never prompt text",
     "eligibility_payer_catalogue.name": "a payer's name",
     "knowledge_items.body": "a public coverage policy's fields",
     "knowledge_items.text": "a public coverage policy",

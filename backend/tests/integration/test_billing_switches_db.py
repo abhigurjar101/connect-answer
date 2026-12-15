@@ -99,7 +99,7 @@ async def test_switches_are_kept_previewed_audited_and_proof_and_unknown_hold(
             await session.execute(
                 text(
                     "SELECT target_id FROM audit_entry WHERE action = 'billing.switches.switched'"
-                    " ORDER BY chain_seq"
+                    " ORDER BY seq"
                 )
             )
         ).scalars()

@@ -297,7 +297,7 @@ async def test_campaign_audit_entries_hold_no_lead_details(
             await session.execute(
                 text(
                     "SELECT action, detail::text AS detail FROM audit_entry"
-                    " WHERE action LIKE 'outreach.campaign.%' ORDER BY chain_seq"
+                    " WHERE action LIKE 'outreach.campaign.%' ORDER BY seq"
                 )
             )
         ).all()

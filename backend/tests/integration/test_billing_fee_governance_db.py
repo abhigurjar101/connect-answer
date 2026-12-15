@@ -145,7 +145,7 @@ async def test_decisions_are_kept_and_the_switch_is_audited(rig: Rig) -> None:
                 await session.execute(text(statement))
             await session.rollback()
         actions = (
-            (await session.execute(text("SELECT action FROM audit_entry ORDER BY chain_seq")))
+            (await session.execute(text("SELECT action FROM audit_entry ORDER BY seq")))
             .scalars()
             .all()
         )

@@ -187,3 +187,17 @@ async def app_session(
         await session.rollback()
         await session.close()
         await engine.dispose()
+
+
+@pytest.fixture
+def every_permission(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For HTTP tests with no tenant database: the caller holds every functionality at
+    write, so the route's own logic is what the test exercises. The permission rule has its
+    own tests (`tests/invariants`)."""
+    from connect.platform.auth import permissions
+    from connect.platform.security.catalog import FUNCTIONALITIES, Level
+
+    async def full(*_args: object, **_kwargs: object) -> dict[str, Level]:
+        return dict.fromkeys(FUNCTIONALITIES, Level.WRITE)
+
+    monkeypatch.setattr(permissions, "request_snapshot", full)

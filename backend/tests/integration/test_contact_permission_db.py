@@ -165,7 +165,7 @@ class Rig:
             with engine.connect() as connection:
                 return list(
                     connection.execute(
-                        text("SELECT action FROM audit_entry ORDER BY chain_seq")
+                        text("SELECT action FROM audit_entry ORDER BY seq")
                     ).scalars()
                 )
         finally:

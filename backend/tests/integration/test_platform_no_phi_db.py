@@ -56,6 +56,8 @@ REVIEWED: dict[str, str] = {
     "knowledge_sources.licence_note": "the licence of public content",
     # Reference lists and staff settings.
     "ai_model_price.note": "staff's note on a model price",
+    "ai_usage_call.prompt_version": "a prompt version label (D45), never prompt text",
+    "ai_feature_switch.reason": "why staff switched an AI feature off (D46)",
     "eligibility_payer_catalogue.name": "a payer's name",
     "loader_saved_mappings.name": "the name staff gave a column mapping",
     "platform_app_versions.message": "the update message a phone app shows",

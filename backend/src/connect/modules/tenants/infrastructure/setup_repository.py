@@ -29,6 +29,7 @@ from connect.modules.tenants.infrastructure.models import (
     TenantRow,
 )
 from connect.modules.tenants.infrastructure.repository import to_membership, to_tenant
+from connect.platform.cache import SESSION, note_change
 from connect.platform.common.errors import ConflictError
 from connect.platform.common.time import utcnow
 from connect.platform.persistence.field_keys import field_cipher
@@ -383,6 +384,7 @@ class SqlMemberStore:
             .where(MembershipRow.tenant_id == tenant_id, MembershipRow.user_id == user_id)
             .values(role=role)
         )
+        note_change(self._session, SESSION, str(user_id))
 
     async def remove(self, tenant_id: UUID, user_id: UUID) -> None:
         await self._session.execute(
@@ -390,6 +392,7 @@ class SqlMemberStore:
                 MembershipRow.tenant_id == tenant_id, MembershipRow.user_id == user_id
             )
         )
+        note_change(self._session, SESSION, str(user_id))
 
 
 class SqlInvitationStore:

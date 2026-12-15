@@ -68,15 +68,28 @@ class LimitGate(Protocol):
         AI work. Must not raise: when unsure, it answers False."""
         ...
 
+    def switched_off(self, tenant_id: UUID | None, feature: str) -> bool:
+        """Whether staff turned this feature off for the organization or for every
+        organization (D46). Must not raise: when unsure, it answers False."""
+        ...
+
 
 class NoLimits:
     def holds_new_work(self, tenant_id: UUID) -> bool:
+        return False
+
+    def switched_off(self, tenant_id: UUID | None, feature: str) -> bool:
         return False
 
 
 class AiLimitReached(LlmError):
     """The organization's monthly AI limit is reached and a person chose to hold new work.
     The caller treats it as any model that cannot answer: the work goes to a person."""
+
+
+class AiFeatureSwitchedOff(LlmError):
+    """Staff turned this AI feature off (D46). Like `AiLimitReached`, the caller treats it
+    as a model that cannot answer: the work goes to a person."""
 
 
 class MeteredConversation:
@@ -115,6 +128,7 @@ class MeteredLanguageModel:
         employee: str,
         feature: str,
         model_name: str = "",
+        prompt_version: str = "",
         gate: LimitGate | None = None,
         now: Callable[[], datetime] = utcnow,
     ) -> None:
@@ -124,6 +138,7 @@ class MeteredLanguageModel:
         self._employee = employee
         self._feature = feature
         self._model_name = model_name
+        self._prompt_version = prompt_version
         self._gate = gate or NoLimits()
         self._now = now
 
@@ -139,6 +154,9 @@ class MeteredLanguageModel:
         messages: Sequence[LlmMessage],
     ) -> LlmConversation:
         tenant_id = current_tenant()
+        if self._gate.switched_off(tenant_id, self._feature):
+            log.info("ai_feature.switched_off", feature=self._feature, employee=self._employee)
+            raise AiFeatureSwitchedOff(f"the AI feature {self._feature!r} is switched off")
         if tenant_id is not None and self._gate.holds_new_work(tenant_id):
             log.info("ai_usage.new_work_held", tenant_id=str(tenant_id), employee=self._employee)
             raise AiLimitReached("the organization's monthly AI limit is reached")
@@ -160,6 +178,7 @@ class MeteredLanguageModel:
             cached_tokens=min(usage.cached_tokens, usage.input_tokens) if usage else 0,
             outcome=_OUTCOMES.get(end.stop_reason, "answered") if end is not None else "failed",
             measured=usage is not None,
+            prompt_version=self._prompt_version,
         )
         try:
             self._recorder.record(call)

@@ -20,7 +20,7 @@ Every developer on this repo runs Claude Code with the same skills, agents, hook
 
    It adds the plugin marketplaces, installs every plugin listed in `.claude/settings.json`, installs the Python and TypeScript language servers, and ends with `check-claude.ps1`. The list and the reasons are in `.claude/skills/THIRD_PARTY.md`.
 
-4. Open Claude Code in the repo folder and **trust the folder** (restart it if it was open). Ask "what skills do you have?" You should see the factory skills (verify, deliver-change, fix-bug, add-migration, add-module, ai-behaviour-change, invariant-scenario, factory-grow), the vendored skills (python-testing, react-testing, react-best-practices, postgres-best-practices, healthcare-phi-compliance, hipaa-compliance) and plugin skills such as `superpowers:*`, `healthcare:*`, `ponytail` and `document-skills:pdf`.
+4. Open Claude Code in the repo folder and **trust the folder** (restart it if it was open). Ask "what skills do you have?" You should see the factory skills (verify, deliver-change, fix-bug, add-migration, add-module, ai-behaviour-change, invariant-scenario, deep-research, factory-grow), the vendored skills (python-testing, react-testing, react-best-practices, postgres-best-practices, healthcare-phi-compliance, hipaa-compliance) and plugin skills such as `superpowers:*`, `healthcare:*`, `ponytail` and `document-skills:pdf`.
 5. Read `AGENTS.md`, then `AIDocs/factory/connect-answer-ai-factory.md` for how lanes, roles and the verify gate work.
 
 ## 2. What the team shares (committed, reviewed by PR)

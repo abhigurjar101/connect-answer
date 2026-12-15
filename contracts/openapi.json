@@ -112,7 +112,7 @@
           "auth"
         ],
         "summary": "Me",
-        "description": "The signed-in person and their organization, from the platform access token the BFF\nsends. The token is bound to one organization (D30). 401 without one.",
+        "description": "The signed-in person and their organization. 401 without a platform token.",
         "operationId": "me_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -121,6 +121,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me/access": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "My Access",
+        "description": "What the signed-in person may do in their organization: every functionality they hold\nat read or write, decided by the same rule as every route check (D49). The UI hides what\nis absent; the API still checks every call. 401 without a platform token.",
+        "operationId": "my_access_api_v1_auth_me_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessResponse"
                 }
               }
             }
@@ -1038,7 +1060,8 @@
         },
         "x-required-permission": {
           "code": "organization.sign_in",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -1094,7 +1117,8 @@
         },
         "x-required-permission": {
           "code": "organization.sign_in",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1141,7 +1165,8 @@
         },
         "x-required-permission": {
           "code": "organization.sign_in",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -1197,7 +1222,8 @@
         },
         "x-required-permission": {
           "code": "organization.sign_in",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1249,7 +1275,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1300,7 +1327,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1505,7 +1533,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "post": {
@@ -1560,7 +1589,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1617,7 +1647,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -1683,7 +1714,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1741,7 +1773,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1798,7 +1831,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1865,7 +1899,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       },
       "delete": {
@@ -1930,7 +1965,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -1982,7 +2018,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2039,7 +2076,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2097,7 +2135,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -2154,7 +2193,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -2210,7 +2250,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -2268,7 +2309,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -2359,7 +2401,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2406,7 +2449,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -2462,7 +2506,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -2682,7 +2727,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2729,7 +2775,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2777,7 +2824,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2834,7 +2882,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2903,7 +2952,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -2971,7 +3021,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3027,7 +3078,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3075,7 +3127,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3122,7 +3175,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -3178,7 +3232,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3226,7 +3281,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -3294,7 +3350,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3361,7 +3418,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3428,7 +3486,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3479,7 +3538,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "post": {
@@ -3534,7 +3594,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3601,7 +3662,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       },
       "delete": {
@@ -3649,7 +3711,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3707,7 +3770,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3764,7 +3828,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3811,7 +3876,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -3868,7 +3934,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -3916,7 +3983,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -3974,7 +4042,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -4039,7 +4108,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4097,7 +4167,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4154,7 +4225,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4211,7 +4283,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4278,7 +4351,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       },
       "delete": {
@@ -4333,7 +4407,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4391,7 +4466,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -4468,7 +4544,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       },
       "delete": {
@@ -4533,7 +4610,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4585,7 +4663,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "post": {
@@ -4641,7 +4720,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4698,7 +4778,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -4762,7 +4843,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       },
       "delete": {
@@ -4810,7 +4892,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -4886,7 +4969,8 @@
         },
         "x-required-permission": {
           "code": "organization.people",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -7970,7 +8054,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -8025,7 +8110,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8076,7 +8162,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "post": {
@@ -8131,7 +8218,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8197,7 +8285,8 @@
         },
         "x-required-permission": {
           "code": "organization.setup",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8244,7 +8333,8 @@
         },
         "x-required-permission": {
           "code": "organization.api_accounts",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "post": {
@@ -8299,7 +8389,8 @@
         },
         "x-required-permission": {
           "code": "organization.api_accounts",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8366,7 +8457,8 @@
         },
         "x-required-permission": {
           "code": "organization.api_accounts",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8433,7 +8525,8 @@
         },
         "x-required-permission": {
           "code": "organization.api_accounts",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8490,7 +8583,8 @@
         },
         "x-required-permission": {
           "code": "organization.api_accounts",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -8655,7 +8749,8 @@
         },
         "x-required-permission": {
           "code": "organization.audit",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -8810,7 +8905,8 @@
         },
         "x-required-permission": {
           "code": "organization.audit",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -8820,7 +8916,7 @@
           "audit trail"
         ],
         "summary": "Verify Audit Log",
-        "description": "Recompute every link of the hash chain: a changed or removed entry shows.",
+        "description": "Recompute every link of the hash chain of entries made before t_0116: a changed or\nremoved one shows. Later entries are not chained; sealing them is audit step 2.",
         "operationId": "verify_audit_log_api_v1_tenants__tenant_id__audit_log_verify_post",
         "parameters": [
           {
@@ -8858,7 +8954,8 @@
         },
         "x-required-permission": {
           "code": "organization.audit",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       }
     },
@@ -8905,7 +9002,8 @@
         },
         "x-required-permission": {
           "code": "organization.audit",
-          "level": "read"
+          "level": "read",
+          "staff": true
         }
       },
       "put": {
@@ -8960,7 +9058,8 @@
         },
         "x-required-permission": {
           "code": "organization.audit",
-          "level": "write"
+          "level": "write",
+          "staff": true
         }
       }
     },
@@ -128815,6 +128914,43 @@
         },
         "type": "object",
         "title": "AcceptedResponse"
+      },
+      "AccessResponse": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "permissions": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write"
+              ]
+            },
+            "type": "object",
+            "title": "Permissions"
+          },
+          "refresh_seconds": {
+            "type": "integer",
+            "title": "Refresh Seconds",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "role",
+          "permissions"
+        ],
+        "title": "AccessResponse",
+        "description": "The signed-in person's access snapshot (D49): codes held at read or write. A code that\nis absent is denied."
       },
       "AccountModel": {
         "properties": {
