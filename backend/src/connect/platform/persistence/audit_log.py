@@ -1,9 +1,11 @@
-"""Reading and writing the organization's audit log (t_0004, `connect.platform.audit`).
+"""Reading and writing the organization's audit log (t_0116, `connect.platform.audit`).
 
-`SqlAuditLog.record` adds an entry; the database's trigger gives it its place and hash.
-`verify_chain` reads the log back and recomputes every hash in Python from the columns,
-without the database's own functions, so a rewritten row, a removed row or a replaced
-function all show up as a break.
+`SqlAuditLog.record` adds an entry to `audit_entry`: a plain insert, no lock and no chain per
+row, so writers never wait for each other. Sealing the new entries comes in step 2 of the
+audit design. `verify_chain` checks the frozen hash chain of the entries written before
+t_0116 (`audit_entry_v1`): it recomputes every hash in Python from the columns, without the
+database's own functions, so a rewritten row, a removed row or a replaced function all show
+up as a break.
 """
 
 from __future__ import annotations
@@ -12,18 +14,19 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.audit import GENESIS, AuditRecord, ChainReport, canonical, entry_hash
+from connect.platform.common.ids import new_id
 
 _BATCH = 1000
 
 _INSERT = text(
-    "INSERT INTO audit_entry (actor_kind, actor_id, action, target_type, target_id, detail)"
-    " VALUES (:kind, :actor, :action, :ttype, :tid, CAST(:detail AS jsonb))"
-    " RETURNING chain_seq"
+    "INSERT INTO audit_entry (id, actor_kind, actor_id, action, target_type, target_id, detail)"
+    " VALUES (:id, :kind, :actor, :action, :ttype, :tid, CAST(:detail AS jsonb))"
+    " RETURNING seq"
 )
 # detail::text is the database's own rendering of the jsonb, which is what was hashed.
 _READ = text(
     "SELECT chain_seq, occurred_at, actor_kind, actor_id, action, target_type, target_id,"
-    " detail::text AS detail_text, prev_hash, entry_hash FROM audit_entry"
+    " detail::text AS detail_text, prev_hash, entry_hash FROM audit_entry_v1"
     " WHERE chain_seq > :after ORDER BY chain_seq LIMIT :limit"
 )
 
@@ -36,10 +39,11 @@ class SqlAuditLog:
         await self.append(entry)
 
     async def append(self, entry: AuditRecord) -> int:
-        """Add one entry in the session's transaction. Returns its place in the chain."""
+        """Add one entry in the session's transaction. Returns its `seq` (display order)."""
         result = await self._session.execute(
             _INSERT,
             {
+                "id": new_id(),
                 "kind": entry.actor_kind,
                 "actor": entry.actor_id,
                 "action": entry.action,
@@ -52,7 +56,7 @@ class SqlAuditLog:
 
 
 async def verify_chain(session: AsyncSession) -> ChainReport:
-    """Walk the whole log in order and recompute every link."""
+    """Walk the frozen log (`audit_entry_v1`) in order and recompute every link."""
     expected = 1
     previous = GENESIS
     while True:

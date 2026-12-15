@@ -388,7 +388,7 @@ def _opened(tenant_dbs: TenantDatabases) -> list[tuple[Any, ...]]:
         rows = connection.execute(
             text(
                 "SELECT actor_id, target_type, target_id, detail->>'version', detail->>'via'"
-                " FROM audit_entry WHERE action = 'documents.original_opened' ORDER BY chain_seq"
+                " FROM audit_entry WHERE action = 'documents.original_opened' ORDER BY seq"
             )
         ).all()
     engine.dispose()

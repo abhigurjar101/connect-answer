@@ -317,6 +317,18 @@ class Fleet:
         try:
             with engine.connect() as connection:
                 app, worker, ro = (role_name(key, item) for item in ("app", "worker", "ro"))
+                # The audit log's monthly partitions, always 12 months ahead (t_0116).
+                connection.exec_driver_sql("SELECT audit_entry_ensure_partitions(12)")
+                audit = ", ".join(
+                    [
+                        "audit_entry",
+                        "audit_entry_v1",
+                        *connection.exec_driver_sql(
+                            "SELECT inhrelid::regclass::text FROM pg_inherits"
+                            " WHERE inhparent = 'audit_entry'::regclass"
+                        ).scalars(),
+                    ]
+                )
                 statements = [
                     "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
                     f"GRANT USAGE ON SCHEMA public TO {app}, {worker}, {ro}",
@@ -331,8 +343,10 @@ class Fleet:
                     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO {ro}",
                     # The alembic version table is the migrate role's alone.
                     f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {app}, {worker}",
-                    # The audit log is insert-only (t_0004; triggers refuse changes as well).
-                    f"REVOKE UPDATE, DELETE, TRUNCATE ON audit_entry FROM {app}, {worker}",
+                    # The audit log is insert-only, on every partition, and its frozen first
+                    # table takes nothing (t_0004, t_0116; triggers refuse changes as well).
+                    f"REVOKE UPDATE, DELETE, TRUNCATE ON {audit} FROM {app}, {worker}",
+                    f"REVOKE INSERT ON audit_entry_v1 FROM {app}, {worker}",
                 ]
                 for statement in statements:
                     connection.exec_driver_sql(statement)

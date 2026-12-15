@@ -88,7 +88,7 @@ def test_a_stage_rule_prepares_a_note_a_member_sends(rig: Rig, tenant_dbs: Tenan
             connection.execute(
                 text(
                     "SELECT action FROM audit_entry WHERE target_type IN"
-                    " ('workflow_instance', 'workflow_stage_message') ORDER BY chain_seq"
+                    " ('workflow_instance', 'workflow_stage_message') ORDER BY seq"
                 )
             ).scalars()
         )

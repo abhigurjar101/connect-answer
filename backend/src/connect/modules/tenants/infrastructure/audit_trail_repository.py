@@ -109,15 +109,15 @@ class SqlAuditTrailStore:
         ).scalar_one()
         found = await self._session.execute(
             text(
-                "SELECT chain_seq, occurred_at, actor_kind, actor_id, action, target_type, "
+                "SELECT seq, occurred_at, actor_kind, actor_id, action, target_type, "
                 f"target_id, detail::text AS detail FROM audit_entry WHERE {clause} "
-                "ORDER BY chain_seq DESC LIMIT :limit OFFSET :offset"
+                "ORDER BY seq DESC LIMIT :limit OFFSET :offset"
             ),
             values,
         )
         rows = [
             LogRow(
-                seq=int(row.chain_seq),
+                seq=int(row.seq),
                 occurred_at=row.occurred_at,
                 actor_kind=row.actor_kind,
                 actor_id=row.actor_id,

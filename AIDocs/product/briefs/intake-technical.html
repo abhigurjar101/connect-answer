@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect Answer AI — Omnichannel Intake Architecture &amp; Codebase Verification (Developer Brief)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#fbfbf2,#0c1a22);
+  --bg2:light-dark(#f1f3e7,#09141a);
+  --ink:light-dark(#12232d,#e8f0f3);
+  --soft:light-dark(#485a64,#a2b8c2);
+  --sea:light-dark(#bfe3ee,#153546);
+  --sea2:light-dark(#e3f2f6,#102633);
+  --sea-ink:light-dark(#0b4c63,#7ed3ec);
+  --brown:light-dark(#a8551b,#e69d64);
+  --brown-bg:light-dark(#fdf1e7,#2b1c12);
+  --mag:light-dark(#c91275,#ff66b2);
+  --mag-bg:light-dark(#fceaf3,#2e1223);
+  --ok:light-dark(#166947,#5cd6a0);
+  --ok-bg:light-dark(#e4f5ed,#112b21);
+  --line:light-dark(#d5d9ca,#223d4a);
+  --card:light-dark(#ffffff,#10232d);
+  --code-bg:light-dark(#eef2f4,#081218);
+  --shadow:0 8px 24px light-dark(rgba(18,35,45,.06),rgba(0,0,0,.3));
+}
+html[data-theme="light"]{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15.5px/1.56 "Overpass",system-ui,sans-serif}
+code,.mono{font-family:"Overpass Mono",monospace;font-size:.86em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{margin:10px 0 0;padding:13px 15px;border-radius:10px;background:var(--code-bg);border:1px solid var(--line);overflow-x:auto;font:500 12.5px/1.5 "Overpass Mono",monospace;color:var(--ink)}
+pre code{background:none;padding:0}
+.band{padding:44px 24px;border-bottom:1px solid var(--line)}
+.alt{background:var(--sea2)}
+.sub{background:var(--bg2)}
+.in{max-width:1220px;margin:0 auto}
+.topbar{position:sticky;top:0;z-index:30;background:color-mix(in oklab,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 24px}
+.topbar-in{max-width:1220px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.navlinks{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
+.navlinks a{white-space:nowrap;padding:6px 10px;border-radius:999px;border:1px solid transparent;color:var(--soft);text-decoration:none;font-weight:600;font-size:12.5px}
+.navlinks a:hover{border-color:var(--line);background:var(--card);color:var(--ink)}
+.toggles{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.tbtn{cursor:pointer;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--soft);font:600 12px "Overpass",sans-serif}
+.tbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--sea-ink);margin:0 0 10px}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--mag)}
+h1{font-size:clamp(26px,3.3vw,40px);line-height:1.12;margin:0 0 12px;letter-spacing:-.02em}
+h2{font-size:clamp(21px,2.4vw,29px);line-height:1.2;margin:0 0 8px;letter-spacing:-.015em}
+h3{font-size:16.5px;line-height:1.3;margin:0 0 6px}
+.lede{font-size:17px;color:var(--soft);max-width:74ch;margin:0 0 18px}
+.sublede{color:var(--soft);max-width:78ch;margin:0 0 22px;font-size:15px}
+.callout{border-left:4px solid var(--sea-ink);padding:13px 17px;background:var(--card);border-radius:0 10px 10px 0;box-shadow:var(--shadow);margin:14px 0 22px;font-size:14.5px}
+.callout.warn{border-left-color:var(--mag)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:var(--shadow)}
+.card p{margin:6px 0 0;color:var(--soft);font-size:14px}
+.card ul{margin:8px 0 0;padding-left:18px;color:var(--soft);font-size:14px}
+.card li+li{margin-top:5px}
+.card li b{color:var(--ink)}
+.svgwrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);overflow-x:auto;margin-bottom:20px}
+.svgcap{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;font-size:12.5px;color:var(--soft)}
+.svgcap b{color:var(--ink);font-size:13.5px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.sea{background:var(--sea);color:var(--sea-ink)}
+.pill.warn{background:var(--brown-bg);color:var(--brown)}
+.pill.mag{background:var(--mag-bg);color:var(--mag)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}
+.fbtn{cursor:pointer;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--soft);font:700 12.5px "Overpass",sans-serif}
+.fbtn.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--sea2);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);font-weight:800}
+tr:last-child td{border-bottom:0}
+tr.hidden{display:none}
+.chklist{display:grid;gap:9px}
+.chk{display:flex;gap:11px;align-items:flex-start;padding:11px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:13.8px}
+.chk input{margin-top:3px;accent-color:var(--ok);width:16px;height:16px;flex-shrink:0}
+.chk.done{opacity:.68;background:var(--ok-bg);border-color:var(--ok)}
+footer{padding:26px 24px;font-size:13px;color:var(--soft);text-align:center}
+@media(max-width:960px){.grid2,.grid3{grid-template-columns:1fr}}
+@media print{.topbar,.toggles{display:none}.band{padding:22px 0;break-inside:avoid}tr.hidden{display:table-row}}
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="topbar-in">
+    <div class="navlinks">
+      <a href="#topology">1. Host &amp; Port Topology</a>
+      <a href="#audit">2. 15-Stage Code Audit</a>
+      <a href="#evidence">3. Dual Evidence &amp; Autopilot</a>
+      <a href="#omnichannel">4. Omnichannel &amp; Voice/SIP</a>
+      <a href="#schema">5. Schema &amp; Adherence Loop</a>
+      <a href="#competitors">6. Competitor Stack Audit</a>
+      <a href="#verify">7. Dev Verification</a>
+      <a href="intake-overview.html" style="color:var(--mag)">&larr; Executive Brief</a>
+    </div>
+    <div class="toggles" aria-label="Theme">
+      <button class="tbtn on" data-set-theme="auto">Auto</button>
+      <button class="tbtn" data-set-theme="light">Light</button>
+      <button class="tbtn" data-set-theme="dark">Dark</button>
+    </div>
+  </div>
+</nav>
+
+<!-- 1. HERO + HOST & PORT TOPOLOGY -->
+<header class="band" id="topology">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Engineering Architecture &amp; Codebase Verification &middot; Dec 2026</p>
+    <h1>Introducing Omnichannel &amp; Autonomous Intake Into Connect Answer AI</h1>
+    <p class="lede">A developer-first blueprint anchored in our actual codebase (<code>backend/src/connect/modules/intake/</code> — 266 files, 76k LOC), <code>AIDocs/12-Modernization/</code> decisions (<code>D-01</code>–<code>D-14</code>), and <code>ocr/design.md</code>. Shows exactly what works today, what breaks under real load, and how omnichannel ingestion, voice/SMS escalation, per-stage Autopilot, and 90-day adherence plug into existing ports without violating module boundaries.</p>
+
+    <div class="callout">
+      <b>Architectural Invariants (<code>AGENTS.md</code> &amp; <code>D-01 / D-11 / D-13</code>):</b>
+      Domain code never imports FastAPI, SQLAlchemy, or Pydantic. Modules depend on <code>connect.integrations.ports</code> and module ports, wired solely in <code>connect/composition/&lt;module&gt;/</code>. Tenant data is reached exclusively via <code>get_databases(settings).tenant(tenant_id)</code>. Keep working intake rules in place and split the 10,533-line <code>Engine</code> into stage services cleanly behind existing contracts.
+    </div>
+
+    <!-- SVG 1: Host, Composition, Port & Per-Tenant DB Topology -->
+    <div class="svgwrap">
+      <div class="svgcap">
+        <b> Diagram 1 &middot; Runtime Hosts, Module Boundaries, Integration Ports &amp; Per-Tenant Storage</b>
+        <span class="pill sea">Modular Monolith &middot; ADR-002 / ADR-004 / D42</span>
+      </div>
+      <svg viewBox="0 0 1160 440" width="100%" role="img" aria-label="System architecture diagram of hosts, modules, ports, and tenant database">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- Row 1: Process Hosts -->
+        <rect x="12" y="12" width="1136" height="76" rx="10" fill="var(--bg2)" stroke="var(--line)"/>
+        <text x="26" y="31" font-size="11" font-weight="800" fill="var(--soft)">PROCESS HOSTS (backend/src/connect/hosts/*) &mdash; ENTRY POINTS ONLY, WIRED VIA composition/intake/</text>
+
+        <g font-size="11" font-weight="700" fill="var(--ink)">
+          <rect x="26" y="40" width="205" height="38" rx="7" fill="var(--card)" stroke="var(--sea-ink)"/>
+          <text x="128" y="57" text-anchor="middle">connect-api + connect-bff</text>
+          <text x="128" y="71" text-anchor="middle" font-size="9.5" font-weight="400" fill="var(--soft)">UI, Referral Portal OTP, Webhooks</text>
+
+          <rect x="247" y="40" width="215" height="38" rx="7" fill="var(--card)" stroke="var(--sea-ink)"/>
+          <text x="354" y="57" text-anchor="middle">connect-workflow-worker</text>
+          <text x="354" y="71" text-anchor="middle" font-size="9.5" font-weight="400" fill="var(--soft)">Durable stage execution &amp; retries</text>
+
+          <rect x="478" y="40" width="210" height="38" rx="7" fill="var(--card)" stroke="var(--line)"/>
+          <text x="583" y="57" text-anchor="middle">connect-scheduler + outbox</text>
+          <text x="583" y="71" text-anchor="middle" font-size="9.5" font-weight="400" fill="var(--soft)">48h SLA timers, fax/Parachute poll</text>
+
+          <rect x="704" y="40" width="205" height="38" rx="7" fill="var(--card)" stroke="var(--brown)"/>
+          <text x="806" y="57" text-anchor="middle">connect-hl7-listener</text>
+          <text x="806" y="71" text-anchor="middle" font-size="9.5" font-weight="400" fill="var(--soft)">MLLP HL7 v2 / FHIR R4 orders</text>
+
+          <rect x="925" y="40" width="209" height="38" rx="7" fill="var(--card)" stroke="var(--mag)"/>
+          <text x="1029" y="57" text-anchor="middle">Voice / SIP Stream Gateway</text>
+          <text x="1029" y="71" text-anchor="middle" font-size="9.5" font-weight="400" fill="var(--soft)">WebSocket audio &harr; Outbound/Inbound</text>
+        </g>
+
+        <!-- Row 2 Left: External Vendor Ports -->
+        <rect x="12" y="106" width="300" height="320" rx="10" fill="var(--bg2)" stroke="var(--line)"/>
+        <text x="26" y="127" font-size="11" font-weight="800" fill="var(--brown)">connect.integrations.ports + Outside</text>
+
+        <g font-size="10.5" fill="var(--ink)">
+          <rect x="24" y="138" width="276" height="40" rx="6" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="34" y="155" font-weight="700">RoutedDocumentReader (ocr/design.md)</text>
+          <text x="34" y="170" font-size="9.5" fill="var(--soft)">PDFium &rarr; Azure DI Read &rarr; Selective Layout</text>
+
+          <rect x="24" y="185" width="276" height="40" rx="6" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="34" y="202" font-weight="700">ModelPageSorter + Dual FieldReader</text>
+          <text x="34" y="217" font-size="9.5" fill="var(--soft)">Words reader + blind PageImageReader (Azure AI)</text>
+
+          <rect x="24" y="232" width="276" height="40" rx="6" fill="var(--card)" stroke="var(--sea-ink)"/>
+          <text x="34" y="249" font-weight="700">Inbound / Outbound Document Channels</text>
+          <text x="34" y="264" font-size="9.5" fill="var(--soft)">M365, eFax, Faxage, Parachute, Email/Paubox</text>
+
+          <rect x="24" y="279" width="276" height="40" rx="6" fill="var(--card)" stroke="var(--sea-ink)"/>
+          <text x="34" y="296" font-weight="700">Payer &amp; Registry Ports</text>
+          <text x="34" y="311" font-size="9.5" fill="var(--soft)">270/271, SameOrSimilar, 278/FHIR PAS, NPPES/LEIE</text>
+
+          <rect x="24" y="326" width="276" height="42" rx="6" fill="var(--card)" stroke="var(--mag)"/>
+          <text x="34" y="343" font-weight="700">SmsChannel + OutboundVoice + InboundVoice</text>
+          <text x="34" y="359" font-size="9.5" fill="var(--soft)">Streaming ASR/TTS + SIP REFER warm transfer</text>
+
+          <rect x="24" y="375" width="276" height="39" rx="6" fill="var(--card)" stroke="var(--brown)"/>
+          <text x="34" y="391" font-weight="700">UsageData + DmeSystem (Overlay Bridge)</text>
+          <text x="34" y="406" font-size="9.5" fill="var(--soft)">AirView / React Health &bull; External EHR handover</text>
+        </g>
+
+        <!-- Row 2 Center: Intake Domain & Stage Services -->
+        <rect x="336" y="106" width="486" height="320" rx="10" fill="var(--sea2)" stroke="var(--sea-ink)" stroke-width="1.6"/>
+        <text x="352" y="127" font-size="11" font-weight="800" fill="var(--sea-ink)">modules/intake (SPLIT ENGINE INTO STAGE SERVICES PER D-13)</text>
+
+        <rect x="350" y="138" width="458" height="62" rx="8" fill="var(--card)" stroke="var(--line)"/>
+        <text x="364" y="157" font-size="11.5" font-weight="800" fill="var(--ink)">Unified Case &amp; Artefact Convergence</text>
+        <text x="364" y="174" font-size="10.2" fill="var(--soft)">SHA-256 + first_pages dedupe &bull; Advisory lock on (tenant, norm_last_name, dob)</text>
+        <text x="364" y="189" font-size="10.2" fill="var(--soft)">48h SLA clock (received_at / due_at) &bull; concurrency_token (409 on stale write)</text>
+
+        <rect x="350" y="210" width="222" height="98" rx="8" fill="var(--card)" stroke="var(--ok)"/>
+        <text x="362" y="229" font-size="11" font-weight="800" fill="var(--ok)">Pure Domain Guards (Zero IO)</text>
+        <text x="362" y="246" font-size="9.8" fill="var(--ink)">&bull; extraction.py:locate() quote check</text>
+        <text x="362" y="261" font-size="9.8" fill="var(--ink)">&bull; confidence.py deterministic tiers</text>
+        <text x="362" y="276" font-size="9.8" fill="var(--ink)">&bull; lcd_seeds.py (6 Medicare LCDs)</text>
+        <text x="362" y="291" font-size="9.8" fill="var(--ink)">&bull; calls.py:supplier_call_check + ID</text>
+
+        <rect x="586" y="210" width="222" height="98" rx="8" fill="var(--card)" stroke="var(--brown)"/>
+        <text x="598" y="229" font-size="11" font-weight="800" fill="var(--brown)">Autopilot &amp; QA Calibration</text>
+        <text x="598" y="246" font-size="9.8" fill="var(--ink)">&bull; Per-stage Shadow|Suggest|Auto</text>
+        <text x="598" y="261" font-size="9.8" fill="var(--ink)">&bull; quality.py:FieldCheck(audit) 5%</text>
+        <text x="598" y="276" font-size="9.8" fill="var(--ink)">&bull; Calibration drift auto-downgrade</text>
+        <text x="598" y="291" font-size="9.8" fill="var(--ink)">&bull; Per-tenant AI kill switch (4.1)</text>
+
+        <rect x="350" y="318" width="458" height="94" rx="8" fill="var(--card)" stroke="var(--line)"/>
+        <text x="364" y="337" font-size="11" font-weight="800" fill="var(--ink)">Outbound Resolution Coordinators + Endpoint Bridge</text>
+        <text x="364" y="355" font-size="10" fill="var(--soft)">1. DoctorChaser (doctor_request.py + SWO/CMN + ReferralPortal magic upload token)</text>
+        <text x="364" y="372" font-size="10" fill="var(--soft)">2. PatientOutreach (ConsentLedger &rarr; Preferred-Hour SMS &rarr; OutboundVoice &rarr; SIP Warm Xfer)</text>
+        <text x="364" y="389" font-size="10" fill="var(--soft)">3. Handover: Native SoR commit OR Endpoint(stop_after) push to Outside.dme</text>
+
+        <!-- Row 2 Right: Peer Modules & Per-Tenant DB -->
+        <rect x="846" y="106" width="302" height="320" rx="10" fill="var(--bg2)" stroke="var(--line)"/>
+        <text x="860" y="127" font-size="11" font-weight="800" fill="var(--ok)">PEER MODULES &amp; TENANT DB (ADR-002)</text>
+
+        <g font-size="10.3" fill="var(--ink)">
+          <rect x="858" y="138" width="278" height="52" rx="7" fill="var(--card)" stroke="var(--line)"/>
+          <text x="870" y="156" font-weight="700">contacts + directory + documents</text>
+          <text x="870" y="172" font-size="9.5" fill="var(--soft)">patient, patient_consent, contact_pref,</text>
+          <text x="870" y="184" font-size="9.5" fill="var(--soft)">physician (PECOS/LEIE), blind indexes</text>
+
+          <rect x="858" y="198" width="278" height="52" rx="7" fill="var(--card)" stroke="var(--line)"/>
+          <text x="870" y="216" font-weight="700">orders + coverage + scheduling</text>
+          <text x="870" y="232" font-size="9.5" fill="var(--soft)">order, order_item, patient_policy,</text>
+          <text x="870" y="244" font-size="9.5" fill="var(--soft)">authorization, conflict-safe slot holds</text>
+
+          <rect x="858" y="258" width="278" height="52" rx="7" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="870" y="276" font-weight="700">compliance + resupply + workqueue</text>
+          <text x="870" y="292" font-size="9.5" fill="var(--soft)">device_usage_daily, 90d LCD monitor,</text>
+          <text x="870" y="304" font-size="9.5" fill="var(--soft)">enrolments, 1-card "Needs You" queue</text>
+
+          <rect x="858" y="320" width="278" height="92" rx="7" fill="var(--ok-bg)" stroke="var(--ok)"/>
+          <text x="870" y="340" font-weight="800" fill="var(--ok)">get_databases(settings).tenant(id)</text>
+          <text x="870" y="357" font-size="9.5" fill="var(--ink)">&bull; Dedicated PostgreSQL DB per tenant</text>
+          <text x="870" y="372" font-size="9.5" fill="var(--ink)">&bull; Per-column PHI sealing + read audit</text>
+          <text x="870" y="387" font-size="9.5" fill="var(--ink)">&bull; Transactional outbox &rarr; worker reactions</text>
+          <text x="870" y="402" font-size="9.5" fill="var(--ink)">&bull; 7-yr Medicare retention &amp; legal hold</text>
+        </g>
+
+        <!-- Connectors -->
+        <g color="var(--sea-ink)">
+          <line x1="312" y1="265" x2="334" y2="265" stroke="currentColor" stroke-width="2.2" marker-end="url(#a1)"/>
+          <line x1="822" y1="265" x2="844" y2="265" stroke="currentColor" stroke-width="2.2" marker-end="url(#a1)"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<!-- 2. CODEBASE AUDIT MATRIX -->
+<section class="band sub" id="audit">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Verified Repository State</p>
+    <h2>15-Stage Pipeline &amp; Seam Audit (What Exists vs. What Must Be Built)</h2>
+    <p class="sublede">Every row below was verified directly against <code>backend/src/connect/modules/intake/</code>, <code>modules/resupply/</code>, and <code>AIDocs/12-Modernization/</code>. Use the filter buttons to isolate built assets, stubbed seams, or defects.</p>
+
+    <div class="filters" role="group" aria-label="Filter codebase audit">
+      <button class="fbtn active" data-filter="all">All (14 Areas)</button>
+      <button class="fbtn" data-filter="built">Built &amp; Tested</button>
+      <button class="fbtn" data-filter="partial">Domain Built / Adapter Pending</button>
+      <button class="fbtn" data-filter="gap">Gap or Defect to Fix</button>
+    </div>
+
+    <table id="audit-table">
+      <thead>
+        <tr>
+          <th>Stage / Capability</th>
+          <th>Status</th>
+          <th>Verified Repo Files</th>
+          <th>What Works Today</th>
+          <th>Required Omnichannel / Modernization Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr data-kind="built">
+          <td><b>Inbound Document &amp; Portal Channels</b></td>
+          <td><span class="pill ok">Built</span></td>
+          <td><code>domain/case.py</code><br><code>domain/connections.py</code><br><code>api/referral_portal_routes.py</code></td>
+          <td><code>FaxSource</code> (<code>email</code>, <code>upload</code>, <code>fax</code>, <code>parachute</code>, <code>typed</code>); SHA-256 + <code>first_pages</code> near-copy dedupe; M365/eFax/Faxage routes; OTP Referral Portal (25 MB upload).</td>
+          <td>Expand to <code>IntakeSource</code> (<code>hl7_v2</code>, <code>fhir_r4</code>, <code>patient_sms</code>, <code>inbound_voice</code>); add passwordless doctor magic-link upload route for chase replies.</td>
+        </tr>
+        <tr data-kind="gap">
+          <td><b>OCR &amp; Word/Checkbox Coordinates</b></td>
+          <td><span class="pill mag">Gap / Upgrade</span></td>
+          <td><code>integrations/documents/azure.py</code><br><code>AIDocs/12-Modernization/ocr/design.md</code></td>
+          <td>Calls Azure DI <code>prebuilt-layout</code> on every page; returns line text + full-line box + min word confidence.</td>
+          <td>Currently <b>drops word boxes, checkboxes (<code>PageMark</code>), and handwriting flag</b>. Implement 7-step <code>RoutedDocumentReader</code> (PDFium triage &rarr; Read &rarr; selective Layout).</td>
+        </tr>
+        <tr data-kind="built">
+          <td><b><code>sort</code> + <code>read</code> Dual-Reader &amp; Quote Gate</b></td>
+          <td><span class="pill ok">Built</span></td>
+          <td><code>application/reader.py</code><br><code>domain/extraction.py</code><br><code>domain/confidence.py</code></td>
+          <td><code>ModelPageSorter</code> + <code>KeywordSorter</code> cross-check; <code>ModelFieldReader</code> + blind <code>PageImageReader</code>; rejects <code>quote_not_on_page</code>; deterministic <code>Confidence</code> (<code>0.60</code>/<code>0.80</code>).</td>
+          <td>Upgrade <code>locate()</code> to match word-level spans and preserve <code>PageImageReader</code> reading as a visible review alternative when OCR misreads handwriting.</td>
+        </tr>
+        <tr data-kind="gap">
+          <td><b><code>patient</code> + <code>order</code> Concurrency &amp; Lock</b></td>
+          <td><span class="pill mag">Defect / Gap</span></td>
+          <td><code>infrastructure/repository.py:1701</code><br><code>12-Modernization/decisions.md</code> (<code>D-02</code>)</td>
+          <td>Fuzzy matching, candidate ranking, HCPCS catalog lookup, and ICD-10 checks work; 80% of legacy fields still sit in sealed JSON blobs.</td>
+          <td>Fix unconditional <code>UPDATE</code> (enforce <code>concurrency_token</code> &rarr; HTTP <code>409</code>) and add tenant <code>(norm_last_name, dob)</code> advisory lock (Carry-over #11) so multi-channel arrivals never create duplicate patients.</td>
+        </tr>
+        <tr data-kind="built">
+          <td><b><code>qualify</code> Medicare LCD Rules Engine</b></td>
+          <td><span class="pill ok">Built</span></td>
+          <td><code>domain/lcd_seeds.py</code><br><code>domain/qualification.py</code></td>
+          <td>6 Medicare LCDs seeded (<code>L33370</code> nebulizers, <code>L33718</code> PAP, <code>L33788</code>, <code>L33797</code> wheelchairs, <code>L33820</code> oxygen, <code>L33822</code> CGM) with criterion evaluation.</td>
+          <td>Add PECOS enrollment + OIG LEIE exclusion check on ordering physician (<code>Checklist 1.7</code>) before passing qualification.</td>
+        </tr>
+        <tr data-kind="built">
+          <td><b><code>documents</code> Consolidated Doctor Chaser</b></td>
+          <td><span class="pill ok">Built</span></td>
+          <td><code>domain/doctor_request.py</code><br><code>application/request_forms.py</code></td>
+          <td>Rule-generated <code>RequestLine</code>s (zero LLM hallucination), prefilled SWO/CMN/<code>OrderStatusForm</code>, <code>sent_round</code> idempotency, <code>ReminderPlan</code>, <code>NPI_INTERNAL</code> block.</td>
+          <td>Embed signed QR + magic URL on outbound fax/email cover sheet so clinic uploads/e-signs directly into the open <code>Case</code>.</td>
+        </tr>
+        <tr data-kind="partial">
+          <td><b><code>eligibility</code> + <code>same_similar</code> + <code>authorization</code></b></td>
+          <td><span class="pill warn">Partial</span></td>
+          <td><code>application/ports.py</code><br><code>domain/connections.py</code></td>
+          <td>Clean port contracts (<code>EligibilityCheck</code>, <code>SameOrSimilarCheck</code>, <code>PriorAuthorization</code>) + per-tenant switches with written permission tracking (<code>bonafide_on</code>, <code>mycgs_on</code>, <code>noridian_on</code>).</td>
+          <td>Wire live X12 <code>270/271</code> &amp; <code>278</code> clearinghouse adapters + FHIR R4 Da Vinci CRD/DTR/PAS mapping (<code>Checklist 3.2</code>); keep portal sessions MFA-safe (no stored TOTP secrets).</td>
+        </tr>
+        <tr data-kind="gap">
+          <td><b>Patient Cost Estimate &amp; Medicare ABN (Step 9)</b></td>
+          <td><span class="pill mag">Missing Step</span></td>
+          <td><code>12-Modernization/modules/patient-order-insurance.md</code></td>
+          <td>Co-pay/deductible fields read when present on 271 response, but no patient financial responsibility calculation or ABN workflow exists yet.</td>
+          <td>Build allowable-fee co-pay/deductible calculator + digital SMS/Portal Medicare ABN signature step before setup scheduling.</td>
+        </tr>
+        <tr data-kind="built">
+          <td><b><code>review</code> Calibration &amp; Blind QA Sampling</b></td>
+          <td><span class="pill ok">Built</span></td>
+          <td><code>domain/quality.py</code></td>
+          <td><code>FieldCheck</code> (<code>review</code>, <code>approved</code>, <code>audit</code>), <code>Calibration.changed_percent</code>, and PHI-free <code>label_before</code> reader-hint mining.</td>
+          <td>Wire per-stage <code>Shadow | Suggest | Autopilot</code> config + automatic stage downgrade when <code>audit</code> error rate breaches tenant ceiling.</td>
+        </tr>
+        <tr data-kind="partial">
+          <td><b><code>schedule</code> + Voice AI &amp; Medicare Call Gate</b></td>
+          <td><span class="pill warn">Domain Built</span></td>
+          <td><code>domain/calls.py</code><br><code>application/calls.py</code><br><code>domain/process.py</code></td>
+          <td>3 call purposes (<code>patient_schedule</code>, <code>payer_benefits</code>, <code>payer_auth_status</code>), fixed versioned <code>SCRIPTS</code>, caller-first ID check, verbatim quote verifier, <code>42 U.S.C. 1395m(a)(17)</code> <code>supplier_call_check</code>.</td>
+          <td><code>Outside.voice</code> is currently <code>None</code> and <code>process.py</code> opens a human task. Wire live streaming <code>OutboundVoice</code>, <code>InboundVoice</code>, <code>SmsChannel</code>, and SIP warm transfer.</td>
+        </tr>
+        <tr data-kind="built">
+          <td><b><code>handover</code> + Overlay Entry Bridge (<code>Endpoint</code>)</b></td>
+          <td><span class="pill ok">Built</span></td>
+          <td><code>domain/endpoint.py</code><br><code>application/ports.py:DmeSystem</code></td>
+          <td>Models <code>Endpoint(stop_after, scope, task)</code> so tenants can stop Connect Answer after any stage and push <code>order</code> or <code>patient + documents</code> to an external DME system.</td>
+          <td>Add explicit <b>48h turnaround clock stop</b> (<code>Checklist 2.1</code>) + production Brightree/Bonafide handover adapter for Wedge-1 accounts.</td>
+        </tr>
+        <tr data-kind="partial">
+          <td><b>Post-Order 90-Day CPAP Compliance</b></td>
+          <td><span class="pill warn">Seam Ready</span></td>
+          <td><code>domain/compliance.py</code><br><code>application/ports.py:UsageData</code></td>
+          <td>4 compliance monitors (<code>authorization</code>, <code>prescription</code>, <code>notes</code>, <code>usage</code>) already implemented in domain logic.</td>
+          <td><code>Outside.usage</code> is currently <code>None</code>. Build <code>AirView</code> &amp; <code>React Health</code> daily usage adapters feeding <code>device_usage_daily</code> + adherence coaching triggers.</td>
+        </tr>
+        <tr data-kind="partial">
+          <td><b>Recurring Medicare Resupply</b></td>
+          <td><span class="pill warn">Domain Built</span></td>
+          <td><code>modules/resupply/domain/enrolments.py</code></td>
+          <td>Models <code>Enrolment</code> (<code>active</code>, <code>paused</code>, <code>stopped</code>), <code>EnrolmentItem</code> (<code>not_before</code>), and <code>PrimaryLine</code>.</td>
+          <td>Connect behaviour-timed SMS &rarr; Voice refill campaign enforcing CMS &le;30d contact, &le;10d ship, and stored item-level spoken/tapped confirmation quote.</td>
+        </tr>
+        <tr data-kind="gap">
+          <td><b><code>Engine</code> Monolith Class Size (10,533 LOC)</b></td>
+          <td><span class="pill warn">Jan Refactor</span></td>
+          <td><code>application/engine.py</code><br><code>decisions.md</code> (<code>D-13</code>)</td>
+          <td>Holds all 39 ported legacy business rules and passes existing tests, making immediate December demo safe.</td>
+          <td>Per <code>D-13</code>, split into single-stage application services in January behind existing tests — do not rewrite from scratch.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 3. DUAL EVIDENCE GATE & PER-STAGE AUTOPILOT -->
+<section class="band" id="evidence">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Zero-Hallucination Commit Mechanics</p>
+    <h2>Dual Evidence Gate: How Documents and Voice Share One Deterministic Commit Contract</h2>
+    <p class="sublede">Competitors either block on humans at every stage (Harmony) or let LLMs call write tools directly (risking hallucinated orders). In Connect Answer, <b>LLMs only propose structured candidates + verbatim quotes</b>; pure Python domain functions verify the quote against OCR words or caller transcript turns before any stage can auto-commit.</p>
+
+    <!-- SVG 2: Dual Evidence Gate -->
+    <div class="svgwrap">
+      <div class="svgcap">
+        <b>Diagram 2 &middot; Document Evidence + Conversational Evidence &rarr; Per-Stage Autopilot &amp; Blind Drift Breaker</b>
+        <span class="pill ok">Deterministic Verification in Pure Domain Code</span>
+      </div>
+      <svg viewBox="0 0 1140 370" width="100%" role="img" aria-label="Dual evidence gate and per-stage autopilot diagram">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- Lane A: Document Evidence -->
+        <rect x="12" y="14" width="535" height="162" rx="10" fill="var(--sea2)" stroke="var(--sea-ink)"/>
+        <text x="26" y="35" font-size="11.5" font-weight="800" fill="var(--sea-ink)">PATH A: DOCUMENT EVIDENCE PIPELINE (ocr/design.md + extraction.py)</text>
+
+        <rect x="26" y="48" width="152" height="112" rx="7" fill="var(--card)" stroke="var(--line)"/>
+        <text x="102" y="67" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">1. Routed OCR</text>
+        <text x="102" y="84" text-anchor="middle" font-size="9.5" fill="var(--soft)">0. PDFium text/blank skip</text>
+        <text x="102" y="99" text-anchor="middle" font-size="9.5" fill="var(--soft)">1. Azure DI Read (words)</text>
+        <text x="102" y="114" text-anchor="middle" font-size="9.5" fill="var(--soft)">2. PageSorter kind</text>
+        <text x="102" y="129" text-anchor="middle" font-size="9.5" fill="var(--sea-ink)" font-weight="700">3. Form Layout (PageMark)</text>
+        <text x="102" y="146" text-anchor="middle" font-size="9" fill="var(--soft)">1 coordinate system/page</text>
+
+        <rect x="192" y="48" width="160" height="112" rx="7" fill="var(--card)" stroke="var(--line)"/>
+        <text x="272" y="67" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">2. Dual Blind Readers</text>
+        <text x="272" y="86" text-anchor="middle" font-size="9.5" fill="var(--soft)">ModelFieldReader (words)</text>
+        <text x="272" y="102" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink)">+ PageImageReader (vision)</text>
+        <text x="272" y="118" text-anchor="middle" font-size="9.3" fill="var(--soft)">Image reader never sees</text>
+        <text x="272" y="132" text-anchor="middle" font-size="9.3" fill="var(--soft)">OCR text &rarr; independent</text>
+        <text x="272" y="147" text-anchor="middle" font-size="9.3" fill="var(--brown)">Escalates 1x high-res if miss</text>
+
+        <rect x="366" y="48" width="167" height="112" rx="7" fill="var(--card)" stroke="var(--ok)"/>
+        <text x="449" y="67" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ok)">3. locate() + Confidence</text>
+        <text x="449" y="85" text-anchor="middle" font-size="9.4" fill="var(--ink)">Exact word-box match req'd</text>
+        <text x="449" y="101" text-anchor="middle" font-size="9.4" fill="var(--mag)">&lt;0.60 OCR &rarr; low (force HITL)</text>
+        <text x="449" y="117" text-anchor="middle" font-size="9.4" fill="var(--brown)">&lt;0.80 or 1-reader &rarr; medium</text>
+        <text x="449" y="133" text-anchor="middle" font-size="9.4" fill="var(--ok)" font-weight="700">Dual-agree + &ge;0.80 &rarr; high</text>
+        <text x="449" y="148" text-anchor="middle" font-size="9" fill="var(--soft)">Engine version recorded</text>
+
+        <!-- Lane B: Conversation Evidence -->
+        <rect x="12" y="192" width="535" height="162" rx="10" fill="var(--bg2)" stroke="var(--brown)"/>
+        <text x="26" y="213" font-size="11.5" font-weight="800" fill="var(--brown)">PATH B: CONVERSATIONAL EVIDENCE PIPELINE (domain/calls.py + application/calls.py)</text>
+
+        <rect x="26" y="226" width="152" height="112" rx="7" fill="var(--card)" stroke="var(--line)"/>
+        <text x="102" y="245" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">1. Statutory Pre-Gate</text>
+        <text x="102" y="263" text-anchor="middle" font-size="9.4" fill="var(--soft)">supplier_call_check (1395m)</text>
+        <text x="102" y="279" text-anchor="middle" font-size="9.4" fill="var(--soft)">TCPA per-phone consent</text>
+        <text x="102" y="295" text-anchor="middle" font-size="9.4" fill="var(--soft)">AB 3030 / TRAIGA notice</text>
+        <text x="102" y="311" text-anchor="middle" font-size="9.4" fill="var(--brown)" font-weight="700">Versioned code SCRIPTS</text>
+        <text x="102" y="326" text-anchor="middle" font-size="9" fill="var(--soft)">Zero free-text prompt inject</text>
+
+        <rect x="192" y="226" width="160" height="112" rx="7" fill="var(--card)" stroke="var(--line)"/>
+        <text x="272" y="245" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ink)">2. Zero-PHI ID Check</text>
+        <text x="272" y="263" text-anchor="middle" font-size="9.4" fill="var(--ink)">Bot is NOT given patient PHI</text>
+        <text x="272" y="279" text-anchor="middle" font-size="9.4" fill="var(--soft)">Caller speaks Name + DOB</text>
+        <text x="272" y="295" text-anchor="middle" font-size="9.4" fill="var(--soft)">Code checks identity_matches</text>
+        <text x="272" y="311" text-anchor="middle" font-size="9.4" fill="var(--soft)">+ address_matches</text>
+        <text x="272" y="326" text-anchor="middle" font-size="9" fill="var(--ok)" font-weight="700">Prevents Neru demo PHI leak</text>
+
+        <rect x="366" y="226" width="167" height="112" rx="7" fill="var(--card)" stroke="var(--ok)"/>
+        <text x="449" y="245" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--ok)">3. check_result() Gate</text>
+        <text x="449" y="263" text-anchor="middle" font-size="9.4" fill="var(--ink)">CallReader extracts fields</text>
+        <text x="449" y="279" text-anchor="middle" font-size="9.4" fill="var(--ink)">Code verifies verbatim quote</text>
+        <text x="449" y="295" text-anchor="middle" font-size="9.4" fill="var(--ink)">exists ONLY in caller Turns</text>
+        <text x="449" y="311" text-anchor="middle" font-size="9.4" fill="var(--mag)">Bot's own words rejected!</text>
+        <text x="449" y="326" text-anchor="middle" font-size="9" fill="var(--ok)" font-weight="700">Turn index + audio ref saved</text>
+
+        <!-- Arrows into Right Gate -->
+        <g color="var(--sea-ink)">
+          <line x1="548" y1="104" x2="588" y2="165" stroke="currentColor" stroke-width="2.2" marker-end="url(#a2)"/>
+          <line x1="548" y1="280" x2="588" y2="205" stroke="currentColor" stroke-width="2.2" marker-end="url(#a2)"/>
+        </g>
+
+        <!-- Right: Unified Stage Autopilot & Drift Circuit Breaker -->
+        <rect x="594" y="14" width="534" height="340" rx="12" fill="var(--card)" stroke="var(--line)" stroke-width="1.6"/>
+        <text x="614" y="38" font-size="12" font-weight="800" fill="var(--ink)">UNIFIED STAGE GATE + BLIND CALIBRATION CIRCUIT BREAKER</text>
+
+        <rect x="614" y="54" width="494" height="82" rx="8" fill="var(--bg2)" stroke="var(--line)"/>
+        <text x="628" y="74" font-size="11" font-weight="800" fill="var(--ink)">Tenant Stage Mode Matrix (Configured per Stage &amp; Channel)</text>
+        <text x="628" y="93" font-size="10.2" fill="var(--soft)">&bull; <b>Shadow:</b> Run AI &amp; log predictions; human performs stage; compute precision baseline.</text>
+        <text x="628" y="109" font-size="10.2" fill="var(--soft)">&bull; <b>Suggest:</b> Pre-populate stage + highlight word/turn quote on 1 combined review card.</text>
+        <text x="628" y="125" font-size="10.2" fill="var(--ok)" font-weight="700">&bull; <b>Autopilot:</b> Commit immediately when all stage required fields == high &amp; rules pass.</text>
+
+        <rect x="614" y="150" width="238" height="92" rx="8" fill="var(--ok-bg)" stroke="var(--ok)"/>
+        <text x="733" y="171" text-anchor="middle" font-size="11" font-weight="800" fill="var(--ok)">Autopilot Commit Path</text>
+        <text x="733" y="189" text-anchor="middle" font-size="9.8" fill="var(--ink)">Writes relational row + audit event</text>
+        <text x="733" y="205" text-anchor="middle" font-size="9.8" fill="var(--ink)">Advances Case to next stage</text>
+        <text x="733" y="223" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--ok)">5% routed to Blind Audit Queue</text>
+
+        <rect x="870" y="150" width="238" height="92" rx="8" fill="var(--mag-bg)" stroke="var(--mag)"/>
+        <text x="989" y="171" text-anchor="middle" font-size="11" font-weight="800" fill="var(--mag)">Exception ("Needs You") Path</text>
+        <text x="989" y="189" text-anchor="middle" font-size="9.8" fill="var(--ink)">Single consolidated card per Case</text>
+        <text x="989" y="205" text-anchor="middle" font-size="9.8" fill="var(--ink)">Sorted by 48h SLA breach risk</text>
+        <text x="989" y="223" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--mag)">5% of human approvals audited too!</text>
+
+        <rect x="614" y="256" width="494" height="82" rx="8" fill="var(--brown-bg)" stroke="var(--brown)"/>
+        <text x="628" y="276" font-size="11" font-weight="800" fill="var(--brown)">Closed-Loop Drift Protection (domain/quality.py:Calibration)</text>
+        <text x="628" y="294" font-size="10" fill="var(--ink)">1. Blind reviewer checks AI Autopilot samples AND peer human approvals (Tennr Ground Control lesson).</text>
+        <text x="628" y="310" font-size="10" fill="var(--ink)">2. If rolling <tspan font-family="Overpass Mono">changed_percent</tspan> exceeds threshold (e.g. &gt;2%), stage auto-reverts to <b>Suggest</b> + alerts staff.</text>
+        <text x="628" y="326" font-size="10" fill="var(--ink)">3. PHI-free form labels (<tspan font-family="Overpass Mono">label_before</tspan>) generate candidate reader hints for human approval.</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- 4. OMNICHANNEL INGESTION, LOCKING & VOICE/SIP ARCHITECTURE -->
+<section class="band alt" id="omnichannel">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Omnichannel Mechanics &amp; Concurrency</p>
+    <h2>Solving Multi-Channel Race Conditions &amp; Wiring Streaming Voice + SIP Warm Transfer</h2>
+    <p class="sublede">The hardest engineering bug in omnichannel intake is <b>two channels touching the same patient or slot at the same second</b> (e.g., clinic faxes page 4 while uploading via magic link, or patient clicks SMS slot while speaking on Inbound Voice). Here is the exact concurrency and telephony sequence.</p>
+
+    <!-- SVG 3: Omnichannel Locking + Voice/SIP Sequence -->
+    <div class="svgwrap">
+      <div class="svgcap">
+        <b>Diagram 3 &middot; Multi-Channel Case Merge Lock &amp; SMS &rarr; Streaming Voice &rarr; SIP REFER Warm Transfer</b>
+        <span class="pill mag">Zero Double-Booking &middot; Zero Context Loss on Transfer</span>
+      </div>
+      <svg viewBox="0 0 1140 385" width="100%" role="img" aria-label="Sequence diagram for omnichannel locking, SMS escalation, voice AI, and SIP warm transfer">
+        <defs>
+          <marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- Actors -->
+        <g font-size="11" font-weight="800" text-anchor="middle" fill="var(--ink)">
+          <rect x="18" y="14" width="150" height="34" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="93" y="35">Patient / Clinic</text>
+          <rect x="206" y="14" width="176" height="34" rx="7" fill="var(--card)" stroke="var(--sea-ink)"/><text x="294" y="35">SMS &amp; Portal (BFF)</text>
+          <rect x="420" y="14" width="204" height="34" rx="7" fill="var(--card)" stroke="var(--mag)"/><text x="522" y="35">Streaming Voice / SIP</text>
+          <rect x="662" y="14" width="224" height="34" rx="7" fill="var(--card)" stroke="var(--ok)"/><text x="774" y="35">Intake + Tenant DB Locks</text>
+          <rect x="924" y="14" width="198" height="34" rx="7" fill="var(--card)" stroke="var(--brown)"/><text x="1023" y="35">Coordinator Desk</text>
+        </g>
+
+        <!-- Lifelines -->
+        <g stroke="var(--line)" stroke-dasharray="4 4">
+          <line x1="93" y1="48" x2="93" y2="370"/>
+          <line x1="294" y1="48" x2="294" y2="370"/>
+          <line x1="522" y1="48" x2="522" y2="370"/>
+          <line x1="774" y1="48" x2="774" y2="370"/>
+          <line x1="1023" y1="48" x2="1023" y2="370"/>
+        </g>
+
+        <!-- Step 1: Inbound merge lock -->
+        <rect x="280" y="60" width="510" height="34" rx="6" fill="var(--sea)" opacity=".85"/>
+        <text x="535" y="81" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--ink)">1. Inbound Fax / Portal / SMS Card &rarr; pg_advisory_xact_lock(tenant, norm_last_name + dob) &rarr; Merge into 1 Case</text>
+
+        <!-- Step 2: Consent + Preferred hour SMS -->
+        <g color="var(--sea-ink)">
+          <line x1="774" y1="114" x2="298" y2="114" stroke="currentColor" stroke-width="2" marker-end="url(#a3)"/>
+          <line x1="294" y1="130" x2="97" y2="130" stroke="currentColor" stroke-width="2" marker-end="url(#a3)"/>
+        </g>
+        <text x="535" y="109" text-anchor="middle" font-size="10" fill="var(--ink)">2. Check patient_consent + 1395m(a)(17) + quiet hours &rarr; Queue SMS at preferred_hour_local</text>
+        <text x="195" y="125" text-anchor="middle" font-size="9.8" fill="var(--sea-ink)" font-weight="700">Signed expiring link (Outside.link)</text>
+
+        <!-- Step 3: No SMS response -> Voice escalation -->
+        <g color="var(--mag)">
+          <line x1="774" y1="164" x2="526" y2="164" stroke="currentColor" stroke-width="2" marker-end="url(#a3)"/>
+          <line x1="522" y1="180" x2="97" y2="180" stroke="currentColor" stroke-width="2" marker-end="url(#a3)"/>
+          <line x1="93" y1="202" x2="518" y2="202" stroke="currentColor" stroke-width="2" marker-end="url(#a3)"/>
+        </g>
+        <text x="648" y="158" text-anchor="middle" font-size="10" fill="var(--ink)">3. No click in window &rarr; OutboundVoice(script=v3)</text>
+        <text x="308" y="175" text-anchor="middle" font-size="9.8" fill="var(--mag)" font-weight="700">AI disclosure + "Please state full name &amp; DOB"</text>
+        <text x="308" y="197" text-anchor="middle" font-size="9.8" fill="var(--ink)">Caller speaks Name/DOB (Turn Manager handles barge-in &lt;250ms)</text>
+
+        <!-- Step 4: Branch A - Slot booking with 409 retry -->
+        <rect x="440" y="218" width="420" height="58" rx="7" fill="var(--ok-bg)" stroke="var(--ok)"/>
+        <text x="650" y="236" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--ok)">4A. Happy Path: Spoken Quote Verified + Optimistic Slot Commit</text>
+        <text x="650" y="252" text-anchor="middle" font-size="9.6" fill="var(--ink)">hold_slot(slot_id, concurrency_token, call_id) &rarr; if HTTP 409 (taken via SMS),</text>
+        <text x="650" y="266" text-anchor="middle" font-size="9.6" fill="var(--ink)">orchestrator offers next available slot in same call &amp; sends SMS receipt.</text>
+
+        <!-- Step 5: Branch B - Warm transfer -->
+        <rect x="440" y="288" width="684" height="72" rx="7" fill="var(--brown-bg)" stroke="var(--brown)"/>
+        <text x="782" y="307" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--brown)">4B. Clinical Question / Distress / Caller Says "Representative" &rarr; Attended SIP REFER Warm Transfer</text>
+        <text x="782" y="324" text-anchor="middle" font-size="9.6" fill="var(--ink)">1. Voice gateway writes CallHandoff(case_id, verified_identity=true, intent, transcript_turns) to tenant DB.</text>
+        <text x="782" y="339" text-anchor="middle" font-size="9.6" fill="var(--ink)">2. BFF pushes real-time screen-pop to Coordinator Desk BEFORE SIP REFER bridges audio.</text>
+        <text x="782" y="353" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--brown)">Result: Staff never asks the patient to repeat their name, DOB, or question.</text>
+      </svg>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Why Turn Management Must Be Separated From LLM Calls</h3>
+        <p>Standard LLM tool round-trips take 600–1,400 ms. In production voice (<code>Twilio ConversationRelay</code> / <code>Azure Speech + ACS</code> / <code>LiveKit</code> behind <code>OutboundVoice</code> &amp; <code>InboundVoice</code> ports):</p>
+        <ul>
+          <li><b>Streaming VAD + End-of-Turn detector</b> runs at the media edge (<code>&lt;250 ms</code>), cutting TTS audio the instant the elderly patient speaks over the assistant.</li>
+          <li><b>Constrained tool surface:</b> The conversational model never writes SQL or arbitrary JSON; it invokes narrow typed tools (<code>verify_identity</code>, <code>list_open_slots</code>, <code>book_slot</code>, <code>record_refill_need</code>, <code>warm_transfer</code>).</li>
+          <li><b>Inbound Voice Router:</b> Maps caller ANI + spoken DOB to open <code>intake_case</code> (status/scheduling) or active <code>resupply.Enrolment</code> (refill/troubleshooting).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Viral Physician Loop: Closing the 50% Incomplete-Fax Gap</h3>
+        <p>Instead of waiting days for a clinic to print, sign, and re-fax <code>OrderStatusForm</code>:</p>
+        <ul>
+          <li><code>application/request_forms.py</code> mints a scoped, expiring capability token via <code>Outside.link</code> tied to <code>(tenant_id, case_id, doctor_request_id)</code>.</li>
+          <li>Both the outbound fax cover sheet (QR code) and encrypted email carry the 1-click link into <code>referral_portal_routes.py</code>.</li>
+          <li>Uploaded PDFs or e-signed SWOs attach directly as an <code>IntakeArtefact(source="referral_portal", reply_to=request_id)</code> and re-queue the <code>qualify</code> stage automatically.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. SCHEMA & POST-ORDER ADHERENCE / RESUPPLY LOOP -->
+<section class="band" id="schema">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Data Design ("Built in Once" &middot; D-02 &amp; D-11)</p>
+    <h2>Relational Schema Additions &amp; The 90-Day Adherence &rarr; Resupply Loop</h2>
+    <p class="sublede">All new tenant tables use <b>UUIDv7</b> primary keys, <code>concurrency_token BIGINT NOT NULL</code>, per-column PHI sealing with blind indexes for search, and forward-only Alembic migrations under <code>database/tenant/</code> (Red lane).</p>
+
+    <div class="grid2" style="margin-bottom:20px">
+      <div>
+        <h3>Core Omnichannel &amp; Compliance DDL Contracts</h3>
+<pre><code>-- 1. Multi-source Case &amp; 48h SLA Clock (Checklist 2.1, 3.1)
+intake_case (
+  id UUID PRIMARY KEY,              -- UUIDv7
+  source_kind TEXT NOT NULL,        -- fax|email|parachute|referral_portal|hl7_v2|fhir_r4|patient_sms|inbound_voice
+  patient_id UUID REFERENCES patient(id),
+  received_at TIMESTAMPTZ NOT NULL,
+  due_at TIMESTAMPTZ NOT NULL,      -- received_at + tenant SLA (default 48h)
+  ready_at TIMESTAMPTZ,             -- stops turnaround clock at handover
+  stage TEXT NOT NULL,
+  autonomy_mode TEXT NOT NULL,      -- shadow|suggest|autopilot
+  concurrency_token BIGINT NOT NULL DEFAULT 1
+);
+
+-- 2. Consent, Quiet Hours &amp; Chronos-Style Answer Profile (1.2, 1.3)
+patient_consent (
+  id UUID PRIMARY KEY,
+  patient_id UUID NOT NULL REFERENCES patient(id),
+  channel TEXT NOT NULL,            -- sms|voice|email|whatsapp
+  destination_blind_idx BYTEA NOT NULL,
+  scope TEXT NOT NULL,              -- operational_intake|adherence|resupply
+  status TEXT NOT NULL,             -- granted|revoked
+  evidence_artefact_id UUID,        -- signed intake form or recorded turn
+  state_disclosure_code TEXT,       -- CA_AB3030|TX_TRAIGA|UT_AIPA|DEFAULT
+  preferred_hour_local SMALLINT,    -- learned from answer/reply histogram
+  updated_at TIMESTAMPTZ NOT NULL
+);
+
+-- 3. CMS DMEPOS Refill Proof (<=30d contact, <=10d ship)
+order_refill_confirmation (
+  id UUID PRIMARY KEY,
+  enrolment_id UUID NOT NULL,
+  order_id UUID NOT NULL REFERENCES "order"(id),
+  supply_exhausts_on DATE NOT NULL,
+  contacted_at TIMESTAMPTZ NOT NULL, -- CHECK (contacted_at::date &gt;= supply_exhausts_on - 30)
+  ship_not_before DATE NOT NULL,     -- CHECK (ship_not_before &gt;= supply_exhausts_on - 10)
+  channel TEXT NOT NULL,             -- sms_link|outbound_voice|inbound_voice
+  affirmative_quotes_sealed BYTEA NOT NULL -- per-HCPCS caller quote + turn_idx
+);</code></pre>
+      </div>
+
+      <!-- SVG 4: Adherence -> Resupply Loop -->
+      <div class="svgwrap" style="margin-bottom:0">
+        <div class="svgcap">
+          <b>Diagram 4 &middot; Post-Handover Telemetry &rarr; Day-90 LCD L33718 &rarr; Resupply</b>
+          <span class="pill ok">Replaces Neru Health Natively</span>
+        </div>
+        <svg viewBox="0 0 520 380" width="100%" role="img" aria-label="Post-handover CPAP telemetry to Day-90 compliance and resupply loop">
+          <defs>
+            <marker id="a4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+            </marker>
+          </defs>
+          <rect x="16" y="14" width="488" height="58" rx="8" fill="var(--sea2)" stroke="var(--sea-ink)"/>
+          <text x="260" y="36" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--sea-ink)">1. Daily Telemetry Ingest (Outside.usage: UsageData)</text>
+          <text x="260" y="54" text-anchor="middle" font-size="10" fill="var(--ink)">ResMed AirView + React Health &rarr; device_usage_daily (hours, mask leak_p95, AHI)</text>
+
+          <g color="var(--sea-ink)"><line x1="260" y1="72" x2="260" y2="94" stroke="currentColor" stroke-width="2" marker-end="url(#a4)"/></g>
+
+          <rect x="16" y="98" width="488" height="82" rx="8" fill="var(--card)" stroke="var(--line)"/>
+          <text x="260" y="118" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--ink)">2. domain/compliance.py Monitors (Days 1–90)</text>
+          <text x="32" y="138" font-size="10" fill="var(--mag)" font-weight="700">&bull; Usage drop (3d &lt;4h or high leak):</text>
+          <text x="232" y="138" font-size="10" fill="var(--soft)">SMS/Voice mask-fit check; escalate RT</text>
+          <text x="32" y="155" font-size="10" fill="var(--brown)" font-weight="700">&bull; Day 31–91 Re-Eval (LCD L33718):</text>
+          <text x="232" y="155" font-size="10" fill="var(--soft)">Remind patient + chase MD visit note</text>
+          <text x="32" y="171" font-size="9.5" fill="var(--soft)">Guardrail: AI never diagnoses or alters pressure settings (clinical scope boundary).</text>
+
+          <g color="var(--ok)"><line x1="260" y1="180" x2="260" y2="202" stroke="currentColor" stroke-width="2" marker-end="url(#a4)"/></g>
+
+          <rect x="16" y="206" width="488" height="72" rx="8" fill="var(--ok-bg)" stroke="var(--ok)"/>
+          <text x="260" y="227" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--ok)">3. Continued Coverage Unlocked (&ge;4h &times; 70% in 30d + MD Note)</text>
+          <text x="260" y="245" text-anchor="middle" font-size="10" fill="var(--ink)">Ongoing rental billing cleared + Patient activated in modules/resupply/enrolments.py</text>
+          <text x="260" y="262" text-anchor="middle" font-size="9.6" fill="var(--soft)">Preferred channel &amp; local answer hour carried forward seamlessly.</text>
+
+          <g color="var(--ok)"><line x1="260" y1="278" x2="260" y2="300" stroke="currentColor" stroke-width="2" marker-end="url(#a4)"/></g>
+
+          <rect x="16" y="304" width="488" height="62" rx="8" fill="var(--card)" stroke="var(--ok)" stroke-width="1.5"/>
+          <text x="260" y="325" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--ink)">4. Automated 30d / 10d Resupply Cycle</text>
+          <text x="260" y="343" text-anchor="middle" font-size="10" fill="var(--soft)">Day -30 outreach &rarr; Item-by-item affirmative quote &rarr; Hold ship until Day -10</text>
+          <text x="260" y="357" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ok)">Audit-proof CMS refill record attached directly to the generated Order.</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. COMPETITOR TECHNICAL STACK & EVIDENCE RELIABILITY -->
+<section class="band sub" id="competitors">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Engineering Intelligence &amp; Source Grading</p>
+    <h2>Competitor Technical Deconstruction &amp; Evidence Reliability Audit</h2>
+    <p class="sublede">Developers should never design from vendor marketing claims. Below is what is <b>technically verified</b> vs. <b>single-source reported</b> across Harmony, Tennr, NikoHealth, and Neru Health.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>System / Topic</th>
+          <th>Technical Architecture Mechanics</th>
+          <th>Evidence Grade</th>
+          <th>Architectural Decision for Connect Answer</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Harmony (LeapX AI)</b><br>Browser RPA &amp; MFA</td>
+          <td>Runs remote headless Chromium (Kernel) to scrape payer portals and write into EHRs; proposal/demo shows storing payer TOTP secrets to auto-pass MFA; 8 manual stage approvals.</td>
+          <td><span class="pill ok">Tier A: Direct</span><br>184 demo frames + Nov 2026 proposal</td>
+          <td><b>Adopt</b> page word-highlights &amp; match candidate cards. <b>Forbid</b> storing payer TOTP secrets; use EDI/FHIR first and user-completed MFA portal sessions.</td>
+        </tr>
+        <tr>
+          <td><b>Tennr</b><br><code>RaeLM</code> &amp; Ground Control</td>
+          <td>Fine-tuned open-weight VLMs (Mistral / Llama named by CEO, Aug 2025) behind a model-swappable orchestrator; per-step precision dial; Dec 2025 DME bulletin details blind QA sampling on human reviewers.</td>
+          <td><span class="pill sea">Tier B: Primary</span><br>CEO interview + eng bulletin</td>
+          <td>Keep OCR/VLM behind <code>DocumentReader</code> &amp; <code>FieldReader</code> ports; enforce blind <code>FieldCheck(source="audit")</code> on both Autopilot and human reviewers.</td>
+        </tr>
+        <tr>
+          <td><b>NikoHealth</b><br>Split Commit Posture</td>
+          <td>Native Fax AI classifies/splits/extracts + runs 270 eligibility, leaving low-confidence fields blank (never auto-commits). Native Voice AI resupply auto-creates refill orders + warm transfers.</td>
+          <td><span class="pill sea">Tier B: Primary</span><br>Vendor release notes (24 Nov 2026)</td>
+          <td>Confirms resupply &amp; clean eligibility are safest early Autopilot stages while complex new clinical orders graduate via Suggest &rarr; Autopilot.</td>
+        </tr>
+        <tr>
+          <td><b>Neru Health</b><br>Transport &amp; Chronos</td>
+          <td>Twilio confirms <code>Programmable Voice</code>, <code>SMS</code>, <code>WhatsApp</code>, and <code>Chronos</code> adapting by behaviour, language, and payer cadence; pulls <code>AirView</code> &amp; <code>React Health</code> usage.</td>
+          <td><span class="pill ok">Tier A: Confirmed</span><br>Twilio (13 Jan 2026) + Neru docs</td>
+          <td>Model <code>preferred_hour_local</code> + channel fallback inside <code>patient_contact_preference</code> and wire <code>UsageData</code> into <code>compliance.py</code>.</td>
+        </tr>
+        <tr>
+          <td><b>Neru Health</b><br>Internal Backend Stack</td>
+          <td><code>FastAPI</code> + <code>PostgreSQL</code> on <code>GCP</code>, <code>LangGraph</code> tool-calling orchestrator, <code>OpenAI</code> + <code>Gemini</code>, <code>Retell</code> voice layer, <code>Stedi</code> + <code>pVerify</code> eligibility, <code>Paubox</code> email.</td>
+          <td><span class="pill warn">Tier C: 1-Source</span><br>Former Sr. Engineer public resume</td>
+          <td>Treat as plausible reference, not canon. On Azure, keep telephony/speech behind <code>OutboundVoice</code> / <code>InboundVoice</code> ports under HIPAA BAA.</td>
+        </tr>
+        <tr>
+          <td><b>Neru Health</b><br>Autonomy vs. Legal Terms</td>
+          <td>Homepage demo shows autonomous mask order creation &amp; speaks patient street address before ID check; <code>/terms</code> (5 Dec 2025) requires human review of AI outputs; <code>/calculator</code> sums to <code>2,878</code> pts vs <code>150K</code> banner.</td>
+          <td><span class="pill ok">Tier A: Verbatim</span><br>neruhealth.com + /terms + /calculator</td>
+          <td>Keep <code>domain/calls.py</code> caller-first verification (zero PHI before ID match) and back autonomous commits with deterministic quote proof, not legal disclaimers.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 7. INTERACTIVE DEVELOPER VERIFICATION CHECKLIST & GATES -->
+<section class="band" id="verify">
+  <div class="in">
+    <p class="eyebrow"><span class="dot"></span>Developer Verification &amp; Factory Lanes</p>
+    <h2>12-Point Codebase Verification Checklist &amp; Gate Commands</h2>
+    <p class="sublede">Every item below can be verified directly in this workspace today or used as the acceptance checklist when implementing Wave 1–3 slices. Tick states persist locally in your browser.</p>
+
+    <div class="grid2">
+      <div class="chklist" id="dev-checks">
+        <label class="chk"><input type="checkbox" data-cid="c1"><span><b>15-Stage Workflow &amp; 10 Sub-Employees:</b> Inspect <code>backend/src/connect/modules/intake/domain/workflow.py</code> for exact stage transitions and optional <code>checks</code> stage.</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c2"><span><b>Overlay Penetration Wedge (<code>Endpoint</code>):</b> Inspect <code>modules/intake/domain/endpoint.py</code> and <code>application/ports.py:DmeSystem</code> for stage-stop handovers.</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c3"><span><b>Verbatim Page-Quote Rejection:</b> Inspect <code>modules/intake/domain/extraction.py</code> (<code>locate</code>, <code>quoted_lines</code>) and <code>domain/confidence.py</code> (<code>0.60</code> / <code>0.80</code> thresholds).</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c4"><span><b>7-Step Routed OCR Design:</b> Read <code>AIDocs/12-Modernization/ocr/design.md</code> and compare with current line-only <code>integrations/documents/azure.py</code>.</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c5"><span><b>OTP Referral Portal &amp; Dedupe:</b> Inspect <code>modules/intake/api/referral_portal_routes.py</code> and <code>domain/case.py</code> (SHA-256 + <code>first_pages</code> near-copy check).</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c6"><span><b>Deterministic Doctor Chaser:</b> Inspect <code>modules/intake/domain/doctor_request.py</code> and <code>application/request_forms.py</code> (SWO/CMN + <code>NPI_INTERNAL</code> block).</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c7"><span><b>Zero-PHI Voice Verification &amp; 1395m Gate:</b> Inspect <code>modules/intake/domain/calls.py</code> (<code>supplier_call_check</code>, <code>identity_matches</code>) and <code>application/calls.py</code> (<code>check_result</code> caller-turn quote check).</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c8"><span><b>Blind Sampling &amp; Calibration:</b> Inspect <code>modules/intake/domain/quality.py</code> (<code>FieldCheck</code> sources <code>review|approved|audit</code> and <code>Calibration</code>).</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c9"><span><b>CPAP Compliance &amp; Resupply Seams:</b> Inspect <code>modules/intake/domain/compliance.py</code> (<code>UsageData</code>) and <code>modules/resupply/domain/enrolments.py</code>.</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c10"><span><b>Concurrency &amp; Lock Fixes Queued:</b> Verify <code>modules/intake/infrastructure/repository.py:1701</code> unconditional update and Carry-over #11 duplicate-patient race.</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c11"><span><b>Portal MFA &amp; Clearinghouse Ports:</b> Verify <code>domain/connections.py</code> permission tracking (<code>permission_confirmed_at</code>) and keep TOTP secrets out of DB storage.</span></label>
+        <label class="chk"><input type="checkbox" data-cid="c12"><span><b>AI Governance &amp; Kill Switch (<code>Checklist 4.1</code>):</b> Verify prompt-version registry and per-tenant kill-switch guard before enabling Autopilot stages.</span></label>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <h3>Merge Lanes (<code>.ai/factory/lanes.toml</code>)</h3>
+          <ul>
+            <li><span class="pill mag">Red Lane</span> Any Alembic migration under <code>database/tenant/</code>, <code>control_plane/</code>, or <code>platform/</code> (<code>add-migration</code> skill; forward-only, immutable released revisions), auth/consent/PHI sealing changes, and product AI prompts/tools (<code>ai-behaviour-change</code> skill + golden evals).</li>
+            <li><span class="pill warn">Amber Lane</span> Module application/API changes, <code>composition/intake/</code> wiring, new integration adapters behind <code>connect.integrations.ports</code>, and OpenAPI contract updates.</li>
+            <li><span class="pill ok">Boundary Rule</span> Never send PHI or real tenant packets to external MCP servers or unapproved model endpoints; use synthetic fixtures in tests.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>Mandatory Verify Gate Before Every PR</h3>
+<pre><code>uv run ruff check backend scripts
+uv run ruff format --check backend scripts
+uv run pyright
+uv run lint-imports
+uv run pytest backend/src/connect/modules/intake
+uv run python scripts/build/export_openapi.py
+pwsh tools/verify-ui.ps1</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Connect Answer AI &middot; Internal Developer Architecture &amp; Verification Brief &middot; Companion strategy brief: <a href="intake-overview.html" style="color:var(--sea-ink)">intake-overview.html</a>
+</footer>
+
+<script>
+(function(){
+  const root = document.documentElement;
+  const tbtns = document.querySelectorAll('[data-set-theme]');
+  tbtns.forEach(btn => btn.addEventListener('click', () => {
+    const mode = btn.getAttribute('data-set-theme');
+    if (mode === 'auto') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', mode);
+    tbtns.forEach(b => b.classList.toggle('on', b === btn));
+  }));
+
+  const fbtns = document.querySelectorAll('.fbtn');
+  const rows = document.querySelectorAll('#audit-table tbody tr');
+  fbtns.forEach(btn => btn.addEventListener('click', () => {
+    const f = btn.getAttribute('data-filter');
+    fbtns.forEach(b => b.classList.toggle('active', b === btn));
+    rows.forEach(r => {
+      r.classList.toggle('hidden', f !== 'all' && r.getAttribute('data-kind') !== f);
+    });
+  }));
+
+  const key = 'ca_intake_tech_verify_v2';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+  document.querySelectorAll('#dev-checks input[type="checkbox"]').forEach(cb => {
+    const id = cb.getAttribute('data-cid');
+    if (saved[id]) { cb.checked = true; cb.closest('.chk').classList.add('done'); }
+    cb.addEventListener('change', () => {
+      saved[id] = cb.checked;
+      cb.closest('.chk').classList.toggle('done', cb.checked);
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch (_) {}
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -159,7 +159,7 @@ async def test_turning_an_authenticator_on_and_off(
             await session.execute(text("SELECT secret_sealed FROM user_mfa_factor"))
         ).scalar_one()
         actions = (
-            (await session.execute(text("SELECT action FROM audit_entry ORDER BY chain_seq")))
+            (await session.execute(text("SELECT action FROM audit_entry ORDER BY seq")))
             .scalars()
             .all()
         )

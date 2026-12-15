@@ -18,7 +18,7 @@ from connect.modules.intake.application.identity import SHOWN_ACTION, ListIdenti
 from connect.modules.tenants.infrastructure.fleet import sync_catalog
 from connect.platform.auth.permissions import granted_level
 from connect.platform.common.ids import new_id
-from connect.platform.persistence.audit_log import SqlAuditLog, verify_chain
+from connect.platform.persistence.audit_log import SqlAuditLog
 from connect.platform.security.catalog import INTAKE_ORDERS, INTAKE_PATIENT_IDENTITY, Level
 from testsupport import TenantDatabases
 
@@ -118,8 +118,6 @@ async def test_who_sees_full_identity_and_the_audit_entry_on_real_storage(
             "patients": 3,
             "tenant": str(TENANT),
         }
-        report = await verify_chain(session)
-        assert report.intact and report.entries >= 1
 
 
 async def _role(tenant_dbs: TenantDatabases, code: str, levels: dict[str, int]) -> UUID:
