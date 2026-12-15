@@ -51,10 +51,10 @@ router = APIRouter(prefix="/tenants/{tenant_id}", tags=["tenant setup"])
 
 # What each route needs from the permission catalog (D35). The defaults give members read
 # on setup and nothing on people, as the use cases already did.
-SEE_SETUP = needs(ORGANIZATION_SETUP, Level.READ)
-CHANGE_SETUP = needs(ORGANIZATION_SETUP, Level.WRITE)
-SEE_PEOPLE = needs(ORGANIZATION_PEOPLE, Level.READ)
-CHANGE_PEOPLE = needs(ORGANIZATION_PEOPLE, Level.WRITE)
+SEE_SETUP = needs(ORGANIZATION_SETUP, Level.READ, staff=True)
+CHANGE_SETUP = needs(ORGANIZATION_SETUP, Level.WRITE, staff=True)
+SEE_PEOPLE = needs(ORGANIZATION_PEOPLE, Level.READ, staff=True)
+CHANGE_PEOPLE = needs(ORGANIZATION_PEOPLE, Level.WRITE, staff=True)
 
 Handlers = Annotated[SetupHandlers, Depends(get_setup_handlers)]
 

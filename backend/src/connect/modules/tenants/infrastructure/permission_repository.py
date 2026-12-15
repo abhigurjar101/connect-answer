@@ -8,13 +8,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.platform.security.catalog import Level
 
-# Only active functionalities, as the route check counts them.
+# Only grants the route check counts (`platform.auth.permissions`, D49): the functionality
+# active, its feature active and switched on.
+_COUNTED = (
+    " JOIN auth_functionality f ON f.code = {code} AND f.is_active"
+    " JOIN auth_feature af ON af.code = f.feature_code AND af.is_active AND af.is_enabled"
+)
 _ROLE = text(
     "SELECT rp.functionality_code, rp.level FROM role_permission rp"
-    " JOIN auth_functionality f ON f.code = rp.functionality_code AND f.is_active"
-    " WHERE rp.role_code = :role"
+    + _COUNTED.format(code="rp.functionality_code")
+    + " WHERE rp.role_code = :role"
 )
-_PERSON = text("SELECT functionality_code, level FROM user_permission WHERE user_id = :user")
+_PERSON = text(
+    "SELECT up.functionality_code, up.level FROM user_permission up"
+    + _COUNTED.format(code="up.functionality_code")
+    + " WHERE up.user_id = :user"
+)
 _SET = text(
     "INSERT INTO user_permission (user_id, functionality_code, level, granted_by, created_at)"
     " VALUES (:user, :code, :level, :by, now())"

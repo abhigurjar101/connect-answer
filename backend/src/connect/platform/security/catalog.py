@@ -24,10 +24,23 @@ class Level(IntEnum):
     WRITE = 2
 
 
+class Kind(IntEnum):
+    """How the role editor and the screens show a functionality (blueprint 09 §2). Display
+    only: never used to decide access."""
+
+    SCREEN = 1
+    TAB = 2
+    ACTION = 3
+    FORM = 4
+    API = 5
+
+
 @dataclass(frozen=True, slots=True)
 class Functionality:
     code: str
     name: str
+    kind: Kind = Kind.SCREEN
+    description: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +49,7 @@ class Feature:
     module: str
     name: str
     functionalities: tuple[Functionality, ...]
+    description: str = ""
 
 
 ORGANIZATION_SETUP = "organization.setup"
@@ -512,22 +526,33 @@ FEATURES: tuple[Feature, ...] = (
         name="Contacts and patients",
         functionalities=(
             Functionality(CONTACTS_SEE, "Looking up contacts, their links and merges"),
-            Functionality(CONTACTS_CHANGE, "Adding, changing and linking contacts"),
-            Functionality(CONTACTS_MERGE, "Merging two records of one person"),
-            Functionality(CONTACTS_PATIENT_PROFILE_SEE, "Looking at a patient's medical part"),
-            Functionality(CONTACTS_PATIENT_PROFILE_CHANGE, "Changing a patient's medical part"),
+            Functionality(
+                CONTACTS_CHANGE, "Adding, changing and linking contacts", kind=Kind.ACTION
+            ),
+            Functionality(CONTACTS_MERGE, "Merging two records of one person", kind=Kind.ACTION),
+            Functionality(
+                CONTACTS_PATIENT_PROFILE_SEE, "Looking at a patient's medical part", kind=Kind.TAB
+            ),
+            Functionality(
+                CONTACTS_PATIENT_PROFILE_CHANGE,
+                "Changing a patient's medical part",
+                kind=Kind.ACTION,
+            ),
             Functionality(
                 CONTACTS_SETTINGS_CHANGE,
                 "Changing the contact settings and which branches each person sees",
+                kind=Kind.ACTION,
             ),
             Functionality(
                 CONTACTS_IDENTITY_UNLOCK,
                 "Changing a name or birth date after a device is registered to the person",
+                kind=Kind.ACTION,
             ),
             Functionality(
                 CONTACTS_OUTBOUND_CHANGE,
                 "Switching on outbound contact to people who did not ask, after the "
                 "organization's own legal review",
+                kind=Kind.ACTION,
             ),
         ),
     ),
@@ -562,22 +587,36 @@ FEATURES: tuple[Feature, ...] = (
                 ORDERS_CHANGE,
                 "Adding and changing orders and their items, moving their status, and the"
                 " order checks",
+                kind=Kind.ACTION,
             ),
-            Functionality(ORDERS_MEDICAL_SEE, "Looking at an order's medical part"),
-            Functionality(ORDERS_MEDICAL_CHANGE, "Changing an order's medical part"),
+            Functionality(ORDERS_MEDICAL_SEE, "Looking at an order's medical part", kind=Kind.TAB),
+            Functionality(
+                ORDERS_MEDICAL_CHANGE, "Changing an order's medical part", kind=Kind.ACTION
+            ),
             Functionality(
                 ORDERS_SHIPMENTS_CHANGE,
                 "Buying shipping and return labels, sending orders to a fulfilment partner"
                 " and cancelling them there, and voiding labels",
+                kind=Kind.ACTION,
             ),
-            Functionality(ORDERS_APPROVE, "Approving or rejecting orders that need an approval"),
+            Functionality(
+                ORDERS_APPROVE,
+                "Approving or rejecting orders that need an approval",
+                kind=Kind.ACTION,
+            ),
             Functionality(
                 ORDERS_TYPES_CHANGE,
                 "Setting up order types, CMN question sets and automatic status moves",
             ),
-            Functionality(ORDERS_DELETE, "Deleting draft orders (they are cancelled and hidden)"),
             Functionality(
-                RECORDS_TAKE_OVER, "Taking over an order or a contact someone else is editing"
+                ORDERS_DELETE,
+                "Deleting draft orders (they are cancelled and hidden)",
+                kind=Kind.ACTION,
+            ),
+            Functionality(
+                RECORDS_TAKE_OVER,
+                "Taking over an order or a contact someone else is editing",
+                kind=Kind.ACTION,
             ),
         ),
     ),
