@@ -2,6 +2,7 @@
    account pages, the app shell and kit, the AI employee pages, then the shared tokens,
    controls and base rules last. Tailwind adds layered utilities only (no preflight), so
    it never restyles the existing screens. */
+@import "@fontsource-variable/inter";
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@connect/design-tokens/tailwind.css";
