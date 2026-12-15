@@ -7,13 +7,14 @@
  * Data is made up from one seed: the same visit gives the same data, but values depend on the
  * order of requests. A screen that needs stable, realistic data gets a typed fixture here.
  */
-import type { PersonAccessResponse, PreferencesResponse, SessionResponse, TenantModuleResponse } from "@connect/api-contracts";
+import type { AccessResponse, PersonAccessResponse, PreferencesResponse, SessionResponse, TenantModuleResponse } from "@connect/api-contracts";
 import {
   getConnectAnswerAIMock,
   getGetPreferencesApiV1MePreferencesGetMockHandler,
   getMeApiV1AuthMeGetMockHandler,
   getMemberPermissionsApiV1TenantsTenantIdMembersUserIdPermissionsGetMockHandler,
   getModulesApiV1TenantsTenantIdModulesGetMockHandler,
+  getMyAccessApiV1AuthMeAccessGetMockHandler,
   getSavePreferencesApiV1MePreferencesPutMockHandler,
 } from "@connect/api-contracts/mocks";
 import { PERMISSION_CATALOG } from "@connect/permissions";
@@ -62,6 +63,14 @@ const OWNER_SHEET: PersonAccessResponse = {
   ],
 };
 
+/** The owner's access snapshot (`GET /auth/me/access`, G3): every catalog code at "write". */
+const OWNER_ACCESS: AccessResponse = {
+  tenant_id: "00000000-0000-4000-8000-0000000000a1",
+  role: "owner",
+  permissions: Object.fromEntries(Object.keys(PERMISSION_CATALOG).map((code) => [code, "write"])),
+  refresh_seconds: 300,
+};
+
 /** Every product module turned on (the backend's catalog, tenants/domain/modules.py). */
 const ALL_MODULES: TenantModuleResponse[] = ["brain", "employees", "contacts", "calls", "outreach", "intake", "workqueue", "workflows", "plans", "billing"].map(
   (key) => ({ key, name: key, description: "", enabled: true }),
@@ -89,6 +98,7 @@ const worker = setupWorker(
   http.get("*/bff/organizations", () => HttpResponse.json({ items: [] })),
   http.get("*/bff/agency", () => HttpResponse.json({ items: [] })),
   getMeApiV1AuthMeGetMockHandler(DEMO_SESSION),
+  getMyAccessApiV1AuthMeAccessGetMockHandler(OWNER_ACCESS),
   getMemberPermissionsApiV1TenantsTenantIdMembersUserIdPermissionsGetMockHandler(OWNER_SHEET),
   getModulesApiV1TenantsTenantIdModulesGetMockHandler(ALL_MODULES),
   getGetPreferencesApiV1MePreferencesGetMockHandler(preferences),

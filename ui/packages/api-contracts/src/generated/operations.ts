@@ -6714,7 +6714,8 @@ export const getVerifyAuditLogApiV1TenantsTenantIdAuditLogVerifyPostUrl = (tenan
 }
 
 /**
- * Recompute every link of the hash chain: a changed or removed entry shows.
+ * Recompute every link of the hash chain of entries made before t_0116: a changed or
+ * removed one shows. Later entries are not chained; sealing them is audit step 2.
  * @summary Verify Audit Log
  */
 export const verifyAuditLogApiV1TenantsTenantIdAuditLogVerifyPost = async (tenantId: string, options?: RequestInit): Promise<AuditChainModel> => {

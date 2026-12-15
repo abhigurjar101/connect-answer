@@ -21,6 +21,7 @@ import type {
 import type {
   AcceptInvitationRequest,
   AcceptedResponse,
+  AccessResponse,
   AccountModel,
   AccountPageResponse,
   AccuracyBody,
@@ -1902,6 +1903,10 @@ export const getReadyHealthReadyGetResponseMock = (): ReadyHealthReadyGet200 => 
       })
 
 export const getMeApiV1AuthMeGetResponseMock = (overrideResponse: Partial<Extract<SessionResponse, object>> = {}): SessionResponse => ({user: {id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), full_name: faker.string.alpha({length: {min: 10, max: 20}})}, tenants: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), name: faker.string.alpha({length: {min: 10, max: 20}}), slug: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.string.alpha({length: {min: 10, max: 20}}), code: faker.string.alpha({length: {min: 10, max: 20}}), lifecycle_status: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
+
+export const getMyAccessApiV1AuthMeAccessGetResponseMock = (overrideResponse: Partial<Extract<AccessResponse, object>> = {}): AccessResponse => ({tenant_id: faker.string.uuid(), role: faker.string.alpha({length: {min: 10, max: 20}}), permissions: {
+        [faker.string.alphanumeric(5)]: faker.helpers.arrayElement(['read','write'] as const)
+      }, refresh_seconds: faker.number.int({min: 0, max: 40}), ...overrideResponse})
 
 export const getTermsApiV1AuthTermsGetResponseMock = (overrideResponse: Partial<Extract<TermsResponse, object>> = {}): TermsResponse => ({version: faker.string.alpha({length: {min: 10, max: 20}}), password_min_length: faker.number.int({min: 0, max: 40}), ...overrideResponse})
 
@@ -6669,6 +6674,18 @@ export const getMeApiV1AuthMeGetMockHandler = (overrideResponse?: SessionRespons
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getMeApiV1AuthMeGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getMyAccessApiV1AuthMeAccessGetMockHandler = (overrideResponse?: AccessResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<AccessResponse> | AccessResponse), options?: RequestHandlerOptions) => {
+  return http.get('*/api/v1/auth/me/access', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getMyAccessApiV1AuthMeAccessGetResponseMock(),
       { status: 200
       })
   }, options)
@@ -30693,6 +30710,7 @@ export const getConnectAnswerAIMock = () => [
   getLiveHealthLiveGetMockHandler(),
   getReadyHealthReadyGetMockHandler(),
   getMeApiV1AuthMeGetMockHandler(),
+  getMyAccessApiV1AuthMeAccessGetMockHandler(),
   getTermsApiV1AuthTermsGetMockHandler(),
   getRegisterApiV1AuthRegisterPostMockHandler(),
   getPreviewOrganizationInvitationApiV1AuthOrganizationInvitationsPreviewPostMockHandler(),
