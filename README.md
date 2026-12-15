@@ -56,7 +56,7 @@ The application never connects as the database owner; migrations do.
 
 ## Deployment
 
-Production runs on Azure: AKS, PostgreSQL Flexible Server 18 with PgBouncer, Azure Managed Redis, Blob Storage and Key Vault (ADR-004). A merge to `main` builds and signs one image per host and per web app, runs the control-plane and platform migrations, and releases through Argo CD to stage, then to prod after approval. See `AIDocs/09-Deployment/README.md` for the flow and the runbooks (first provisioning, deployment, rollback, restore drill), `deploy/README.md` for the Kubernetes layout, and `infrastructure/providers/azure/README.md` for OpenTofu.
+Production runs on Azure: AKS, PostgreSQL Flexible Server 18 with PgBouncer, Azure Managed Redis, Blob Storage and Key Vault (ADR-004). A merge to `main` builds and signs one image per host and per web app, runs the control-plane and platform migrations, and releases through Argo CD to stage, then to prod after approval. See `AIDocs/operations/README.md` for the flow and the runbooks (first provisioning, deployment, rollback, restore drill), `deploy/README.md` for the Kubernetes layout, and `infrastructure/providers/azure/README.md` for OpenTofu.
 
 ## Checks
 

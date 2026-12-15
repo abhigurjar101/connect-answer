@@ -3051,7 +3051,7 @@ async def get_intake_fax_file(fax_id: UUID, client: Viewer) -> IntakeFaxFileResp
     """The fax's file as it is now (page edits included), to download."""
     fax, data = await client.pages.file(client.tenant_id, fax_id)
     ending = _FILE_ENDINGS.get(fax.content_type, "bin")
-    short = fax.id.hex[:8].upper()
+    short = fax.id.hex[-8:].upper()  # the tail: a v7 id starts with its timestamp
     return IntakeFaxFileResponse(
         file_name=f"{short}-v{fax.version}.{ending}",
         content_type=fax.content_type,

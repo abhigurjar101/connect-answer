@@ -843,7 +843,7 @@ async def get_referral_submission_file(
         content=data,
         media_type=item.content_type,
         headers={
-            "content-disposition": f'attachment; filename="referral-{item.id.hex[:8]}.{ending}"',
+            "content-disposition": f'attachment; filename="referral-{item.id.hex[-8:]}.{ending}"',
             "cache-control": "no-store",
         },
     )

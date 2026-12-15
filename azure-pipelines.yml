@@ -1,6 +1,6 @@
 # Connect Answer CI/CD (Azure DevOps). Pull requests run the three gates. A merge to main also
 # builds, signs and pushes every image, then releases to stage and (after approval) prod.
-# Rollback: AIDocs/09-Deployment/Runbooks/rollback.md (previous digests, no rebuild).
+# Rollback: AIDocs/operations/runbooks/rollback.md (previous digests, no rebuild).
 name: $(Date:yyyyMMdd)$(Rev:.r)
 
 trigger:

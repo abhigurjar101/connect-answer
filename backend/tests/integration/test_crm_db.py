@@ -49,7 +49,7 @@ async def _member(tenant_dbs: TenantDatabases, user_id: UUID, role: str = "owner
                 "INSERT INTO app_user (id, email, full_name, email_verified_at, created_at,"
                 " updated_at) VALUES (:id, :email, 'Rep', now(), now(), now())"
             ),
-            {"id": user_id, "email": f"{user_id.hex[:8]}@example.test"},
+            {"id": user_id, "email": f"{user_id.hex}@example.test"},
         )
         await session.execute(
             text(

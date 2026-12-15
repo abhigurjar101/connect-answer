@@ -1,6 +1,6 @@
 # Developer factory: machine-readable parts
 
-Policy and rollout: `AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md`.
+Policy and rollout: `AIDocs/factory/connect-answer-ai-factory.md`.
 
 | File | What it is |
 |---|---|

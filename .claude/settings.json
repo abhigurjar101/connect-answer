@@ -2,7 +2,7 @@
   "permissions": {
     "additionalDirectories": [
       ".ai",
-      "AIDocs/11-Agent"
+      "AIDocs/factory"
     ]
   },
   "hooks": {

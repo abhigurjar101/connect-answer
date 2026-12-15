@@ -1,5 +1,5 @@
 # OpenTofu state for stage (azurerm backend, Entra ID auth, no storage keys).
-# The state account is created once by hand (see AIDocs/09-Deployment/Runbooks/azure-first-provisioning.md)
+# The state account is created once by hand (see AIDocs/operations/runbooks/azure-first-provisioning.md)
 # with versioning, soft delete and no public blob access. State holds the PostgreSQL admin
 # password, so only the platform admins and the OpenTofu runner may read it.
 resource_group_name  = "rg-connect-tfstate"

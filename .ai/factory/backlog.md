@@ -7,7 +7,7 @@ Growth steps for the developer factory. Each step waits for its trigger; `factor
 | Step | Trigger | Lane |
 |---|---|---|
 | Azure DevOps branch policy on `main`: required build validation (`azure-pipelines.yml`), no direct pushes | Now: needs a project admin (manual setting) | red |
-| Required reviewers by path on red areas (`.ai/factory/lanes.toml` `[red]`, `AIDocs/10-EngineeringStandards/code-reviewers.md`) | Now: needs a project admin and named owners | red |
+| Required reviewers by path on red areas (`.ai/factory/lanes.toml` `[red]`, `AIDocs/engineering/code-reviewers.md`) | Now: needs a project admin and named owners | red |
 | First invariant scenarios in `backend/tests/invariants/` (tenant A cannot reach tenant B; browser tenant id ignored; dev bypass inert outside local) | Next red-lane change (identity move, billing, PHI) | red |
 | Run AI golden evaluations as a pipeline step with a baseline file | Next `ai-behaviour-change` run | amber |
 | Mypy strict ratchet stops being advisory | Backend turns strict (D13) | red |

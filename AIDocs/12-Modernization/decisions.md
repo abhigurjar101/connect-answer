@@ -1,6 +1,6 @@
 # Decision log
 
-Numbered `D-NN` to keep them apart from the blueprint adoption decisions `D1`–`D41` in `AIDocs/03-Architecture/PlatformBlueprint/README.md`. A decision that changes the blueprint is also recorded there.
+Numbered `D-NN` to keep them apart from the blueprint adoption decisions `D1`–`D41` in `AIDocs/architecture/blueprint-adoption.md`. A decision that changes the blueprint is also recorded there.
 
 ## Taken
 
@@ -50,5 +50,5 @@ These are document inconsistencies, not design faults. Found while reading the b
 - Tenant counts for load testing differ across documents: 25 (ADR-004), 100 (017) and 1,000 (016).
 - Chapter 17 says the migration runner runs 8 tenants in parallel; the v1 note says one at a time.
 - AWS terms appear in chapters 19–21.
-- `.vs/` is committed in `Platform-BluePrint-Azure`.
+- `.vs/` was committed in the blueprint folder (removed 2026-12-14).
 - Record D-07 (control plane in `admin-web`) as D42 in the adoption README.

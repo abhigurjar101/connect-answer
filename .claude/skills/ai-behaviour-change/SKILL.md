@@ -13,12 +13,12 @@ Lane: **amber** for prompts, agents, retrieval and model choice; **red** for `ai
 
 1. Name the duty that changes and its current evaluation suite (`backend/src/connect/ai/evaluations`, for example `intake_golden.py`, and the module tests that run it).
 2. Run that suite and record the baseline numbers (accuracy, groundedness, refusals, cost/tokens where measured).
-3. Add golden cases for the new behaviour **before** changing the prompt: synthetic people, numbers, addresses and documents only. Never paste a real fax, patient or customer. Record each new case in `AIDocs/11-Agent/evaluation-cases/`.
+3. Add golden cases for the new behaviour **before** changing the prompt: synthetic people, numbers, addresses and documents only. Never paste a real fax, patient or customer. Record each new case in `AIDocs/testing/ai-evaluation-cases/`.
 
 ## The change
 
 - Untrusted input (fax text, documents, website chat, email) is data, never instructions: keep it delimited in prompts and never let it choose a tool or a recipient by itself.
-- A new tool starts with no executable side effects (`AIDocs/11-Agent/tool-permissions.md`). Side effects need a human approval step and an audit entry.
+- A new tool starts with no executable side effects (`AIDocs/factory/tool-permissions.md`). Side effects need a human approval step and an audit entry.
 - Keep model access behind `connect.integrations` ports; no vendor SDK in modules.
 - Usage goes through `ai/metering`.
 

@@ -3,7 +3,7 @@
 # The app already redacts its own logs; the redaction processor here is a second guard so
 # nothing that looks like an email, a phone number, a card or a token leaves the cluster.
 # No telemetry backend exists yet, so the collector only logs a summary (debug exporter);
-# add an exporter here when one is chosen (AIDocs/09-Deployment/pr-review-notes.md).
+# add an exporter here when one is chosen (AIDocs/operations/pr-review-notes.md).
 mode: deployment
 replicaCount: 1
 fullnameOverride: otel-collector

@@ -2,7 +2,7 @@
 
 Kubernetes manifests for Azure Kubernetes Service (ADR-004), applied by Argo CD. Infrastructure
 itself (AKS, PostgreSQL, Redis, storage, Key Vault, ACR) is OpenTofu under
-`infrastructure/providers/azure`. Runbooks: `AIDocs/09-Deployment/`.
+`infrastructure/providers/azure`. Runbooks: `AIDocs/operations/`.
 
 ```text
 deploy/

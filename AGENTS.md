@@ -1,8 +1,8 @@
 # Agent instructions
 
-Read this file first. Developer-agent policy lives in `AIDocs/11-Agent` and `.ai/`. The product AI runtime lives in `backend/src/connect/ai` and is a different thing.
+Read this file first. Developer-agent policy lives in `AIDocs/factory` and `.ai/`. The product AI runtime lives in `backend/src/connect/ai` and is a different thing.
 
-The target architecture is the approved platform blueprint. What we adopt from it, the decisions where it is silent, and the order of work are in `AIDocs/03-Architecture/PlatformBlueprint/README.md`. Read it before changing persistence, hosts, identity, the frontend layout or deployment.
+The target architecture is the approved platform blueprint. What we adopt from it, the decisions where it is silent, and the order of work are in `AIDocs/architecture/blueprint-adoption.md`. Read it before changing persistence, hosts, identity, the frontend layout or deployment.
 
 ## Product shape
 
@@ -34,7 +34,7 @@ Do not commit PHI, secrets, or production data. Logs pass through the redaction 
 
 ## Developer factory
 
-Claude Code agents build Connect Answer through a small, growing factory. Policy: `AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md`. Lanes: `.ai/factory/lanes.toml`.
+Claude Code agents build Connect Answer through a small, growing factory. Policy: `AIDocs/factory/connect-answer-ai-factory.md`. Lanes: `.ai/factory/lanes.toml`.
 
 Use the project skills in `.claude/skills` whenever they apply, without being asked:
 

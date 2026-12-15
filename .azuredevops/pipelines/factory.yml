@@ -1,4 +1,4 @@
-# Developer factory lane (AIDocs/13-Agentic-Software-Factory/connect-answer-ai-factory.md).
+# Developer factory lane (AIDocs/factory/connect-answer-ai-factory.md).
 # Pull requests only. Works out the merge lane from the changed paths (.ai/factory/lanes.toml),
 # tags the build lane-green / lane-amber / lane-red and warns when protected tests or gates
 # changed. It never fails the build: people approve amber and red through branch policy.

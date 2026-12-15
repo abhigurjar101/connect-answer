@@ -40,8 +40,9 @@ jobs:
     displayName: Release to ${{ parameters.environment }}
     environment: connect-${{ parameters.environment }}
     timeoutInMinutes: 90
+    # Copies between the private registries: runs on the Managed DevOps Pool inside the stage VNet.
     pool:
-      vmImage: ubuntu-24.04
+      name: connect-stage-agents
     variables:
       NAMESPACE: connect-${{ parameters.environment }}
       OVERLAY: deploy/overlays/${{ parameters.environment }}
