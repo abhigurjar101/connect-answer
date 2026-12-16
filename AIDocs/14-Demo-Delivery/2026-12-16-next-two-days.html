@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo plan: 16 and 17 December</title>
+<meta name="claude:search" content="A two-day plan for an architect and a UI developer building a fax intake demo with parallel Claude Code sessions. It shows what landed on main, a status table of the platform base, a swimlane board of sessions, paste-ready prompts, decisions and a Thursday gate. Also known as a sprint plan, progress review or work breakdown.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5a6070,#a0a6b4);--line:light-dark(#e3e5ea,#262b35);--soft:light-dark(#f5f6f8,#171b22);--g:light-dark(#0b4f8a,#6fb1ec);--k:light-dark(#c1121f,#ff7a84);--ok:light-dark(#1d6b3a,#7fd39c);--warn:light-dark(#fff3f3,#2a1518)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 14px}
+h3{font-size:19px;margin:0 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+.lead{font-size:18px}
+.mute{color:var(--mute);font-size:14px}
+a{color:var(--g)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;background:var(--soft);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}
+html{scroll-padding-top:72px}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-block:1px solid var(--line);font-size:15px;white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none}
+.alt{background:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+.g{color:var(--g)}.k{color:var(--k)}
+.bd{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:22px;background:var(--bg)}
+.ticks,.lane{display:grid;grid-template-columns:120px minmax(0,1fr)}
+.lane{border-bottom:1px solid var(--line)}.lane:last-child{border-bottom:0}
+.lane .who{padding:10px;font-weight:700;border-right:1px solid var(--line)}
+.trk{padding:8px 0}
+.bar{margin:4px 0;padding:5px 8px;border-radius:6px;color:#fff;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar.G{background:#0b4f8a}.bar.M{background:#3d4452}.bar.A{background:#10131a}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:13px;font-weight:600;background:var(--soft);border-bottom:1px solid var(--line)}
+.grid4 span{padding:8px;border-left:1px solid var(--line)}
+@media(max-width:640px){.lane,.ticks{grid-template-columns:76px minmax(0,1fr)}}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px;margin-top:8px}
+.fact b{display:block;font-size:20px;margin-bottom:4px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid currentColor;margin-right:6px;white-space:nowrap}
+.done{color:var(--ok)}.part{color:var(--g)}.none{color:var(--k)}
+.person{display:grid;gap:18px}
+.th{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--bg)}
+.th .meta{font-size:14px;color:var(--mute);margin:4px 0 10px}
+.th ul{margin:6px 0 10px;padding-left:20px}
+.th li{margin:3px 0}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+button{font:inherit;font-size:14px;min-height:36px;padding:4px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.warn{background:var(--warn);border-left:4px solid var(--k);padding:14px 16px;border-radius:6px;margin:14px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:26px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<p class="mute">Connect Answer AI · December demo · plan for Wednesday 16 and Thursday 17 December 2026 · written by Claude from <code>main</code> at <code>cc39397f</code></p>
+<h1>Make the base the golden path Kashyap's rewrite plugs into</h1>
+<p class="lead">Fifteen pull requests landed in two days. The base now has many good parts that nothing uses yet: the concurrency token sits on no table, business dates have no callers, field history records names without values, and PHI is sealed per profile blob, not per column. Kashyap finishes the patient and order gap analysis today and starts the rewrite next. So the next two days turn the base into one module kit: a new entity gets ids, conflict detection, sealed and searchable PHI, audit with values, events and branch scope by declaring them, not by building them. Stage waits until there is something to show. Mahesh builds the demo screens.</p>
+<div class="bd" role="img" aria-label="Two-day board for Ghanshyam and Mahesh with parallel sessions">
+<div class="ticks"><span></span><div class="grid4"><span>Wed morning</span><span>Wed afternoon</span><span>Thu morning</span><span>Thu afternoon</span></div></div>
+<div id="board"></div>
+</div>
+<p class="mute" style="margin-top:8px">Blue: Ghanshyam. Grey: Mahesh. Black: together. At most three sessions at a time per person.</p>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#landed">What landed</a><a href="#base">Base status</a><a href="#priority">Priorities</a><a href="#ghanshyam">Ghanshyam</a><a href="#mahesh">Mahesh</a><a href="#intake">Intake waits</a><a href="#gate">Thursday gate</a><a href="#decide">Decide Wednesday morning</a>
+</nav>
+
+<section class="band" id="landed">
+<div class="wrap">
+<h2>What landed, and what it means</h2>
+<div class="facts">
+<div class="fact"><b class="g">Ghanshyam: twelve base pull requests</b><p>UUIDv7 and a concurrency token with 409; tenant business dates; Hydra audience required; session cached in Valkey (D44); route permission guard (1,779 of 1,793 tenant routes declare a permission, the rest are open on purpose and tested); AI prompt version and kill switch; trace export; one permission rule with staff refused on client routes (D49 slice 1); <code>/auth/me/access</code> gating patient and order index (slice 2); a partitioned, insert-only audit log with the advisory lock gone; the stage checklist and the partner's stage inventory.</p></div>
+<div class="fact"><b>Mahesh: the UI foundation</b><p>Base UI 1.9 facades in <code>@connect/ui-web</code> (dialog, menu, popover, tooltip, select, combobox, tabs, accordion, skeleton), split panes, cmdk palette, Sonner, Motion, a PDF.js viewer with text layer and highlight boxes, light and dark themes with contrast tests, Storybook 11 with 32+ stories and axe 73 of 73, Orval MSW mock mode, the <code>/app</code> shell in the classic placement with menu and home cards from <code>/auth/me/access</code>. No hand-written API types were added.</p></div>
+<div class="fact"><b class="k">Next: the patient and order rewrite</b><p>Kashyap finishes the old-to-new gap analysis today; the relational schema (K1) starts after it. Stage deployment is deferred by choice until there are demo screens worth deploying; its checklist stays ready. And <code>origin/intake-simple</code> (Sarvesh, today) adds 18,000 lines of intake screens and a <code>/app/intake</code> route without the new design system.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="base">
+<div class="wrap">
+<h2>The base: built, but mostly not yet applied to patient and order</h2>
+<p>Status of the P0 blocks in <code>AIDocs/12-Modernization/base-infra-plan.md</code>, checked in the code on main.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Block</th><th>Status</th><th>What is left, in demo order</th></tr></thead>
+<tbody id="status"></tbody>
+</table></div>
+<div class="warn"><b>One regression to name honestly.</b> The new partitioned audit table has no hash chain yet, so entries written since migration t_0116 are not tamper-evident; <code>audit-verify</code> checks only the old table. Step 2 (sealer, signed checkpoints, write-once export) restores it. Fine for the demo, but do not call the audit tamper-proof until step 2 merges.</div>
+</div>
+</section>
+
+<section class="band" id="priority">
+<div class="wrap">
+<h2>Priorities for the base, ranked by how much they save the rewrite</h2>
+<p>The test for every item: when Kashyap's session writes the new patient, order and policy tables, does it get this by declaring it, or does it have to build it? Items 1 to 4 run Wednesday and Thursday; 5 to 9 follow before the rewrite reaches them; 10 and later wait.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>#</th><th>Block</th><th>Why the rewrite needs it first</th><th>When</th></tr></thead>
+<tbody id="prio"></tbody>
+</table></div>
+<p class="mute">Where the industry is heading, and where these items put us: event-driven modules over a transactional outbox, per-field encryption with searchable blind indexes, audit you can show a patient (who saw and changed what), FHIR-shaped core records, AI values that carry their evidence with a person approving, and architecture rules enforced by tests rather than reviews.</p>
+</div>
+</section>
+
+<section class="band" id="ghanshyam"><div class="wrap"><h2 class="g">Ghanshyam: the module kit, sealed columns, audit values and events</h2><p>Each thread proves its piece on an existing small entity (a directory physician) so Kashyap's sessions copy a working example, not a design note. The base keeps growing after Thursday, but only where the rewrite asks for it.</p><div class="person" id="p-G"></div></div></section>
+<section class="band alt" id="mahesh"><div class="wrap"><h2>Mahesh: patient, order and policy screens on real APIs; intake waits</h2><p>The APIs these screens need already exist on main: contacts and patient profile; orders and order insurance; policies; eligibility checks and results; per-entity history. So build on the real API with the MSW mocks only as a fallback.</p><div class="person" id="p-M"></div></div></section>
+
+<section class="band" id="intake">
+<div class="wrap">
+<h2>Intake waits for Sarvesh: Mahesh stays out of it for one or two days</h2>
+<p>Checked on Wednesday morning (16 Dec). Sarvesh pushed 26 commits to <code>origin/intake-simple</code> on 15 and 16 December, the last at 01:47. The branch is 26 commits ahead of main and 23 behind, with about 21,000 lines of UI, 11,000 of backend and 1,700 of OpenAPI, and no migrations. It already covers most of what Mahesh's intake thread was going to build:</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Demo screen in the screen map</th><th>On Sarvesh's branch</th></tr></thead>
+<tbody id="sarv"></tbody>
+</table></div>
+<div class="cols" style="margin-top:22px">
+<div><h3>So, for the next two days</h3><ul>
+<li>Mahesh does not touch <code>features/intake</code> or the intake routes. His work moves to patient, order, policy, the eligibility report, the audit timeline and the dashboard.</li>
+<li>Sarvesh's branch touches none of those screens, the kit or the shell. The only shared files are <code>app/manifest.ts</code> and the generated API client: whoever merges second regenerates Orval rather than hand-merging it.</li>
+<li>Mahesh builds a Storybook gallery of patterns and screen templates, including the review pieces intake will need (evidence field, review card, step strip), without wiring anything into intake.</li>
+</ul></div>
+<div><h3>Friday: decide how intake gets the new look</h3><ul>
+<li>Once <code>intake-simple</code> is merged into main, Mahesh and Sarvesh agree which intake screens move onto the kit first. The fax viewer is the obvious one: Sarvesh's screens do not use the kit's PDF viewer yet.</li>
+<li>Points to settle then: <code>intake.css</code> (2,026 lines), the hand-written <code>api.ts</code> (3,386 lines), and three files over 800 lines.</li>
+<li>Ask Sarvesh today when he plans to merge, and whether he minds Mahesh restyling his screens afterwards.</li>
+</ul></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="gate">
+<div class="wrap">
+<h2>Thursday evening gate</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Must be true</th><th>Owner</th><th>Checked by</th></tr></thead>
+<tbody id="gatet"></tbody>
+</table></div>
+<p><b>If Kashyap's relational schema design is not approved by Thursday evening:</b> the demo runs on today's patient, order and policy tables with the base applied (concurrency, audit with values, branch scope, business dates). The relational revamp follows in January behind the same API, so the screens Mahesh builds do not change. That keeps the demo safe without throwing work away.</p>
+</div>
+</section>
+
+<section class="band" id="decide">
+<div class="wrap">
+<h2>Decide Wednesday morning</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Decision</th><th>Recommendation</th></tr></thead>
+<tbody id="dec"></tbody>
+</table></div>
+<p class="mute">Sources: <code>git log main</code> 13 to 15 Dec; code audit of main at cc39397f (base blocks, routes, audit, AI gateway, UI kit, screen map, <code>origin/intake-simple</code>); <code>AIDocs/14-Demo-Delivery/stage-deploy-checklist.md</code>; <code>AIDocs/operations/runbooks/azure-stage-inventory.md</code>. Targeted tests run: 26 passed; database invariant tests were not run.</p>
+</div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cd=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+const ST=[
+["Concurrency token and 409","part","Mixin and 409 handler exist; applied to no table. Apply to contact, order, policy, intake case (G3)"],
+["Audit trail","part","Lock gone, partitioned, insert-only. No chain on new rows yet (step 2, January)"],
+["Field-level history","part","Names only, no before or after values; about 120 Core writes in orders, contacts, coverage and intake skip the hook. Values, history by record, audit inside the unit of work (G3)"],
+["PHI read logging","none","No table, no code. Minimal record_access on patient, order, policy, document reads (G3)"],
+["Permissions","part","Rule, snapshot and route guard done. Branch scope missing on read-by-id for contacts and orders; the kit's repository base adds it (G1). Slices 3 to 5 wait"],
+["Business dates and time zone","part","Helpers exist with no callers; 12 files hard-code America/New_York; the kit uses the helpers, the rest move with each rewrite (G1)"],
+["Event fan-out","none","One handler per event type; no coverage.policy_added. Needed for live eligibility on save (G4)"],
+["Inbox and dead-letter replay","part","SqlInbox has no callers; no replay route (January)"],
+["Durable workflows and timers","done","Built; not yet used by patient and order"],
+["Turnaround clock","none","Only intake's own sla_hours (January, unless the demo shows the clock)"],
+["OTel and alerts","part","Spans exported to the collector, which only logs them. Azure Monitor exporter and alerts, with the stage deployment"],
+["AI gateway and kill switch","done","Every chat call metered and switchable. Embeddings and Document Intelligence bypass it; only concierge sends a prompt version (January)"],
+["Consent","part","Messaging checks it; AI calls do not (January)"],
+["Usage meters","part","AI tokens per tenant only; no generic usage_event (January)"],
+["Synthetic demo tenant seed","none","No seeding command. Before the first rehearsal (priority 7)"]
+];
+const lbl={done:"Done",part:"Partial",none:"Not started"};
+document.getElementById('status').innerHTML=ST.map(([b,s,t])=>`<tr><td><b>${esc(b)}</b></td><td><span class="tag ${s}">${lbl[s]}</span></td><td>${cd(t)}</td></tr>`).join('');
+const T=[
+{p:"G",id:"G1",t:"Module kit: the golden path for patient and order",lane:"Red",h:"Wed–Thu; about 10 session-hours",s:0,e:4,
+ does:["One base for a core record: UUIDv7 id, concurrency token, created and modified by and at, tenant business dates, legacy id","Repository base with branch scope on every read by id, list, copy and bulk action, from the D49 snapshot","Unit of work that commits the row, its audit values, its outbox events and its cache invalidation together","Generic `Idempotency-Key` on create routes, so a fax read twice never makes two orders","Architecture tests that fail a core module not using the kit; proven on the directory physician; `add-module` skill and a golden-path note updated so Kashyap's sessions follow it unasked"],
+ prompt:"Use deliver-change. Goal: Kashyap's coming rewrite of patient, order and policy gets the platform base by declaring it, not by building it.\nRead platform/persistence (concurrency.py, change_trail.py, audit_log.py), platform/common/ids.py and time.py, platform/auth/permissions.py (D49 snapshot), platform/cache.py, platform/messaging, AIDocs/architecture/authorization-base.md and caching.md, backend/src/connect/modules/README.md.\nBuild one module kit: (1) a core-record base: UUIDv7 id, Versioned concurrency token, created/modified by and at, tenant business dates, legacy_id unique per kind; (2) a repository base that applies branch scope to every read by id, list, copy and bulk action from the access snapshot and fails closed; (3) a unit of work that commits the row with its audit values, outbox events and cache invalidation (after commit) as one; (4) generic Idempotency-Key handling for create routes (stored key, same response on replay, 422 on a different body); (5) architecture tests that fail a module in contacts, orders or coverage that bypasses the kit, starting as a ratchet allowlist that may only shrink.\nProve it end to end on the directory physician (a small existing entity). Then write AIDocs/architecture/module-golden-path.md and update .claude/skills/add-module so a new or rewritten module uses the kit without being told.\nRed lane: invariant scenarios first with the test-author agent, then the design for my approval. Verify with database tests and the reviewer agent."},
+{p:"G",id:"G2",t:"Sealed PHI columns and searchable blind indexes",lane:"Red",h:"Wed–Thu; about 8 session-hours",s:0,e:4,
+ does:["Declarative sealed column type: AES-GCM per tenant data key, one column at a time instead of a sealed JSON profile","Blind index type for equality search: member id, date of birth plus last name, phone","Key Vault key wrapper for the field key (stage blocker B1, built now, deployed later) and key rotation without downtime","Proven on the directory physician's NPI-free personal fields; ready for patient name, DOB, address, member id"],
+ prompt:"Use deliver-change. Read the field-encryption code (platform/security and integrations, field_keys.py:57, register_keyvault_wrapper), decision D38, AIDocs/12-Modernization/modules/patient-order-insurance.md and stage-deploy-checklist.md blocker B1.\nBuild: (1) a SQLAlchemy sealed column type: AES-GCM with the tenant's data key, associated data binding tenant, table, column and row id, so a value cannot be moved between rows; (2) a blind index type (HMAC with a separate tenant key) for equality search on member id, date of birth plus last name, and phone, with a normalizer per kind; (3) the Key Vault key wrapper in connect.integrations registered from every host, so hosts start outside dev; (4) key rotation: new data key version, lazy re-seal on write, a job to re-seal the rest, no downtime; (5) tests proving no plaintext PHI reaches logs, events, cache or error bodies.\nProve it on one directory field, then document how the patient rewrite declares a sealed and searchable column. Red lane: invariant scenarios first with the test-author agent, design for my approval. Never print or commit key material. Verify with database tests and the reviewer agent."},
+{p:"G",id:"G3",t:"Audit with values, history by record, PHI read log",lane:"Red",h:"Wed design, Wed–Thu build; about 8 session-hours",s:0,e:4,
+ does:["Before and after values in field history, PHI values sealed","History API by record with actor kind person, AI or app; Mahesh's timeline reads it","Minimal PHI read log for reads by id of patient, order, policy, document","Plugged into G1's unit of work, so every core write is audited by construction; direct Core writes fail the architecture test","Step 2 sealer and write-once export stay in January"],
+ prompt:"Use deliver-change. Read AIDocs/12-Modernization/audit-design.md (§11, §17), platform/persistence/change_trail.py, audit_log.py and modules/tenants/api/audit_routes.py.\nBring step 3 forward: (1) record_changes keeps before and after values, sealing PHI fields (use the sealed type from the G2 session when it lands); (2) the audit write happens inside the module kit's unit of work (G1 session), so a core write is audited by construction; list the about 120 Core insert/update/delete statements in contacts, orders, coverage and intake that skip the flush hook today and agree with me which the rewrite will remove and which need an explicit record now; (3) GET history by record type and id, paginated, with actor, actor kind person, AI or app, field, before and after, unsealed only with the read permission; (4) a minimal record_access log for reads by id of patient, order, policy and document.\nRed lane: invariant scenarios first with the test-author agent (no PHI in logs, history respects permission, never-waits still holds), design for my approval. Publish the history OpenAPI shape by Wednesday 16:00 for Mahesh. Run database tests."},
+{p:"G",id:"G4",t:"Event backbone and catalog",lane:"Red",h:"Thu; about 6 session-hours",s:2,e:4,
+ does:["Per-subscriber fan-out in the outbox: one delivery row per subscriber, own retry and dead letter","Inbox idempotency wired into handlers; staff route to replay dead letters","Versioned event catalog for patient, order, policy and intake events, ids only in payloads","`coverage.policy_added` with a reaction that starts the eligibility check at once"],
+ prompt:"Use deliver-change. Read platform/messaging (relay.py, outbox.py SqlInbox), hosts/continuous_worker/handlers.py (dicts merged, a duplicate key silently wins), ADR-005 and AIDocs/12-Modernization/base-infra-plan.md block 1-2.\nBuild: (1) per-subscriber fan-out: one delivery row per subscriber with its own retry, backoff and dead letter; a duplicate subscriber name fails at start-up; keep the publish port so RabbitMQ can replace it later; (2) SqlInbox wired so a handler never processes a message twice; a staff route to list and replay dead letters; (3) a versioned event catalog (name, version, payload schema with ids only, owner module) for contact/patient, order, coverage policy and intake events, checked by a test; (4) coverage.policy_added and a reaction that requests the eligibility check at once (reason intake).\nRed lane: invariant scenarios first, design for my approval. Verify with database tests and the reviewer agent."},
+{p:"M",id:"M1",t:"Storybook gallery: patterns and screen templates",lane:"Amber",h:"Wed–Thu morning; about 10 session-hours. Form, record page and dialogs first, by Wednesday 15:00",s:0,e:3,
+ does:["Storybook in four layers: Foundations and Components (done), Patterns, Templates","Patterns: form with validation and save, stepper or wizard, split view (document beside fields), list with filters then detail, confirm, edit and 409 conflict dialogs, empty, loading and error states, tabbed record page in the classic placement","Review patterns for intake later: `EvidenceField` driving `PdfViewer` highlights, `ReviewCard` (approve, edit, reject), `StepStrip`, shaped like the intake-simple data","Templates: patient page, order page with tabs, review screen, dashboard; kit components, Orval types and Orval MSW data only, no business logic","Each pattern has a play-function interaction test, axe, and light and dark screenshot checks; one line in `AGENTS.md` and the UI skill: start every new screen from the closest template","Nothing under `features/intake` changes; `/app/kit` is retired or kept only as a stakeholder view"],
+ prompt:"Use deliver-change. Turn the Storybook in ui/packages/ui-web into the starting point for every new screen, in four layers: Foundations and Components (exist), then Patterns and Templates (new).\nPatterns, built only from @connect/ui-web components: (1) form with react-hook-form and Zod, field errors, dirty state, save and cancel; (2) stepper or wizard with back, next, step validation and a summary; (3) split view with SplitPane, a document (PdfViewer) beside a field list; (4) list with filters, sorting and paging, then a detail panel or page, on @connect/data-grid; (5) confirm, edit and a 409 conflict dialog that shows mine against theirs; (6) empty, loading (skeleton) and error states; (7) tabbed record page in the classic placement (decision D-06); (8) review patterns for intake: EvidenceField (label, value, confidence in the warn token, a source link that drives PdfViewer highlights; Tab to the next uncertain field, Enter to accept), ReviewCard (proposal, reason, evidence, approve, edit, reject) and StepStrip (steps with counts and stuck marks). Match the data shapes of NeedCards, RowDetail, StepList and FlowTiles on origin/intake-simple (git show, read-only); do not touch ui/apps/main-web/src/features/intake.\nTemplates, built only from patterns: patient page, order page with tabs (insurance with an eligibility report card), review screen, dashboard. Use the Orval-generated types and Orval MSW data; no business logic, no hand-written API types.\nEvery pattern gets a play-function interaction test, an axe check and light and dark screenshot checks in Playwright. Add one line to AGENTS.md and the UI skill so Claude sessions start every new screen from the closest template. Propose whether /app/kit is removed or kept as a stakeholder view. Verify with tools/verify-ui.ps1 -E2E and the reviewer agent."},
+{p:"M",id:"M2",t:"Patient, order and policy screens with the eligibility report",lane:"Amber",h:"Starts Wednesday afternoon once the form and record-page patterns land; Thu finishes; about 8 session-hours",s:1.5,e:4,
+ does:["`/app/patients/:id` and `/app/orders/:id` in the classic placement on the kit, on the real API","Insurance tab with a live eligibility report card: plan status, dates, deductible and remaining, out-of-pocket, coinsurance, copay, auth required, checked at","Inline edit with the 409 conflict dialog (lights up when the G1 kit reaches order and patient)","Menu `newPath` entries switch from `/classic` to these routes"],
+ prompt:"Use deliver-change. Wait until the form, tabbed record page and dialog patterns from thread M1 are merged, then start from the patient and order templates in Storybook; use no layout that is not a pattern, and add a missing pattern to M1 first. Build /app/patients/:id and /app/orders/:id in the classic placement (decision D-06) on @connect/ui-web, using only the Orval client: GET/PUT /contacts/{id}, /contacts/{id}/patient-profile, /orders/{id}, /orders/{id}/insurance, /coverage/policies/{id}, /coverage/eligibility/checks and /coverage/eligibility-results. Read AIDocs/14-Demo-Delivery/designs/ui-screen-map.md screens 4-6.\nThe insurance tab shows an eligibility report card: plan status, coverage dates, deductible total and remaining, out-of-pocket, coinsurance, copay (in and out of network), authorization required, payer, checked at, and a Check now action with live status. Inline edit sends the concurrency token and shows a conflict dialog on 409 (the module kit adds the token; until then keep the code path behind the contract).\nPoint the menu newPath entries in classic/modules/patients-orders/index.ts at the new routes. Gate by /auth/me/access. Storybook stories in both themes, axe clean, i18n keys. Verify with tools/verify-ui.ps1 -E2E, the reviewer agent, and the qa agent in the browser against the local stack."},
+{p:"M",id:"M3",t:"Green gate, then audit timeline and dashboard charts",lane:"Amber",h:"Wed morning gate fix, Thu timeline; about 6 session-hours",s:0,e:4,
+ does:["First: make `verify-ui -E2E` fully green (login 409 picker test, shell height test, reset-password timeouts)","Add Recharts; dashboard cards for eligibility results, intake by stage, AI usage","Audit timeline drawer on the history API from G3 (person and AI avatars, before and after)","Bring `classic.css` back under 800 lines or allowlist it with a plan"],
+ prompt:"Use fix-bug first: make tools/verify-ui.ps1 -E2E pass end to end. Known failures: the main-web login 409 organisation picker test, the shell height test, and ResetPasswordPage timeouts under load (fix the cause, do not raise timeouts blindly). Report the full run.\nThen use deliver-change: (1) add Recharts to the catalog behind a Chart facade in @connect/ui-web with token colours and dark mode; (2) dashboard cards at /app gated by /auth/me/access for eligibility results, intake cases by stage and AI usage; (3) an audit timeline drawer component that reads the history-by-entity API Ghanshyam publishes Wednesday 16:00 (mock it from that shape until it merges): who, person or AI, when, field, before and after. Storybook in both themes, axe clean. Verify with verify-ui -E2E and the qa agent."},
+{p:"A",id:"",t:"Decisions and intake ownership, 45 min (with Sarvesh)",s:0,e:0.45},
+{p:"A",id:"",t:"Gate review",s:3.6,e:4}
+];
+const nm={G:"Ghanshyam",M:"Mahesh"};
+document.getElementById('board').innerHTML=["G","M"].map(p=>`<div class="lane"><div class="who ${p.toLowerCase()}">${nm[p]}</div><div class="trk">${T.filter(t=>t.p===p||t.p==="A").map(t=>`<div class="bar ${t.p}" style="margin-left:${t.s/4*100}%;width:${(t.e-t.s)/4*100}%" title="${esc(t.t)}">${esc((t.id?t.id+' ':'')+t.t)}</div>`).join('')}</div></div>`).join('');
+for(const p of ["G","M"]){
+ document.getElementById('p-'+p).innerHTML=T.filter(t=>t.p===p).map(t=>`<div class="th"><h3>${esc(t.id)} · ${esc(t.t)}</h3><div class="meta"><span class="tag">${esc(t.lane)} lane</span>${esc(t.h)}</div><ul>${t.does.map(d=>`<li>${cd(d)}</li>`).join('')}</ul><details><summary>Prompt to paste into a new Claude Code session</summary><pre id="pr-${t.id}">${esc(t.prompt)}</pre><button type="button" data-copy="pr-${t.id}">Copy prompt</button></details></div>`).join('');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-copy]');if(!b)return;navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(()=>{b.textContent='Copied'},()=>{b.textContent='Select the text and copy'})});
+const PR=[
+["1","Module kit: core-record base, scoped repository, one unit of work, idempotency keys, architecture tests","Every new table and service gets ids, conflict detection, branch scope, audit and events by declaring them; nothing to rebuild per module","Wed–Thu, G1"],
+["2","Sealed PHI columns, blind indexes, Key Vault key wrapper, key rotation","The relational patient schema seals name, DOB, address and member id column by column and still searches them","Wed–Thu, G2"],
+["3","Audit with values, history by record, PHI read log","Patient and order history and who-looked work from the first commit of the rewrite","Wed–Thu, G3"],
+["4","Event fan-out, inbox, dead-letter replay, versioned event catalog","Order status, policy added and intake events reach eligibility, notifications and the AI loop without new plumbing","Thu, G4"],
+["5","Tenant workflow states mapped to system states, plus the turnaround clock","Order status keeps the legacy richness per client; the 48-hour promise is measured on every order. The workflows module already has stages and timers","Fri, before the order rewrite"],
+["6","Reference data service: HCPCS, ICD-10, payers, place of service, LCD lists, refreshed and cached","Order items and diagnoses point at shared lists instead of free text","Fri"],
+["7","Synthetic data factory and seed-demo command","Every test, rehearsal and demo uses realistic synthetic patients and orders; no real data, no hand seeding","Fri"],
+["8","AI platform pieces: evidence on every AI value, one review inbox, corrections as events","Intake's evidence and learning become platform services the patient and order screens reuse","Next week"],
+["9","FHIR id map and mapping notes per core table","Patient, Coverage and DeviceRequest stay FHIR-mappable for e-orders and payer APIs (checklist 3.2)","Next week, with Kashyap's schema"],
+["10","Observability to Azure Monitor and alerts; stage deployment","Needed when there is something to run on stage; checklist ready. Renew the dev Argo CD token before 20 Dec (5 minutes)","When the demo screens exist"],
+["11","Later: D49 slices 3 to 5, audit sealer and write-once export, generic usage meters, consent gate on AI calls, archive, rate limits","Do not block the rewrite","January"]
+];
+document.getElementById('prio').innerHTML=PR.map(r=>`<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+const SV=[
+["Stage board","Yes: one flow of seven steps, moving and stuck counts per step, a live run panel, eight clickable views"],
+["Review workspace","Yes: fax beside every field read, issues marked on the page, values as written. Does not use the kit's PDF viewer"],
+["HITL cards","Yes: Needs a person as a two-pane work screen, grouped to-do list, inline confirm, read again, open order"],
+["Duplicate patient decision","Yes: same person written differently becomes one; join or keep in one click"],
+["Stuck orders","Yes: one problem sentence per stuck order, Check again, working marks"],
+["Setup","Yes: a small Setup page, authorization by payer class, test address for doctor requests"],
+["Patient, order, policy, eligibility report, audit timeline, dashboard","No: free for Mahesh"]
+];
+document.getElementById('sarv').innerHTML=SV.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('');
+const GT=[
+["Module kit proven on the directory physician: ids, 409, branch scope, audit values, events, idempotency in one unit of work","Ghanshyam","Invariant and architecture tests, database tests"],
+["Sealed column and blind index search work on a real table; hosts start with the Key Vault key wrapper","Ghanshyam","Invariant tests, reviewer agent"],
+["History by record shows before and after values; reads by id are logged","Ghanshyam","Invariant tests, reviewer agent"],
+["Policy saved starts a live eligibility check","Ghanshyam (event), Kashyap (Availity settings)","Integration test with a consented member, on dev"],
+["verify-ui -E2E fully green","Mahesh","Full run attached to the PR"],
+["Patient and order pages with the eligibility report, on real APIs","Mahesh","qa agent screenshots, light and dark"],
+["Storybook patterns (form, stepper, split view, list-detail, dialogs, states, record page, review) and templates (patient, order, review, dashboard), each with interaction, axe and screenshot tests","Mahesh","verify-ui -E2E, reviewer agent"],
+["Kashyap's gap analysis turned into the core-schema design for approval","Kashyap","Design doc approved, or the January fallback is taken"]
+];
+document.getElementById('gatet').innerHTML=GT.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const DE=[
+["Intake UI (Sarvesh and Mahesh)","Mahesh stays out of features/intake until intake-simple is merged; ask Sarvesh today for his merge date; decide on Friday which intake screens move onto the kit first"],
+["Order of work for Kashyap","He starts the rewrite on the module kit, not before it: schema design Thursday, first migration after G1 merges"],
+["Stage","Deferred until the demo screens exist; checklist kept current"],
+["Live eligibility member","Still open from Monday: consented staff volunteers, stage treated as a PHI environment"]
+];
+document.getElementById('dec').innerHTML=DE.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
