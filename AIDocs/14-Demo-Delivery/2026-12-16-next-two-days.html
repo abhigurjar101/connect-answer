@@ -76,7 +76,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#landed">What landed</a><a href="#base">Base status</a><a href="#priority">Priorities</a><a href="#ghanshyam">Ghanshyam</a><a href="#mahesh">Mahesh</a><a href="#intake">Intake UI ownership</a><a href="#gate">Thursday gate</a><a href="#decide">Decide Wednesday morning</a>
+<a href="#landed">What landed</a><a href="#base">Base status</a><a href="#priority">Priorities</a><a href="#ghanshyam">Ghanshyam</a><a href="#mahesh">Mahesh</a><a href="#intake">Intake waits</a><a href="#gate">Thursday gate</a><a href="#decide">Decide Wednesday morning</a>
 </nav>
 
 <section class="band" id="landed">
@@ -115,22 +115,26 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 </section>
 
 <section class="band" id="ghanshyam"><div class="wrap"><h2 class="g">Ghanshyam: the module kit, sealed columns, audit values and events</h2><p>Each thread proves its piece on an existing small entity (a directory physician) so Kashyap's sessions copy a working example, not a design note. The base keeps growing after Thursday, but only where the rewrite asks for it.</p><div class="person" id="p-G"></div></div></section>
-<section class="band alt" id="mahesh"><div class="wrap"><h2>Mahesh: build the demo screens on real APIs</h2><p>The APIs these screens need already exist on main: intake cases, pages, record and decisions; contacts and patient profile; orders and order insurance; policies; eligibility checks and results; per-entity history. So build on the real API with the MSW mocks only as a fallback.</p><div class="person" id="p-M"></div></div></section>
+<section class="band alt" id="mahesh"><div class="wrap"><h2>Mahesh: patient, order and policy screens on real APIs; intake waits</h2><p>The APIs these screens need already exist on main: contacts and patient profile; orders and order insurance; policies; eligibility checks and results; per-entity history. So build on the real API with the MSW mocks only as a fallback.</p><div class="person" id="p-M"></div></div></section>
 
 <section class="band" id="intake">
 <div class="wrap">
-<h2>One intake UI, not two</h2>
-<p>Sarvesh's <code>intake-simple</code> has the intake behaviour (today view, seven steps, needs-a-person screens, stuck-order sentences, one-click fixes) but its own CSS (an <code>intake.css</code> of 2,016 lines), two files over 800 lines, hand-written API files and PNG fax pages. Mahesh's kit has the look, the PDF viewer and the evidence highlight. Building both separately wastes a week and gives the demo two styles.</p>
-<div class="cols">
-<div><h3>Recommended split</h3><ul>
-<li>Sarvesh owns intake behaviour and its backend. His branch has no migrations, so it can merge after one conflict fix in <code>app/manifest.ts</code> (it drops <code>kitRoutes</code>).</li>
-<li>Merge <code>intake-simple</code> into main by Wednesday noon, behind the access gate, then freeze its CSS.</li>
-<li>Mahesh owns how intake looks: thread M2 moves those screens onto the kit one by one, swaps PNG pages for the PDF viewer, and replaces the hand-written API files with Orval calls.</li>
-<li>New intake screens from either of them go into the kit from day one.</li>
+<h2>Intake waits for Sarvesh: Mahesh stays out of it for one or two days</h2>
+<p>Checked on Wednesday morning (16 Dec). Sarvesh pushed 26 commits to <code>origin/intake-simple</code> on 15 and 16 December, the last at 01:47. The branch is 26 commits ahead of main and 23 behind, with about 21,000 lines of UI, 11,000 of backend and 1,700 of OpenAPI, and no migrations. It already covers most of what Mahesh's intake thread was going to build:</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Demo screen in the screen map</th><th>On Sarvesh's branch</th></tr></thead>
+<tbody id="sarv"></tbody>
+</table></div>
+<div class="cols" style="margin-top:22px">
+<div><h3>So, for the next two days</h3><ul>
+<li>Mahesh does not touch <code>features/intake</code> or the intake routes. His work moves to patient, order, policy, the eligibility report, the audit timeline and the dashboard.</li>
+<li>Sarvesh's branch touches none of those screens, the kit or the shell. The only shared files are <code>app/manifest.ts</code> and the generated API client: whoever merges second regenerates Orval rather than hand-merging it.</li>
+<li>Mahesh builds the review pieces intake will need (evidence field row, review card, step strip) as kit components in Storybook only, without wiring them into intake.</li>
 </ul></div>
-<div><h3>If Sarvesh's branch is not ready by Wednesday noon</h3><ul>
-<li>Mahesh builds the review workspace and stage board from the screen map on the existing intake API, and Sarvesh's screens move onto the kit after the demo.</li>
-<li>Either way, decide it Wednesday morning with Sarvesh in the call: the decision is yours, not Claude's.</li>
+<div><h3>Friday: decide how intake gets the new look</h3><ul>
+<li>Once <code>intake-simple</code> is merged into main, Mahesh and Sarvesh agree which intake screens move onto the kit first. The fax viewer is the obvious one: Sarvesh's screens do not use the kit's PDF viewer yet.</li>
+<li>Points to settle then: <code>intake.css</code> (2,026 lines), the hand-written <code>api.ts</code> (3,386 lines), and three files over 800 lines.</li>
+<li>Ask Sarvesh today when he plans to merge, and whether he minds Mahesh restyling his screens afterwards.</li>
 </ul></div>
 </div>
 </div>
@@ -197,9 +201,9 @@ const T=[
 {p:"M",id:"M1",t:"Patient, order and policy screens with the eligibility report",lane:"Amber",h:"Wed–Thu; about 10 session-hours",s:0,e:4,
  does:["`/app/patients/:id` and `/app/orders/:id` in the classic placement on the kit, on the real API","Insurance tab with a live eligibility report card: plan status, dates, deductible and remaining, out-of-pocket, coinsurance, copay, auth required, checked at","Inline edit with the 409 conflict dialog (lights up when the G1 kit reaches order and patient)","Menu `newPath` entries switch from `/classic` to these routes"],
  prompt:"Use deliver-change. Build /app/patients/:id and /app/orders/:id in the classic placement (decision D-06) on @connect/ui-web, using only the Orval client: GET/PUT /contacts/{id}, /contacts/{id}/patient-profile, /orders/{id}, /orders/{id}/insurance, /coverage/policies/{id}, /coverage/eligibility/checks and /coverage/eligibility-results. Read AIDocs/14-Demo-Delivery/designs/ui-screen-map.md screens 4-6.\nThe insurance tab shows an eligibility report card: plan status, coverage dates, deductible total and remaining, out-of-pocket, coinsurance, copay (in and out of network), authorization required, payer, checked at, and a Check now action with live status. Inline edit sends the concurrency token and shows a conflict dialog on 409 (the module kit adds the token; until then keep the code path behind the contract).\nPoint the menu newPath entries in classic/modules/patients-orders/index.ts at the new routes. Gate by /auth/me/access. Storybook stories in both themes, axe clean, i18n keys. Verify with tools/verify-ui.ps1 -E2E, the reviewer agent, and the qa agent in the browser against the local stack."},
-{p:"M",id:"M2",t:"Intake on the kit: review workspace with evidence",lane:"Amber",h:"Wed–Thu; about 10 session-hours",s:0,e:4,
- does:["After the Wednesday decision: either move `intake-simple` screens onto the kit, or build from the screen map","Review workspace: PdfViewer left, fields right, click a field to highlight its page and box, amber for low confidence, Tab and Enter keyboard flow","HITL cards: approve, edit, reject, with the AI's reason","Replace the hand-written intake API files with Orval calls"],
- prompt:"Use deliver-change. Build the intake review workspace at /app/intake/cases/:caseId on @connect/ui-web: PdfViewer (@connect/ui-web/pdf) on the left fed by GET /intake/faxes/{fax_id}/file, fields on the right from /intake/cases/{id}/record and /decisions; clicking a field highlights its evidence (page, box from modules/intake/domain/extraction.py Evidence); low-confidence fields in the warn token; Tab moves to the next uncertain field, Enter accepts, edits go through PUT /intake/cases/{id}/patient|order|member. HITL cards show what the AI proposes and why, with approve, edit and reject.\n[If intake-simple was merged:] start from its CaseReview, SimpleCasePage and NeedCards: keep their behaviour, move them onto the kit, delete their CSS as you go, replace todayApi, queuesApi and the other hand-written API files with Orval calls, and split files over 800 lines.\nUse the wireframe in src/wireframes/ReviewWorkspace.stories.tsx. Verify with tools/verify-ui.ps1 -E2E, the reviewer agent and the qa agent with a synthetic fax."},
+{p:"M",id:"M2",t:"Review components in the kit, not in intake",lane:"Amber",h:"Wed–Thu; about 6 session-hours",s:0,e:4,
+ does:["`EvidenceField`: label, value, confidence in the warn token, source link that drives `PdfViewer` highlights","`ReviewCard`: what the AI proposes and why, with approve, edit and reject, keyboard-first","`StepStrip`: the steps of a record with counts and stuck marks","Storybook only, light and dark, axe clean; no change under `features/intake`"],
+ prompt:"Use deliver-change. Build three components in ui/packages/ui-web, Storybook only, without touching ui/apps/main-web/src/features/intake (Sarvesh is changing it on origin/intake-simple):\n(1) EvidenceField: label, value, confidence shown with the warn token below a threshold, and a source link (page, box) that drives @connect/ui-web/pdf highlights; Tab to the next uncertain field, Enter to accept;\n(2) ReviewCard: what the AI proposes, its reason and evidence, with approve, edit and reject actions and a pending state;\n(3) StepStrip: the steps of a record with a count, a stuck mark and a current step.\nRead origin/intake-simple's NeedCards, RowDetail, StepList and FlowTiles (git show, read-only) and match their data shapes so his screens can adopt these later without changing behaviour. Stories in both themes, axe clean, i18n keys. Verify with tools/verify-ui.ps1 and the reviewer agent."},
 {p:"M",id:"M3",t:"Green gate, then audit timeline and dashboard charts",lane:"Amber",h:"Wed morning gate fix, Thu timeline; about 6 session-hours",s:0,e:4,
  does:["First: make `verify-ui -E2E` fully green (login 409 picker test, shell height test, reset-password timeouts)","Add Recharts; dashboard cards for eligibility results, intake by stage, AI usage","Audit timeline drawer on the history API from G3 (person and AI avatars, before and after)","Bring `classic.css` back under 800 lines or allowlist it with a plan"],
  prompt:"Use fix-bug first: make tools/verify-ui.ps1 -E2E pass end to end. Known failures: the main-web login 409 organisation picker test, the shell height test, and ResetPasswordPage timeouts under load (fix the cause, do not raise timeouts blindly). Report the full run.\nThen use deliver-change: (1) add Recharts to the catalog behind a Chart facade in @connect/ui-web with token colours and dark mode; (2) dashboard cards at /app gated by /auth/me/access for eligibility results, intake cases by stage and AI usage; (3) an audit timeline drawer component that reads the history-by-entity API Ghanshyam publishes Wednesday 16:00 (mock it from that shape until it merges): who, person or AI, when, field, before and after. Storybook in both themes, axe clean. Verify with verify-ui -E2E and the qa agent."},
@@ -226,6 +230,16 @@ const PR=[
 ["11","Later: D49 slices 3 to 5, audit sealer and write-once export, generic usage meters, consent gate on AI calls, archive, rate limits","Do not block the rewrite","January"]
 ];
 document.getElementById('prio').innerHTML=PR.map(r=>`<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+const SV=[
+["Stage board","Yes: one flow of seven steps, moving and stuck counts per step, a live run panel, eight clickable views"],
+["Review workspace","Yes: fax beside every field read, issues marked on the page, values as written. Does not use the kit's PDF viewer"],
+["HITL cards","Yes: Needs a person as a two-pane work screen, grouped to-do list, inline confirm, read again, open order"],
+["Duplicate patient decision","Yes: same person written differently becomes one; join or keep in one click"],
+["Stuck orders","Yes: one problem sentence per stuck order, Check again, working marks"],
+["Setup","Yes: a small Setup page, authorization by payer class, test address for doctor requests"],
+["Patient, order, policy, eligibility report, audit timeline, dashboard","No: free for Mahesh"]
+];
+document.getElementById('sarv').innerHTML=SV.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('');
 const GT=[
 ["Module kit proven on the directory physician: ids, 409, branch scope, audit values, events, idempotency in one unit of work","Ghanshyam","Invariant and architecture tests, database tests"],
 ["Sealed column and blind index search work on a real table; hosts start with the Key Vault key wrapper","Ghanshyam","Invariant tests, reviewer agent"],
@@ -233,12 +247,12 @@ const GT=[
 ["Policy saved starts a live eligibility check","Ghanshyam (event), Kashyap (Availity settings)","Integration test with a consented member, on dev"],
 ["verify-ui -E2E fully green","Mahesh","Full run attached to the PR"],
 ["Patient and order pages with the eligibility report, on real APIs","Mahesh","qa agent screenshots, light and dark"],
-["Review workspace highlights the evidence of a field on the PDF","Mahesh","qa agent with a synthetic fax"],
+["EvidenceField, ReviewCard and StepStrip in Storybook, matched to the intake-simple data shapes","Mahesh","verify-ui, axe, reviewer agent"],
 ["Kashyap's gap analysis turned into the core-schema design for approval","Kashyap","Design doc approved, or the January fallback is taken"]
 ];
 document.getElementById('gatet').innerHTML=GT.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
 const DE=[
-["Intake UI ownership (Sarvesh and Mahesh)","Merge intake-simple by Wednesday noon; Sarvesh owns behaviour, Mahesh owns the look; new screens on the kit"],
+["Intake UI (Sarvesh and Mahesh)","Mahesh stays out of features/intake until intake-simple is merged; ask Sarvesh today for his merge date; decide on Friday which intake screens move onto the kit first"],
 ["Order of work for Kashyap","He starts the rewrite on the module kit, not before it: schema design Thursday, first migration after G1 merges"],
 ["Stage","Deferred until the demo screens exist; checklist kept current"],
 ["Live eligibility member","Still open from Monday: consented staff volunteers, stage treated as a PHI environment"]
