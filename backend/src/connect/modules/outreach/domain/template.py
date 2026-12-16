@@ -28,8 +28,9 @@ MERGE_FIELDS: tuple[str, ...] = (
 )
 MAX_FALLBACK = 40
 
-# {{firstName}}, or {{firstName|there}} to use "there" when a lead has no first name.
-_FIELD = re.compile(r"\{\{\s*([A-Za-z_]\w*)\s*(?:\|([^{}|]*))?\}\}")
+# {{firstName}}, {{custom.ehr_system}}, or {{firstName|there}} fallback.
+_FIELD = re.compile(r"\{\{\s*([A-Za-z_][\w.]*)\s*(?:\|([^{}|]*))?\}\}")
+_CUSTOM_TAG = re.compile(r"^custom\.[a-z][a-z0-9_]{0,63}$")
 BOOKING_LINE = "Pick a time that suits you: {url}"
 
 
@@ -67,7 +68,9 @@ def clean_template(*, subject: str, body: str) -> EmailTemplate:
         raise ValidationError(
             f"a word used when a detail is missing is at most {MAX_FALLBACK} characters"
         )
-    unknown = sorted({name for name, _ in found} - set(MERGE_FIELDS))
+    unknown = sorted(
+        {name for name, _ in found if name not in MERGE_FIELDS and not _CUSTOM_TAG.fullmatch(name)}
+    )
     if unknown:
         listed = ", ".join("{{" + name + "}}" for name in unknown)
         raise ValidationError(f"unknown merge field: {listed}")
@@ -97,7 +100,10 @@ def render(template: EmailTemplate, *, lead: Lead, settings: Settings) -> Previe
 
     def fill(match: re.Match[str]) -> str:
         name, fallback = match.group(1), match.group(2)
-        value = values.get(name, "")
+        if name.startswith("custom."):
+            value = str(lead.custom_fields.get(name[7:], ""))
+        else:
+            value = values.get(name, "")
         if value:
             return value
         if fallback is not None:

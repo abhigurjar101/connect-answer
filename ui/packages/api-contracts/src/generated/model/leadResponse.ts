@@ -4,6 +4,7 @@
  * Connect Answer AI
  * OpenAPI spec version: 0.1.0
  */
+import type { LeadResponseCustomFields } from './leadResponseCustomFields';
 
 export interface LeadResponse {
   id: string;
@@ -28,4 +29,6 @@ export interface LeadResponse {
   org_id?: string | null;
   org_name?: string;
   moved?: string;
+  custom_fields?: LeadResponseCustomFields;
+  phone_e164?: string;
 }

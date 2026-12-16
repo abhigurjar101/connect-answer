@@ -26,6 +26,7 @@ from connect.composition.compliance.wiring import compliance_services
 from connect.composition.contacts.retention import retention_service
 from connect.composition.contacts.wiring import contact_record_service
 from connect.composition.crm.wiring import crm_service
+from connect.composition.importing.wiring import purge_expired_imports_for_tenant
 from connect.composition.integrations.admin import (
     check_mailboxes,
     prune_call_log,
@@ -567,6 +568,25 @@ async def run_timed_moves(settings: Settings) -> TenantPass:
     )
 
 
+async def purge_expired_imports(settings: Settings) -> TenantPass:
+    """Purge raw staged import payloads and blobs past their 30-day retention window."""
+    databases = get_databases(settings)
+
+    async def one(tenant_id: UUID) -> int:
+        async with databases.tenant(tenant_id, role="worker") as session:
+            try:
+                removed = await purge_expired_imports_for_tenant(session, tenant_id, settings)
+                await session.commit()
+                return removed
+            except Exception:
+                await session.rollback()
+                raise
+
+    return await each_tenant(
+        await _tenants_with_databases(settings), one, event="importing.purge_failed"
+    )
+
+
 async def purge_unverified_signups(settings: Settings) -> int:
     """Remove sign-ups that were never verified, with the organization they opened (D34).
     Neither has a database yet. An error is not caught here: the run is recorded as failed
@@ -1062,6 +1082,12 @@ def scheduled_jobs(settings: Settings) -> list[Job]:
         ),
         job("purge-outbox", "messaging", timedelta(hours=24), lambda: purge_outbox(settings)),
         job("purge-sessions", "identity", timedelta(hours=24), lambda: purge_sessions(settings)),
+        job(
+            "purge-expired-imports",
+            "importing",
+            timedelta(hours=24),
+            lambda: purge_expired_imports(settings),
+        ),
         job(
             "purge-unverified-signups",
             "identity",

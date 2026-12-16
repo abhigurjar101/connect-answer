@@ -84,6 +84,8 @@ export interface Lead {
   org_name?: string;
   /** Why this person may have moved to another organization, or empty. */
   moved?: string;
+  custom_fields?: Record<string, string>;
+  phone_e164?: string;
 }
 
 export interface LeadInput {
@@ -608,6 +610,7 @@ export interface LeadEdit extends LeadInput {
   city: string;
   industry: string;
   notes: string;
+  custom_fields?: Record<string, string>;
   template_id: string | null;
 }
 

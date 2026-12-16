@@ -4,6 +4,7 @@
  * Connect Answer AI
  * OpenAPI spec version: 0.1.0
  */
+import type { LeadBodyCustomFields } from './leadBodyCustomFields';
 
 export interface LeadBody {
   /** @maxLength 320 */
@@ -26,5 +27,6 @@ export interface LeadBody {
   industry?: string;
   /** @maxLength 2000 */
   notes?: string;
+  custom_fields?: LeadBodyCustomFields;
   template_id?: string | null;
 }

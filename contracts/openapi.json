@@ -120285,6 +120285,1292 @@
         }
       }
     },
+    "/api/v1/tenants/{tenant_id}/imports/targets": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Import Targets",
+        "description": "List registered target entities supported for importing.",
+        "operationId": "list_import_targets_api_v1_tenants__tenant_id__imports_targets_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetEntityTypesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/targets/{entity_type}/fields": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Get Target Fields",
+        "description": "Return standard and existing tenant custom fields for a target entity.",
+        "operationId": "get_target_fields_api_v1_tenants__tenant_id__imports_targets__entity_type__fields_get",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetFieldsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Import Jobs",
+        "description": "List recent universal import jobs for the tenant.",
+        "operationId": "list_import_jobs_api_v1_tenants__tenant_id__imports_jobs_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "default": "",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      },
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Create Import Job",
+        "description": "Create a staged import job prior to file upload.",
+        "operationId": "create_import_job_api_v1_tenants__tenant_id__imports_jobs_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateImportJobBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Get Import Job",
+        "description": "Fetch a single import job's status, mapping config, and summary counts.",
+        "operationId": "get_import_job_api_v1_tenants__tenant_id__imports_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/files": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Attach Import File Json",
+        "description": "Upload one file as base64 JSON and attach it to an import job.",
+        "operationId": "attach_import_file_json_api_v1_tenants__tenant_id__imports_jobs__job_id__files_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachFileBase64Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportFileModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      },
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Import Files",
+        "description": "List uploaded files attached to a staged import job.",
+        "operationId": "list_import_files_api_v1_tenants__tenant_id__imports_jobs__job_id__files_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportFilesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/files/raw": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Attach Import File Raw",
+        "description": "Upload one binary file as the raw HTTP request body.",
+        "operationId": "attach_import_file_raw_api_v1_tenants__tenant_id__imports_jobs__job_id__files_raw_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportFileModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/analyze": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Analyze Import Job",
+        "description": "Run format parsing, AV check, 3-tier mapping, normalization, and deduplication.",
+        "operationId": "analyze_import_job_api_v1_tenants__tenant_id__imports_jobs__job_id__analyze_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AnalyzeImportBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/rows": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Import Rows",
+        "description": "Page through staged rows and per-row validation, uncertainty, and match diffs.",
+        "operationId": "list_import_rows_api_v1_tenants__tenant_id__imports_jobs__job_id__rows_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "",
+              "title": "Classification"
+            }
+          },
+          {
+            "name": "apply_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "default": "",
+              "title": "Apply Status"
+            }
+          },
+          {
+            "name": "uncertain_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Uncertain Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRowsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/mapping": {
+      "patch": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Update Import Mapping",
+        "description": "Update column mappings, custom-field approvals, or conflict policy, and reclassify rows.",
+        "operationId": "update_import_mapping_api_v1_tenants__tenant_id__imports_jobs__job_id__mapping_patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMappingBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/rows/{row_id}": {
+      "patch": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Update Import Row",
+        "description": "Edit individual row values or resolve a duplicate/conflict decision before commit.",
+        "operationId": "update_import_row_api_v1_tenants__tenant_id__imports_jobs__job_id__rows__row_id__patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRowBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRowModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/confirm": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Confirm Import Job",
+        "description": "Confirm staged preview and commit valid/resolved records idempotently.",
+        "operationId": "confirm_import_job_api_v1_tenants__tenant_id__imports_jobs__job_id__confirm_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfirmImportBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Cancel Import Job",
+        "description": "Cancel a staged or in-flight import job.",
+        "operationId": "cancel_import_job_api_v1_tenants__tenant_id__imports_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Retry Import Job",
+        "description": "Retry only failed rows of a partial or failed import job.",
+        "operationId": "retry_import_job_api_v1_tenants__tenant_id__imports_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AnalyzeImportBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.change",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/rejected.csv": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Download Rejected Rows Csv",
+        "description": "Download formula-safe CSV containing rejected/failed rows and explicit error reasons.",
+        "operationId": "download_rejected_rows_csv_api_v1_tenants__tenant_id__imports_jobs__job_id__rejected_csv_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/rollback": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Rollback Import Job",
+        "description": "Safely roll back an applied import job without reverting subsequent edits.",
+        "operationId": "rollback_import_job_api_v1_tenants__tenant_id__imports_jobs__job_id__rollback_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RollbackBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollbackResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.rollback",
+          "level": "write"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/changes": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Import Changes",
+        "description": "List record-level change snapshots and rollback outcomes for an import job.",
+        "operationId": "list_import_changes_api_v1_tenants__tenant_id__imports_jobs__job_id__changes_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportChangesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/imports/profiles": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Mapping Profiles",
+        "description": "List saved tenant mapping profiles reused for future imports.",
+        "operationId": "list_mapping_profiles_api_v1_tenants__tenant_id__imports_profiles_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "default": "",
+              "title": "Entity Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingProfilesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
     "/api/v1/tenants/{tenant_id}/coverage/payers/{payer_id}/history": {
       "get": {
         "tags": [
@@ -131060,6 +132346,17 @@
         ],
         "title": "AlertResponse"
       },
+      "AnalyzeImportBody": {
+        "properties": {
+          "run_inline": {
+            "type": "boolean",
+            "title": "Run Inline",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "AnalyzeImportBody"
+      },
       "ApiAccountBody": {
         "properties": {
           "name": {
@@ -131596,6 +132893,33 @@
           "files"
         ],
         "title": "AttachBody"
+      },
+      "AttachFileBase64Body": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename"
+          },
+          "content_base64": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content Base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Mime Type",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "content_base64"
+        ],
+        "title": "AttachFileBase64Body"
       },
       "AttachFileBody": {
         "properties": {
@@ -157014,6 +158338,35 @@
         "type": "object",
         "title": "ConfirmCallModel"
       },
+      "ConfirmImportBody": {
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Idempotency Key",
+            "default": ""
+          },
+          "expected_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Token"
+          },
+          "run_inline": {
+            "type": "boolean",
+            "title": "Run Inline",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ConfirmImportBody"
+      },
       "ConnectResponse": {
         "properties": {
           "url": {
@@ -163898,6 +165251,54 @@
         "type": "object",
         "title": "CreateAgentBody"
       },
+      "CreateImportJobBody": {
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Entity Type",
+            "default": "outreach.lead"
+          },
+          "target_scope_id": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Target Scope Id",
+            "default": ""
+          },
+          "origin": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Origin",
+            "default": "wizard"
+          },
+          "source_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Source Name",
+            "default": ""
+          },
+          "conflict_policy": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Conflict Policy",
+            "default": "enrich_missing"
+          },
+          "allow_blank_overwrite": {
+            "type": "boolean",
+            "title": "Allow Blank Overwrite",
+            "default": false
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "title": "CreateImportJobBody"
+      },
       "CreateTenantRequest": {
         "properties": {
           "name": {
@@ -166365,6 +167766,80 @@
           "activity"
         ],
         "title": "CrmVisitedModel"
+      },
+      "CustomFieldDecisionBody": {
+        "properties": {
+          "field_key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Field Key"
+          },
+          "display_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Label"
+          },
+          "data_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Type"
+          },
+          "approved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved"
+          },
+          "remap_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remap To"
+          },
+          "new_field_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Field Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field_key"
+        ],
+        "title": "CustomFieldDecisionBody"
       },
       "DashboardBody": {
         "properties": {
@@ -175545,6 +177020,39 @@
         ],
         "title": "ExperimentResponse"
       },
+      "ExtractionUncertaintyModel": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "confidence",
+          "quote",
+          "page",
+          "reason"
+        ],
+        "title": "ExtractionUncertaintyModel"
+      },
       "FactBody": {
         "properties": {
           "kind": {
@@ -176197,6 +177705,52 @@
           "rating"
         ],
         "title": "FeedbackBody"
+      },
+      "FieldDefinitionModel": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "data_type": {
+            "type": "string",
+            "title": "Data Type"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "is_custom": {
+            "type": "boolean",
+            "title": "Is Custom"
+          },
+          "is_protected": {
+            "type": "boolean",
+            "title": "Is Protected"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "data_type",
+          "required",
+          "is_custom",
+          "is_protected",
+          "aliases"
+        ],
+        "title": "FieldDefinitionModel"
       },
       "FileBody": {
         "properties": {
@@ -177840,6 +179394,113 @@
         "title": "ImportBody",
         "description": "The text of a CSV file. The browser reads the file and sends its contents."
       },
+      "ImportChangeModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "import_row_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Import Row Id"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "before_snapshot": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Before Snapshot"
+          },
+          "after_snapshot": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "After Snapshot"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed Fields"
+          },
+          "rolled_back_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolled Back At"
+          },
+          "rollback_status": {
+            "type": "string",
+            "title": "Rollback Status"
+          },
+          "rollback_note": {
+            "type": "string",
+            "title": "Rollback Note"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "import_row_id",
+          "entity_type",
+          "record_id",
+          "operation",
+          "before_snapshot",
+          "after_snapshot",
+          "changed_fields",
+          "rolled_back_at",
+          "rollback_status",
+          "rollback_note",
+          "created_at"
+        ],
+        "title": "ImportChangeModel"
+      },
+      "ImportChangesResponse": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ImportChangeModel"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "ImportChangesResponse"
+      },
       "ImportFileBody": {
         "properties": {
           "filename": {
@@ -177893,6 +179554,252 @@
         ],
         "title": "ImportFileBody",
         "description": "A file the browser read, as base64 (at most 5 MB before encoding), and where it\ncomes from."
+      },
+      "ImportFileModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "original_filename": {
+            "type": "string",
+            "title": "Original Filename"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type"
+          },
+          "file_sha256": {
+            "type": "string",
+            "title": "File Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "av_scan_status": {
+            "type": "string",
+            "title": "Av Scan Status"
+          },
+          "detected_encoding": {
+            "type": "string",
+            "title": "Detected Encoding"
+          },
+          "sheet_metadata": {
+            "items": {
+              "$ref": "#/components/schemas/SheetInfoModel"
+            },
+            "type": "array",
+            "title": "Sheet Metadata"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "original_filename",
+          "mime_type",
+          "file_sha256",
+          "size_bytes",
+          "av_scan_status",
+          "detected_encoding",
+          "sheet_metadata",
+          "created_at"
+        ],
+        "title": "ImportFileModel"
+      },
+      "ImportFilesResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ImportFileModel"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "ImportFilesResponse"
+      },
+      "ImportJobModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "target_scope_id": {
+            "type": "string",
+            "title": "Target Scope Id"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "conflict_policy": {
+            "type": "string",
+            "title": "Conflict Policy"
+          },
+          "allow_blank_overwrite": {
+            "type": "boolean",
+            "title": "Allow Blank Overwrite"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options"
+          },
+          "mapping_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Mapping Config"
+          },
+          "summary_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Summary Counts"
+          },
+          "mapping_profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Profile Id"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested"
+          },
+          "error_message": {
+            "type": "string",
+            "title": "Error Message"
+          },
+          "concurrency_token": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Concurrency Token"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "retention_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "target_scope_id",
+          "origin",
+          "source_name",
+          "status",
+          "conflict_policy",
+          "allow_blank_overwrite",
+          "options",
+          "mapping_config",
+          "summary_counts",
+          "mapping_profile_id",
+          "cancel_requested",
+          "error_message",
+          "concurrency_token",
+          "created_by",
+          "created_at",
+          "started_at",
+          "completed_at",
+          "retention_expires_at"
+        ],
+        "title": "ImportJobModel"
+      },
+      "ImportJobsResponse": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/ImportJobModel"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "title": "ImportJobsResponse"
       },
       "ImportResponse": {
         "properties": {
@@ -177968,6 +179875,138 @@
           "invalid"
         ],
         "title": "ImportResponse"
+      },
+      "ImportRowModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "File Id"
+          },
+          "sheet_name": {
+            "type": "string",
+            "title": "Sheet Name"
+          },
+          "row_index": {
+            "type": "integer",
+            "title": "Row Index"
+          },
+          "raw_payload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Raw Payload"
+          },
+          "normalized_payload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Normalized Payload"
+          },
+          "identity_keys": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Identity Keys"
+          },
+          "classification": {
+            "type": "string",
+            "title": "Classification"
+          },
+          "matched_record_id": {
+            "type": "string",
+            "title": "Matched Record Id"
+          },
+          "match_method": {
+            "type": "string",
+            "title": "Match Method"
+          },
+          "match_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Confidence"
+          },
+          "validation_errors": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationIssueModel"
+            },
+            "type": "array",
+            "title": "Validation Errors"
+          },
+          "extraction_uncertainties": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractionUncertaintyModel"
+            },
+            "type": "array",
+            "title": "Extraction Uncertainties"
+          },
+          "user_resolution": {
+            "$ref": "#/components/schemas/RowResolutionModel"
+          },
+          "apply_status": {
+            "type": "string",
+            "title": "Apply Status"
+          },
+          "apply_error": {
+            "type": "string",
+            "title": "Apply Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "file_id",
+          "sheet_name",
+          "row_index",
+          "raw_payload",
+          "normalized_payload",
+          "identity_keys",
+          "classification",
+          "matched_record_id",
+          "match_method",
+          "match_confidence",
+          "validation_errors",
+          "extraction_uncertainties",
+          "user_resolution",
+          "apply_status",
+          "apply_error"
+        ],
+        "title": "ImportRowModel"
+      },
+      "ImportRowsResponse": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowModel"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total"
+        ],
+        "title": "ImportRowsResponse"
       },
       "ImportViewModel": {
         "properties": {
@@ -189495,6 +191534,13 @@
             "title": "Notes",
             "default": ""
           },
+          "custom_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Custom Fields"
+          },
           "template_id": {
             "anyOf": [
               {
@@ -189689,6 +191735,18 @@
           "moved": {
             "type": "string",
             "title": "Moved",
+            "default": ""
+          },
+          "custom_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Custom Fields"
+          },
+          "phone_e164": {
+            "type": "string",
+            "title": "Phone E164",
             "default": ""
           }
         },
@@ -191780,6 +193838,60 @@
         ],
         "title": "MappingProfileListResponse"
       },
+      "MappingProfileModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "header_signature": {
+            "type": "string",
+            "title": "Header Signature"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Headers"
+          },
+          "mapping": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Mapping"
+          },
+          "usage_count": {
+            "type": "integer",
+            "title": "Usage Count"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Used At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "name",
+          "header_signature",
+          "headers",
+          "mapping",
+          "usage_count",
+          "last_used_at"
+        ],
+        "title": "MappingProfileModel"
+      },
       "MappingProfileResponse": {
         "properties": {
           "id": {
@@ -191820,6 +193932,22 @@
           "updated_at"
         ],
         "title": "MappingProfileResponse"
+      },
+      "MappingProfilesResponse": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/MappingProfileModel"
+            },
+            "type": "array",
+            "title": "Profiles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profiles"
+        ],
+        "title": "MappingProfilesResponse"
       },
       "MarkBody": {
         "properties": {
@@ -227579,6 +229707,30 @@
         ],
         "title": "RevenueUnderpaymentModel"
       },
+      "RevertOutcomeModel": {
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Change Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change_id",
+          "status",
+          "note"
+        ],
+        "title": "RevertOutcomeModel"
+      },
       "ReviewListResponse": {
         "properties": {
           "items": {
@@ -228055,6 +230207,85 @@
           "tenant_roles"
         ],
         "title": "RolesResponse"
+      },
+      "RollbackBody": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RollbackBody"
+      },
+      "RollbackResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run"
+          },
+          "reverted": {
+            "type": "integer",
+            "title": "Reverted"
+          },
+          "skipped_conflict": {
+            "type": "integer",
+            "title": "Skipped Conflict"
+          },
+          "partial_conflict": {
+            "type": "integer",
+            "title": "Partial Conflict"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/RevertOutcomeModel"
+            },
+            "type": "array",
+            "title": "Outcomes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "dry_run",
+          "reverted",
+          "skipped_conflict",
+          "partial_conflict",
+          "outcomes"
+        ],
+        "title": "RollbackResponse"
+      },
+      "RowResolutionModel": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "target_record_id": {
+            "type": "string",
+            "title": "Target Record Id"
+          },
+          "field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Field Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "target_record_id",
+          "field_overrides"
+        ],
+        "title": "RowResolutionModel"
       },
       "RuleMarkModel": {
         "properties": {
@@ -234113,6 +236344,42 @@
         ],
         "title": "ShadowRowModel"
       },
+      "SheetInfoModel": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "column_count": {
+            "type": "integer",
+            "title": "Column Count"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Headers"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "row_count",
+          "column_count",
+          "headers",
+          "selected"
+        ],
+        "title": "SheetInfoModel"
+      },
       "SignBody": {
         "properties": {
           "birth_date": {
@@ -237411,6 +239678,51 @@
         ],
         "title": "TakenModel"
       },
+      "TargetEntityTypesResponse": {
+        "properties": {
+          "entity_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Entity Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_types"
+        ],
+        "title": "TargetEntityTypesResponse"
+      },
+      "TargetFieldsResponse": {
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "standard_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinitionModel"
+            },
+            "type": "array",
+            "title": "Standard Fields"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinitionModel"
+            },
+            "type": "array",
+            "title": "Custom Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_type",
+          "standard_fields",
+          "custom_fields"
+        ],
+        "title": "TargetFieldsResponse"
+      },
       "TeamAuditResponse": {
         "properties": {
           "members": {
@@ -238828,6 +241140,106 @@
         ],
         "title": "UnitModel"
       },
+      "UpdateMappingBody": {
+        "properties": {
+          "column_targets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Column Targets"
+          },
+          "custom_field_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldDecisionBody"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Custom Field Decisions"
+          },
+          "conflict_policy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conflict Policy"
+          },
+          "allow_blank_overwrite": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Blank Overwrite"
+          },
+          "expected_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Token"
+          }
+        },
+        "type": "object",
+        "title": "UpdateMappingBody"
+      },
+      "UpdateRowBody": {
+        "properties": {
+          "field_edits": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Edits"
+          },
+          "resolution_action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Action"
+          },
+          "target_record_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Record Id"
+          }
+        },
+        "type": "object",
+        "title": "UpdateRowBody"
+      },
       "UploadBody": {
         "properties": {
           "name": {
@@ -239129,6 +241541,29 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValidationIssueModel": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "title": "ValidationIssueModel"
       },
       "ValueModel": {
         "properties": {

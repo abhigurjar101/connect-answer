@@ -11,39 +11,21 @@ import {
   fetchEmails,
   fetchGroups,
   fetchLeads,
-  fileContent,
-  importLeadFile,
-  previewLeadFile,
   setDoNotContact,
   updateGroup,
   updateLead,
   type FileImportResult,
-  type FilePreview,
   type Group,
   type Lead,
   type LeadEdit,
   type SavedEmail,
 } from "./api";
+import { UniversalImportWizard } from "../importing/UniversalImportWizard";
 import { ImportsView } from "./ImportsView";
 import { Problem } from "./parts";
 import { markMeetingBooked } from "./scaleApi";
 
 const PAGE = 50;
-
-const fieldLabel: Record<string, string> = {
-  "": "Leave out",
-  email: "Email",
-  first_name: "First name",
-  last_name: "Last name",
-  full_name: "Full name",
-  company: "Company",
-  title: "Job title",
-  phone: "Phone",
-  website: "Website",
-  city: "City",
-  industry: "Industry",
-  notes: "Notes",
-};
 
 const statusLabel: Record<Lead["status"], string> = {
   active: "Sam can write",
@@ -148,8 +130,32 @@ function LeadForm({
           </select>
         </div>
       ) : null}
+      {!isNew && values.custom_fields && Object.keys(values.custom_fields).length > 0 ? (
+        <div className="ws-row">
+          {Object.entries(values.custom_fields).map(([key, val]) => (
+            <Field
+              key={key}
+              id={`lf-custom-${key}`}
+              label={key.replace(/_/g, " ")}
+              value={val}
+              onChange={(event) =>
+                setValues((existing) => ({
+                  ...existing,
+                  custom_fields: { ...(existing.custom_fields ?? {}), [key]: event.target.value },
+                }))
+              }
+            />
+          ))}
+        </div>
+      ) : null}
       <div className="ws-actions">
-        <button type="submit" className="button" disabled={busy || !values.email.trim()}>
+        <button
+          type="submit"
+          className="button"
+          disabled={
+            busy || (isNew ? !values.email.trim() : !values.email.trim() && !values.phone.trim())
+          }
+        >
           {isNew ? "Add lead" : "Save"}
         </button>
         <button type="button" className="ws-link" onClick={cancel}>
@@ -157,208 +163,6 @@ function LeadForm({
         </button>
       </div>
     </form>
-  );
-}
-
-function FileImport({
-  groups,
-  busy,
-  done,
-  cancel,
-}: {
-  groups: Group[];
-  busy: boolean;
-  done: (result: FileImportResult) => void;
-  cancel: () => void;
-}) {
-  const { tenant } = useWorkspace();
-  const [file, setFile] = useState<{ name: string; content: string } | null>(null);
-  const [preview, setPreview] = useState<FilePreview | null>(null);
-  const [mapping, setMapping] = useState<string[]>([]);
-  const [fillGaps, setFillGaps] = useState(true);
-  const [target, setTarget] = useState("");
-  const [newGroup, setNewGroup] = useState("");
-  const [working, setWorking] = useState(false);
-  const toast = useToast();
-
-  const choose = async (picked: File | undefined) => {
-    if (!picked) return;
-    if (picked.size > 5_000_000) {
-      toast.error(`${picked.name} is larger than 5 MB. Split it into smaller files.`);
-      return;
-    }
-    setWorking(true);
-    try {
-      const content = await fileContent(picked);
-      const found = await previewLeadFile(tenant.id, picked.name, content);
-      setFile({ name: picked.name, content });
-      setPreview(found);
-      setMapping(found.mapping);
-    } catch (caught) {
-      toast.error(`Sam couldn't read ${picked.name}. ${messageOf(caught)}`, {
-        label: "Try again",
-        run: () => void choose(picked),
-      });
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const run = async () => {
-    if (!file) return;
-    setWorking(true);
-    try {
-      done(
-        await importLeadFile(tenant.id, {
-          filename: file.name,
-          content: file.content,
-          mapping,
-          fill_gaps: fillGaps,
-          group_id: target && target !== "new" ? target : null,
-          new_group: target === "new" ? newGroup : "",
-        }),
-      );
-    } catch (caught) {
-      toast.error(`${file.name} was not imported. ${messageOf(caught)}`, { label: "Try again", run: () => void run() });
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const hasEmail = mapping.includes("email");
-
-  return (
-    <section className="ad-card ad-card-pad sam-card" aria-labelledby="import-title">
-      <div className="sam-row-head">
-        <h2 id="import-title">Import a file</h2>
-        <button type="button" className="ws-link" onClick={cancel}>
-          Close
-        </button>
-      </div>
-      <p className="ws-muted">
-        Any file with contacts works: Excel (.xlsx, .xls), CSV or text, contact cards (.vcf),
-        JSON, Word (.docx), PDF or a saved web page. Sam finds the email addresses and the details
-        next to them. Do not include patient information.
-      </p>
-      <label className="button button-secondary sam-file">
-        {working && !preview ? "Reading..." : preview ? "Choose another file" : "Choose a file"}
-        <input
-          type="file"
-          className="visually-hidden"
-          disabled={busy || working}
-          onChange={(event) => {
-            void choose(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-        />
-      </label>
-
-      {preview && file ? (
-        <>
-          <p>
-            <strong>{file.name}</strong>: {preview.rows} {preview.rows === 1 ? "row" : "rows"}.
-            Check what each column holds. Sam guessed from the column names.
-          </p>
-          <div className="ws-table-wrap">
-            <table className="ws-table sam-map">
-              <thead>
-                <tr>
-                  {preview.headers.map((header, index) => (
-                    <th key={`${header}-${index}`} scope="col">
-                      <span className="sam-map-name">{header}</span>
-                      <select
-                        aria-label={`What ${header} holds`}
-                        className="ws-select"
-                        value={mapping[index] ?? ""}
-                        onChange={(event) =>
-                          setMapping((existing) =>
-                            existing.map((value, at) => {
-                              if (at === index) return event.target.value;
-                              // One column per detail: clear it elsewhere.
-                              return value === event.target.value && value ? "" : value;
-                            }),
-                          )
-                        }
-                      >
-                        {["", ...preview.fields].map((name) => (
-                          <option key={name} value={name}>
-                            {fieldLabel[name] ?? name}
-                          </option>
-                        ))}
-                      </select>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.sample.map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {row.map((cell, index) => (
-                      <td key={index}>{cell}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!hasEmail ? (
-            <p className="error" role="alert">
-              Choose the column that holds the email address.
-            </p>
-          ) : null}
-          <label className="sam-switch">
-            <input
-              type="checkbox"
-              checked={fillGaps}
-              onChange={(event) => setFillGaps(event.target.checked)}
-            />
-            <span>
-              <strong>Fill in missing details when they are clear</strong>
-              <span className="ws-muted">
-                {" "}
-                A first name from pat.lee@, a company from acme-dental.com. Guesses are marked so
-                you can check them. Team inboxes such as info@ never get a made-up name.
-              </span>
-            </span>
-          </label>
-          <div className="ws-row">
-            <div className="ws-field">
-              <label htmlFor="import-group">Put the new leads in a group</label>
-              <select
-                id="import-group"
-                className="ws-select"
-                value={target}
-                onChange={(event) => setTarget(event.target.value)}
-              >
-                <option value="">No group</option>
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-                <option value="new">A new group...</option>
-              </select>
-            </div>
-            {target === "new" ? (
-              <Field
-                id="import-new-group"
-                label="Name of the new group"
-                value={newGroup}
-                onChange={(event) => setNewGroup(event.target.value)}
-              />
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="button"
-            disabled={working || !hasEmail || (target === "new" && !newGroup.trim())}
-            onClick={() => void run()}
-          >
-            {working ? "Importing..." : `Import ${preview.rows} ${preview.rows === 1 ? "row" : "rows"}`}
-          </button>
-        </>
-      ) : null}
-    </section>
   );
 }
 
@@ -649,13 +453,12 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
           />
         ) : null}
         {panel === "import" ? (
-          <FileImport
+          <UniversalImportWizard
+            entityType="outreach.lead"
+            targetScopeId={current?.id ?? ""}
             groups={groups}
-            busy={busy}
-            cancel={() => setPanel("")}
-            done={(result) => {
-              setPanel("");
-              setImported(result);
+            onClose={() => setPanel("")}
+            onCompleted={() => {
               refresh();
               onChanged();
             }}
@@ -675,18 +478,19 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
               city: editing.city,
               industry: editing.industry,
               notes: editing.notes,
+              custom_fields: editing.custom_fields ?? {},
               template_id: editing.template_id,
             }}
             emails={emails}
             busy={busy}
-            title={`Edit ${editing.email}`}
+            title={`Edit ${editing.email || editing.phone || editing.first_name || "lead"}`}
             isNew={false}
             cancel={() => setEditing(null)}
             submit={(values) =>
-              void run(`${editing.email} was not saved.`, async () => {
+              void run(`${editing.email || editing.phone || "Lead"} was not saved.`, async () => {
                 await updateLead(tenant.id, editing.id, values);
                 setEditing(null);
-                return `${editing.email} saved.`;
+                return `${editing.email || editing.phone || "Lead"} saved.`;
               })
             }
           />
@@ -928,9 +732,18 @@ export function LeadsTab({ onChanged }: { onChanged: () => void }) {
                             </span>
                           ) : null}
                           <p className="ws-muted">
-                            {lead.email}
+                            {lead.email || lead.phone || "No email"}
+                            {lead.email && lead.phone ? ` · ${lead.phone}` : ""}
                             {lead.title ? ` · ${lead.title}` : ""}
                           </p>
+                          {lead.custom_fields && Object.keys(lead.custom_fields).length > 0 ? (
+                            <p className="ws-muted">
+                              {Object.entries(lead.custom_fields)
+                                .slice(0, 4)
+                                .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+                                .join(" · ")}
+                            </p>
+                          ) : null}
                         </td>
                         <td>
                           {lead.company || <span className="ws-muted">Missing</span>}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -75,10 +75,14 @@ class Lead:
     certainty: str = ""
     # The person this one is a backup contact for, if any. Never emailed by itself.
     backup_of: UUID | None = None
-    # The organization this person works at, when Sam knows it (t_0064).
+    # Organization link & move tracking.
     org_id: UUID | None = None
     # Why this person may have moved to another organization, or "" (t_0064).
     moved: str = ""
+    # Universal Import Engine custom fields & extended identity keys (t_0119).
+    custom_fields: dict[str, str] = field(default_factory=dict)
+    phone_e164: str = ""
+    composite_identity_hash: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +98,7 @@ class LeadDetails:
     industry: str = ""
     notes: str = ""
     guessed: tuple[str, ...] = ()
+    custom_fields: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +129,18 @@ def _name(value: str, *, label: str, limit: int) -> str:
     return cleaned
 
 
+def clean_custom_fields(raw: dict[str, str] | None) -> dict[str, str]:
+    if not raw:
+        return {}
+    cleaned: dict[str, str] = {}
+    for key, value in raw.items():
+        norm = re.sub(r"[^a-z0-9_]+", "_", str(key).strip().lower()).strip("_")[:64]
+        if not norm:
+            continue
+        cleaned[norm] = " ".join(str(value).split())[:2000]
+    return cleaned
+
+
 def clean_lead(
     *,
     email: str,
@@ -136,9 +153,12 @@ def clean_lead(
     city: str = "",
     industry: str = "",
     notes: str = "",
+    custom_fields: dict[str, str] | None = None,
+    allow_blank_email: bool = False,
 ) -> LeadDetails:
+    cleaned_email = "" if (allow_blank_email and not email.strip()) else clean_email(email)
     return LeadDetails(
-        email=clean_email(email),
+        email=cleaned_email,
         first_name=_name(first_name, label="the first name", limit=80),
         last_name=_name(last_name, label="the last name", limit=80),
         company=_name(company, label="the company", limit=160),
@@ -148,6 +168,7 @@ def clean_lead(
         city=_name(city, label="the city", limit=80),
         industry=_name(industry, label="the industry", limit=80),
         notes=" ".join(notes.split())[:500],
+        custom_fields=clean_custom_fields(custom_fields),
     )
 
 

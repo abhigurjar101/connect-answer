@@ -23,6 +23,8 @@ import { faker } from "@faker-js/faker";
 import { http, HttpResponse } from "msw";
 import { setupWorker } from "msw/browser";
 
+import { importingMockHandlers } from "./importingMocks";
+
 faker.seed(20261214);
 
 /** The signed-in demo person: an owner of one active organization. */
@@ -106,6 +108,7 @@ const worker = setupWorker(
     chosenLook = (await request.json()).ui ?? chosenLook;
     return preferences();
   }),
+  ...importingMockHandlers,
   ...getConnectAnswerAIMock(),
 );
 

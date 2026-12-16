@@ -2593,6 +2593,7 @@ forbidden_modules = [
     "connect.integrations.external_services",
     "connect.integrations.llm",
     "connect.integrations.speech",
+    "connect.integrations.security",
     "anthropic",
 ]
 
@@ -2816,5 +2817,123 @@ source_modules = [
 ]
 forbidden_modules = [
     "connect.modules.knowledge",
+]
+
+[[tool.importlinter.contracts]]
+name = "Importing domain stays free of frameworks"
+type = "forbidden"
+source_modules = ["connect.modules.importing.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+    "httpx",
+    "connect.hosts",
+    "connect.composition",
+    "connect.integrations",
+    "connect.platform.persistence",
+    "connect.modules.importing.application",
+    "connect.modules.importing.infrastructure",
+    "connect.modules.importing.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Importing application stays free of delivery and storage"
+type = "forbidden"
+source_modules = ["connect.modules.importing.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+    "connect.hosts",
+    "connect.composition",
+    "connect.platform.persistence",
+    "connect.modules.importing.infrastructure",
+    "connect.modules.importing.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Importing infrastructure does not import the HTTP layer"
+type = "forbidden"
+source_modules = ["connect.modules.importing.infrastructure"]
+forbidden_modules = [
+    "fastapi",
+    "connect.modules.importing.api",
+    "connect.hosts",
+    "connect.composition",
+]
+
+[[tool.importlinter.contracts]]
+name = "Importing imports no other module"
+type = "forbidden"
+source_modules = ["connect.modules.importing"]
+forbidden_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+    "connect.modules.portal",
+    "connect.modules.chat",
+    "connect.modules.knowledge",
+]
+
+[[tool.importlinter.contracts]]
+name = "No other module reaches into importing"
+type = "forbidden"
+source_modules = [
+    "connect.modules.tenants",
+    "connect.modules.identity",
+    "connect.modules.concierge",
+    "connect.modules.plans",
+    "connect.modules.outreach",
+    "connect.modules.intake",
+    "connect.modules.reference",
+    "connect.modules.directory",
+    "connect.modules.coverage",
+    "connect.modules.contacts",
+    "connect.modules.documents",
+    "connect.modules.orders",
+    "connect.modules.workqueue",
+    "connect.modules.messaging",
+    "connect.modules.rules",
+    "connect.modules.workflows",
+    "connect.modules.scheduling",
+    "connect.modules.inventory",
+    "connect.modules.billing",
+    "connect.modules.resupply",
+    "connect.modules.compliance",
+    "connect.modules.crm",
+    "connect.modules.payables",
+    "connect.modules.reporting",
+    "connect.modules.integrations",
+    "connect.modules.loader",
+    "connect.modules.portal",
+    "connect.modules.chat",
+    "connect.modules.knowledge",
+]
+forbidden_modules = [
+    "connect.modules.importing",
 ]
 

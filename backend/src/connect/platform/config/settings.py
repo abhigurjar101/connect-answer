@@ -424,7 +424,34 @@ class Settings(BaseSettings):
     # Sign-in emails, separated by commas, that hire an AI employee at no charge. For
     # our own people and for testing. Empty means everyone pays.
     free_hire_emails: str = ""
-    anthropic_api_key: str = ""
+    anthropic_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+    )
+    gemini_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    )
+    gemini_model: str = Field(
+        default="gemini-2.5-flash",
+        validation_alias=AliasChoices("CONNECT_GEMINI_MODEL", "GEMINI_MODEL"),
+    )
+    openai_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_OPENAI_API_KEY", "OPENAI_API_KEY"),
+    )
+    openai_model: str = Field(
+        default="gpt-4.1",
+        validation_alias=AliasChoices("CONNECT_OPENAI_MODEL", "OPENAI_MODEL"),
+    )
+    ollama_base_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_OLLAMA_BASE_URL", "OLLAMA_BASE_URL"),
+    )
+    ollama_vision_model: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_OLLAMA_VISION_MODEL", "OLLAMA_VISION_MODEL"),
+    )
     # Azure OpenAI, for Sam. When all three are set it is used instead of Anthropic.
     # The plain Azure names (AZURE_OPENAI_ENDPOINT and so on) work too, as the Azure
     # tools and templates write them. Only the host of the endpoint is used.
@@ -541,6 +568,15 @@ class Settings(BaseSettings):
     # The scheduled source check: sources switched to "check automatically" are read on its
     # schedule into a release that waits for staff approval. Off by default.
     knowledge_source_check_enabled: bool = False
+    # Universal Intelligent File Import Engine (Task 16981): ClamAV daemon, object storage
+    # container, upload limits, and raw-file retention days.
+    clamav_host: str = ""
+    clamav_port: int = Field(default=3310, ge=1, le=65535)
+    imports_storage_account_url: str = ""
+    imports_storage_container: str = "universal-imports"
+    import_max_file_bytes: int = Field(default=50_000_000, ge=100_000, le=200_000_000)
+    import_max_rows: int = Field(default=100_000, ge=100, le=500_000)
+    import_retention_days: int = Field(default=30, ge=1, le=3650)
 
     @model_validator(mode="after")
     def normalize(self) -> Self:

@@ -39,6 +39,7 @@ import type {
   AlertPageResponse,
   AlertResponse,
   AlertsApiV1AdminAlertsGetParams,
+  AnalyzeImportBody,
   ApiAccountBody,
   ApiAccountModel,
   ApiAccountRotateBody,
@@ -56,6 +57,8 @@ import type {
   AssignBody,
   AssignOrderBody,
   AttachBody,
+  AttachFileBase64Body,
+  AttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostParams,
   AttachResponse,
   AuditApiV1AdminAuditGetParams,
   AuditChainModel,
@@ -468,6 +471,7 @@ import type {
   ConfiguredSwitchBody,
   ConfiguredSwitchResponse,
   ConfirmCallModel,
+  ConfirmImportBody,
   ConnectModulesIntakeApiAccuracyRoutesAccuracyResponse,
   ConnectModulesIntakeApiAccuracyRoutesPreviewResponse,
   ConnectModulesIntakeApiBrowserAgentRoutesRetentionResponse,
@@ -574,6 +578,7 @@ import type {
   CrawlBody,
   CrawlResponse,
   CreateAgentBody,
+  CreateImportJobBody,
   CreateTenantRequest,
   CreationOptionsResponse,
   CrmAccountBody,
@@ -801,8 +806,15 @@ import type {
   ImportBatchListResponse,
   ImportBatchResponse,
   ImportBody,
+  ImportChangesResponse,
   ImportFileBody,
+  ImportFileModel,
+  ImportFilesResponse,
+  ImportJobModel,
+  ImportJobsResponse,
   ImportResponse,
+  ImportRowModel,
+  ImportRowsResponse,
   ImportViewsBody,
   InboxSettingsModel,
   InboxTargetsResponse,
@@ -1039,6 +1051,8 @@ import type {
   ListEligibilityPayersApiV1TenantsTenantIdCoverageEligibilityPayersGetParams,
   ListExpiringOrderPaperworkApiV1TenantsTenantIdOrdersPaperworkExpiringGetParams,
   ListHandoffsApiV1TenantsTenantIdSalesAgentHandoffsGetParams,
+  ListImportJobsApiV1TenantsTenantIdImportsJobsGetParams,
+  ListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetParams,
   ListIntakeFaxFlagsApiV1TenantsTenantIdIntakeFaxFlagsGetParams,
   ListIntakeFaxPagesApiV1TenantsTenantIdIntakeFaxesFaxIdPagesGetParams,
   ListIntakeFaxesApiV1TenantsTenantIdIntakeFaxesGetParams,
@@ -1068,6 +1082,7 @@ import type {
   ListKnowledgeReleasesApiV1AdminKnowledgeSourcesCodeReleasesGetParams,
   ListKnowledgeUpdatesApiV1TenantsTenantIdKnowledgeUpdatesGetParams,
   ListLibraryItemsApiV1TenantsTenantIdKnowledgeLibrarySourcesCodeItemsGetParams,
+  ListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetParams,
   ListMessagingBroadcastsApiV1TenantsTenantIdMessagingBroadcastsGetParams,
   ListMessagingDocumentLinksApiV1TenantsTenantIdMessagingDocumentLinksGetParams,
   ListMessagingLibraryApiV1TenantsTenantIdMessagingLibraryGetParams,
@@ -1201,6 +1216,7 @@ import type {
   MailboxMessagesApiV1TenantsTenantIdMessagingMailboxesMailboxIdMessagesGetParams,
   MailboxResponse,
   MappingProfileListResponse,
+  MappingProfilesResponse,
   MarkBody,
   MaskSelectBody,
   MaskSelectionModel,
@@ -1875,6 +1891,8 @@ import type {
   RoleLevelBody,
   RoleModel,
   RolesResponse,
+  RollbackBody,
+  RollbackResponse,
   RootGet200,
   RulesApproveBody,
   RulesApprovedBody,
@@ -2052,6 +2070,8 @@ import type {
   SwitchEmployeeBody,
   SwitchedEmployeeResponse,
   TakenModel,
+  TargetEntityTypesResponse,
+  TargetFieldsResponse,
   TeamAuditResponse,
   TeamBody,
   TeamChoiceModel,
@@ -2081,6 +2101,8 @@ import type {
   TriageBody,
   TryIntakeProcessApiV1TenantsTenantIdIntakeProcessRuleSetIdTryPostParams,
   TypedReferralBody,
+  UpdateMappingBody,
+  UpdateRowBody,
   UploadBody,
   UploadResponse,
   UsageResponse,
@@ -54592,6 +54614,557 @@ export const getSearchKnowledgeLibraryApiV1AdminKnowledgeSearchGetUrl = (params?
 export const searchKnowledgeLibraryApiV1AdminKnowledgeSearchGet = async (params?: SearchKnowledgeLibraryApiV1AdminKnowledgeSearchGetParams, options?: RequestInit): Promise<KnowledgeSearchResponse> => {
 
   return contractFetch<KnowledgeSearchResponse>(getSearchKnowledgeLibraryApiV1AdminKnowledgeSearchGetUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getListImportTargetsApiV1TenantsTenantIdImportsTargetsGetUrl = (tenantId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/targets`
+}
+
+/**
+ * List registered target entities supported for importing.
+ * @summary List Import Targets
+ */
+export const listImportTargetsApiV1TenantsTenantIdImportsTargetsGet = async (tenantId: string, options?: RequestInit): Promise<TargetEntityTypesResponse> => {
+
+  return contractFetch<TargetEntityTypesResponse>(getListImportTargetsApiV1TenantsTenantIdImportsTargetsGetUrl(tenantId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getGetTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGetUrl = (tenantId: string,
+    entityType: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/targets/${entityType}/fields`
+}
+
+/**
+ * Return standard and existing tenant custom fields for a target entity.
+ * @summary Get Target Fields
+ */
+export const getTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGet = async (tenantId: string,
+    entityType: string, options?: RequestInit): Promise<TargetFieldsResponse> => {
+
+  return contractFetch<TargetFieldsResponse>(getGetTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGetUrl(tenantId,entityType),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getListImportJobsApiV1TenantsTenantIdImportsJobsGetUrl = (tenantId: string,
+    params?: ListImportJobsApiV1TenantsTenantIdImportsJobsGetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${tenantId}/imports/jobs?${stringifiedParams}` : `/api/v1/tenants/${tenantId}/imports/jobs`
+}
+
+/**
+ * List recent universal import jobs for the tenant.
+ * @summary List Import Jobs
+ */
+export const listImportJobsApiV1TenantsTenantIdImportsJobsGet = async (tenantId: string,
+    params?: ListImportJobsApiV1TenantsTenantIdImportsJobsGetParams, options?: RequestInit): Promise<ImportJobsResponse> => {
+
+  return contractFetch<ImportJobsResponse>(getListImportJobsApiV1TenantsTenantIdImportsJobsGetUrl(tenantId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCreateImportJobApiV1TenantsTenantIdImportsJobsPostUrl = (tenantId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs`
+}
+
+/**
+ * Create a staged import job prior to file upload.
+ * @summary Create Import Job
+ */
+export const createImportJobApiV1TenantsTenantIdImportsJobsPost = async (tenantId: string,
+    createImportJobBody: CreateImportJobBody, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getCreateImportJobApiV1TenantsTenantIdImportsJobsPostUrl(tenantId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createImportJobBody)
+  }
+);}
+
+
+
+export const getGetImportJobApiV1TenantsTenantIdImportsJobsJobIdGetUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}`
+}
+
+/**
+ * Fetch a single import job's status, mapping config, and summary counts.
+ * @summary Get Import Job
+ */
+export const getImportJobApiV1TenantsTenantIdImportsJobsJobIdGet = async (tenantId: string,
+    jobId: string, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getGetImportJobApiV1TenantsTenantIdImportsJobsJobIdGetUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/files`
+}
+
+/**
+ * Upload one file as base64 JSON and attach it to an import job.
+ * @summary Attach Import File Json
+ */
+export const attachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPost = async (tenantId: string,
+    jobId: string,
+    attachFileBase64Body: AttachFileBase64Body, options?: RequestInit): Promise<ImportFileModel> => {
+
+  return contractFetch<ImportFileModel>(getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(attachFileBase64Body)
+  }
+);}
+
+
+
+export const getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/files`
+}
+
+/**
+ * List uploaded files attached to a staged import job.
+ * @summary List Import Files
+ */
+export const listImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGet = async (tenantId: string,
+    jobId: string, options?: RequestInit): Promise<ImportFilesResponse> => {
+
+  return contractFetch<ImportFilesResponse>(getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostUrl = (tenantId: string,
+    jobId: string,
+    params: AttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/files/raw?${stringifiedParams}` : `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/files/raw`
+}
+
+/**
+ * Upload one binary file as the raw HTTP request body.
+ * @summary Attach Import File Raw
+ */
+export const attachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPost = async (tenantId: string,
+    jobId: string,
+    params: AttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostParams, options?: RequestInit): Promise<ImportFileModel> => {
+
+  return contractFetch<ImportFileModel>(getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostUrl(tenantId,jobId,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/analyze`
+}
+
+/**
+ * Run format parsing, AV check, 3-tier mapping, normalization, and deduplication.
+ * @summary Analyze Import Job
+ */
+export const analyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePost = async (tenantId: string,
+    jobId: string,
+    analyzeImportBodyNull?: AnalyzeImportBody | null, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(analyzeImportBodyNull)
+  }
+);}
+
+
+
+export const getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetUrl = (tenantId: string,
+    jobId: string,
+    params?: ListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/rows?${stringifiedParams}` : `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/rows`
+}
+
+/**
+ * Page through staged rows and per-row validation, uncertainty, and match diffs.
+ * @summary List Import Rows
+ */
+export const listImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGet = async (tenantId: string,
+    jobId: string,
+    params?: ListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetParams, options?: RequestInit): Promise<ImportRowsResponse> => {
+
+  return contractFetch<ImportRowsResponse>(getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetUrl(tenantId,jobId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/mapping`
+}
+
+/**
+ * Update column mappings, custom-field approvals, or conflict policy, and reclassify rows.
+ * @summary Update Import Mapping
+ */
+export const updateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatch = async (tenantId: string,
+    jobId: string,
+    updateMappingBody: UpdateMappingBody, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateMappingBody)
+  }
+);}
+
+
+
+export const getUpdateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatchUrl = (tenantId: string,
+    jobId: string,
+    rowId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/rows/${rowId}`
+}
+
+/**
+ * Edit individual row values or resolve a duplicate/conflict decision before commit.
+ * @summary Update Import Row
+ */
+export const updateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatch = async (tenantId: string,
+    jobId: string,
+    rowId: string,
+    updateRowBody: UpdateRowBody, options?: RequestInit): Promise<ImportRowModel> => {
+
+  return contractFetch<ImportRowModel>(getUpdateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatchUrl(tenantId,jobId,rowId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateRowBody)
+  }
+);}
+
+
+
+export const getConfirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPostUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/confirm`
+}
+
+/**
+ * Confirm staged preview and commit valid/resolved records idempotently.
+ * @summary Confirm Import Job
+ */
+export const confirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPost = async (tenantId: string,
+    jobId: string,
+    confirmImportBodyNull?: ConfirmImportBody | null, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getConfirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPostUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(confirmImportBodyNull)
+  }
+);}
+
+
+
+export const getCancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPostUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/cancel`
+}
+
+/**
+ * Cancel a staged or in-flight import job.
+ * @summary Cancel Import Job
+ */
+export const cancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPost = async (tenantId: string,
+    jobId: string, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getCancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPostUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getRetryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPostUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/retry`
+}
+
+/**
+ * Retry only failed rows of a partial or failed import job.
+ * @summary Retry Import Job
+ */
+export const retryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPost = async (tenantId: string,
+    jobId: string,
+    analyzeImportBodyNull?: AnalyzeImportBody | null, options?: RequestInit): Promise<ImportJobModel> => {
+
+  return contractFetch<ImportJobModel>(getRetryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPostUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(analyzeImportBodyNull)
+  }
+);}
+
+
+
+export const getDownloadRejectedRowsCsvApiV1TenantsTenantIdImportsJobsJobIdRejectedCsvGetUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/rejected.csv`
+}
+
+/**
+ * Download formula-safe CSV containing rejected/failed rows and explicit error reasons.
+ * @summary Download Rejected Rows Csv
+ */
+export const downloadRejectedRowsCsvApiV1TenantsTenantIdImportsJobsJobIdRejectedCsvGet = async (tenantId: string,
+    jobId: string, options?: RequestInit): Promise<unknown> => {
+
+  return contractFetch<unknown>(getDownloadRejectedRowsCsvApiV1TenantsTenantIdImportsJobsJobIdRejectedCsvGetUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getRollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPostUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/rollback`
+}
+
+/**
+ * Safely roll back an applied import job without reverting subsequent edits.
+ * @summary Rollback Import Job
+ */
+export const rollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPost = async (tenantId: string,
+    jobId: string,
+    rollbackBodyNull?: RollbackBody | null, options?: RequestInit): Promise<RollbackResponse> => {
+
+  return contractFetch<RollbackResponse>(getRollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPostUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rollbackBodyNull)
+  }
+);}
+
+
+
+export const getListImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGetUrl = (tenantId: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/changes`
+}
+
+/**
+ * List record-level change snapshots and rollback outcomes for an import job.
+ * @summary List Import Changes
+ */
+export const listImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGet = async (tenantId: string,
+    jobId: string, options?: RequestInit): Promise<ImportChangesResponse> => {
+
+  return contractFetch<ImportChangesResponse>(getListImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGetUrl(tenantId,jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetUrl = (tenantId: string,
+    params?: ListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tenants/${tenantId}/imports/profiles?${stringifiedParams}` : `/api/v1/tenants/${tenantId}/imports/profiles`
+}
+
+/**
+ * List saved tenant mapping profiles reused for future imports.
+ * @summary List Mapping Profiles
+ */
+export const listMappingProfilesApiV1TenantsTenantIdImportsProfilesGet = async (tenantId: string,
+    params?: ListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetParams, options?: RequestInit): Promise<MappingProfilesResponse> => {
+
+  return contractFetch<MappingProfilesResponse>(getListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetUrl(tenantId,params),
   {
     ...options,
     method: 'GET'

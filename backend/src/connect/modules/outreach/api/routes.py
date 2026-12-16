@@ -217,10 +217,11 @@ class LeadBody(BaseModel):
     city: str = Field(default="", max_length=200)
     industry: str = Field(default="", max_length=200)
     notes: str = Field(default="", max_length=2000)
+    custom_fields: dict[str, str] = Field(default_factory=dict)
     # The email this lead gets first. None uses its group's email or the default.
     template_id: UUID | None = None
 
-    def details(self) -> LeadDetails:
+    def details(self, *, allow_blank_email: bool = False) -> LeadDetails:
         return clean_lead(
             email=self.email,
             first_name=self.first_name,
@@ -232,6 +233,8 @@ class LeadBody(BaseModel):
             city=self.city,
             industry=self.industry,
             notes=self.notes,
+            custom_fields=self.custom_fields,
+            allow_blank_email=allow_blank_email,
         )
 
 
@@ -264,6 +267,8 @@ class LeadResponse(BaseModel):
     org_name: str = ""
     # Why this person may have moved to another organization, or empty.
     moved: str = ""
+    custom_fields: dict[str, str] = Field(default_factory=dict)
+    phone_e164: str = ""
 
     @classmethod
     def of(cls, lead: Lead) -> LeadResponse:
@@ -287,6 +292,8 @@ class LeadResponse(BaseModel):
             shared_inbox=is_shared(lead.email),
             org_id=lead.org_id,
             moved=lead.moved,
+            custom_fields=dict(lead.custom_fields),
+            phone_e164=lead.phone_e164,
         )
 
 
@@ -537,7 +544,10 @@ async def update_sales_lead(lead_id: UUID, body: LeadBody, client: Client) -> Le
     """Change a lead's details or the email it gets. The address cannot change."""
     return LeadResponse.of(
         await client.desk.update_lead(
-            client.tenant_id, lead_id, body.details(), template_id=body.template_id
+            client.tenant_id,
+            lead_id,
+            body.details(allow_blank_email=True),
+            template_id=body.template_id,
         )
     )
 

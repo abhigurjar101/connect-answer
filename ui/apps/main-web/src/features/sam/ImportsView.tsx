@@ -4,6 +4,8 @@ import { useToast } from "@connect/ui-web";
 
 import { messageOf } from "../../lib/api";
 import { useWorkspace } from "../../app/WorkspaceContext";
+import { ImportHistoryPanel } from "../importing/ImportHistoryPanel";
+import { UniversalImportWizard } from "../importing/UniversalImportWizard";
 import { fileContent } from "./api";
 import {
   applyImport,
@@ -369,6 +371,9 @@ export function ImportsView({
   const [source, setSource] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showWizard, setShowWizard] = useState(false);
+  const [wizardJobId, setWizardJobId] = useState<string | null>(null);
+  const [historyKey, setHistoryKey] = useState(0);
 
   const load = useCallback(async () => {
     const found = await fetchImports(tenant.id);
@@ -434,12 +439,35 @@ export function ImportsView({
     <div className="sam-review">
       <div className="sam-row-head">
         <h2>Imports</h2>
-        {onBack ? (
-          <button type="button" className="ws-link" onClick={onBack}>
-            Back
+        <div className="ws-actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setWizardJobId(null);
+              setShowWizard((openNow) => !openNow);
+            }}
+          >
+            {showWizard ? "Hide universal import" : "New universal import"}
           </button>
-        ) : null}
+          {onBack ? (
+            <button type="button" className="ws-link" onClick={onBack}>
+              Back
+            </button>
+          ) : null}
+        </div>
       </div>
+
+      {showWizard ? (
+        <UniversalImportWizard
+          initialJobId={wizardJobId}
+          onClose={() => setShowWizard(false)}
+          onCompleted={() => {
+            setHistoryKey((k) => k + 1);
+            onChanged?.();
+          }}
+        />
+      ) : null}
 
       <section className="ad-card ad-card-pad sam-card" aria-labelledby="imports-new-title">
         <h3 id="imports-new-title">Compare a new or revised file</h3>
@@ -559,6 +587,15 @@ export function ImportsView({
           </table>
         )}
       </section>
+
+      <ImportHistoryPanel
+        key={historyKey}
+        onOpenJob={(id) => {
+          setWizardJobId(id);
+          setShowWizard(true);
+        }}
+        onChanged={onChanged}
+      />
 
       <DoNotContact />
     </div>

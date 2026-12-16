@@ -609,13 +609,15 @@ class SqlCampaignStore:
         return first, total
 
     async def leads_by_email(self, tenant_id: UUID, emails: builtins.list[str]) -> dict[str, Lead]:
+        non_empty = [email for email in emails if email]
         found: dict[str, Lead] = {}
-        for chunk in range(0, len(emails), 1000):
+        for chunk in range(0, len(non_empty), 1000):
             rows = await self._session.scalars(
                 select(SalesLeadRow)
                 .where(
                     SalesLeadRow.tenant_id == tenant_id,
-                    SalesLeadRow.email.in_(emails[chunk : chunk + 1000]),
+                    SalesLeadRow.email != "",
+                    SalesLeadRow.email.in_(non_empty[chunk : chunk + 1000]),
                 )
                 .execution_options(populate_existing=True)
             )

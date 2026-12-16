@@ -35,6 +35,7 @@ from connect.composition.crm.wiring import build_crm_runtime
 from connect.composition.directory.wiring import build_directory_runtime
 from connect.composition.documents.wiring import build_documents_runtime
 from connect.composition.identity.sign_in_codes import build_code_sender, build_pin_gate
+from connect.composition.importing.wiring import build_importing_runtime
 from connect.composition.intake.browser import browser_agents_runtime
 from connect.composition.intake.connections import connections_runtime
 from connect.composition.intake.wiring import build_intake_runtime
@@ -142,6 +143,7 @@ from connect.modules.identity.api.sign_in_routes import router as sign_in_method
 from connect.modules.identity.infrastructure.passwords import Argon2PasswordHasher
 from connect.modules.identity.infrastructure.people import SqlPeopleDirectory
 from connect.modules.identity.infrastructure.token_resolver import SqlTokenPrincipalResolver
+from connect.modules.importing.api.routes import router as importing_router
 from connect.modules.intake.api.accuracy_routes import router as intake_accuracy_router
 from connect.modules.intake.api.board_view_routes import router as intake_board_views_router
 from connect.modules.intake.api.browser_agent_routes import router as intake_browser_router
@@ -443,6 +445,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_item_responders(intake=app.state.intake, integrations=app.state.integrations.service)
     app.state.reporting = build_reporting_runtime(resolved)
     app.state.knowledge = build_knowledge_runtime(resolved)
+    app.state.importing = build_importing_runtime(resolved)
     if resolved.hydra_public_url:
         # Platform access tokens from the BFF (ADR-003).
         app.state.hydra_verifier = HydraTokenVerifier(
@@ -622,6 +625,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(integration_log_staff_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(knowledge_staff_router, prefix="/api/v1")
+    app.include_router(importing_router, prefix="/api/v1")
     app.include_router(coverage_master_router, prefix="/api/v1")
     app.include_router(billing_governance_router, prefix="/api/v1")
     app.include_router(order_type_versions_router, prefix="/api/v1")

@@ -366,6 +366,8 @@ def test_the_worker_has_a_handler_for_every_account_event_and_order_message() ->
         PASSWORD_CHANGED.type,
         ORDER_CREATED,
         ORDER_STATUS_CHANGED,
+        "importing.analyze.requested",
+        "importing.commit.requested",
     }
 
 

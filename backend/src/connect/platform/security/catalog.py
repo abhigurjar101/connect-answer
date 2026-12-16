@@ -369,6 +369,14 @@ EMPLOYEES_WORK = "employees.work"
 EMPLOYEES_MANAGE = "employees.manage"
 ORGANIZATION_SUPPORT_ACCESS = "organization.support_access"
 
+# Universal Intelligent File Import Engine (Task 16981): viewing import jobs/history,
+# uploading/mapping/confirming imports, creating tenant custom fields, and rolling back
+# applied import batches safely.
+IMPORTING_SEE = "importing.see"
+IMPORTING_CHANGE = "importing.change"
+IMPORTING_CUSTOM_FIELDS = "importing.custom_fields"
+IMPORTING_ROLLBACK = "importing.rollback"
+
 FEATURES: tuple[Feature, ...] = (
     Feature(
         code="organization",
@@ -1053,6 +1061,33 @@ FEATURES: tuple[Feature, ...] = (
             ),
         ),
     ),
+    Feature(
+        code="importing",
+        module="importing",
+        name="Universal intelligent file imports",
+        functionalities=(
+            Functionality(
+                IMPORTING_SEE,
+                "Viewing import jobs, previews, mapping profiles, and import history",
+            ),
+            Functionality(
+                IMPORTING_CHANGE,
+                "Uploading files, editing mappings/rows, retrying failed rows, and"
+                " applying imports",
+                kind=Kind.ACTION,
+            ),
+            Functionality(
+                IMPORTING_CUSTOM_FIELDS,
+                "Approving and creating tenant-specific custom fields during imports",
+                kind=Kind.ACTION,
+            ),
+            Functionality(
+                IMPORTING_ROLLBACK,
+                "Rolling back applied import batches",
+                kind=Kind.ACTION,
+            ),
+        ),
+    ),
 )
 
 FUNCTIONALITIES: frozenset[str] = frozenset(
@@ -1220,6 +1255,10 @@ _ADMINISTRATOR: dict[str, Level] = dict.fromkeys(
         EMPLOYEES_WORK,
         EMPLOYEES_MANAGE,
         ORGANIZATION_SUPPORT_ACCESS,
+        IMPORTING_SEE,
+        IMPORTING_CHANGE,
+        IMPORTING_CUSTOM_FIELDS,
+        IMPORTING_ROLLBACK,
     ),
     Level.WRITE,
 )
@@ -1493,6 +1532,10 @@ ROLE_DEFAULTS: dict[str, dict[str, Level]] = {
         MESSAGING_MAILBOX_USE: Level.WRITE,
         MESSAGING_MAILBOX_SETTINGS: Level.DENY,
         PORTAL_VIDEO: Level.WRITE,
+        IMPORTING_SEE: Level.READ,
+        IMPORTING_CHANGE: Level.WRITE,
+        IMPORTING_CUSTOM_FIELDS: Level.DENY,
+        IMPORTING_ROLLBACK: Level.DENY,
     },
 }
 
@@ -1506,6 +1549,8 @@ CARRIED_GRANTS: tuple[tuple[str, str, Level, Level], ...] = (
     # patients' full names on the work list and the board. Before, `intake.orders` write
     # showed them too, so a role that works orders keeps names: it is given read.
     (INTAKE_PATIENT_IDENTITY, INTAKE_ORDERS, Level.WRITE, Level.READ),
+    (IMPORTING_SEE, SALES_AGENT_LEADS, Level.READ, Level.READ),
+    (IMPORTING_CHANGE, SALES_AGENT_LEADS, Level.WRITE, Level.WRITE),
 )
 
 

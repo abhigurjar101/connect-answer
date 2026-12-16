@@ -3191,3 +3191,21 @@ class VideoRooms(Protocol):
     def close_room(self, room_id: str) -> None:
         """End the visit: everyone is disconnected."""
         ...
+
+
+# ---- malware scanning -----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class MalwareScanResult:
+    """Outcome of scanning uploaded bytes before any parser reads them (ADR-011)."""
+
+    clean: bool
+    signature: str = ""
+    engine: str = ""
+
+
+class MalwareScanner(Protocol):
+    """Scans untrusted upload bytes before parsing or download."""
+
+    async def scan(self, *, data: bytes, filename: str) -> MalwareScanResult: ...

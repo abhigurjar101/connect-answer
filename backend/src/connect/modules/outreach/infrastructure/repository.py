@@ -7,7 +7,9 @@ from datetime import date, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
+from sqlalchemy import Text as SqlText
 from sqlalchemy import and_, delete, func, literal, or_, select, update
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -144,6 +146,9 @@ def _lead(row: SalesLeadRow) -> Lead:
         backup_of=row.backup_of,
         org_id=row.org_id,
         moved=row.moved,
+        custom_fields={str(k): str(v) for k, v in dict(row.custom_fields or {}).items()},
+        phone_e164=row.phone_e164 or "",
+        composite_identity_hash=row.composite_identity_hash or "",
     )
 
 
@@ -254,11 +259,14 @@ class SqlLeadStore:
         return None if row is None else _lead(row)
 
     async def known_emails(self, tenant_id: UUID, emails: list[str]) -> dict[str, LeadStatus]:
-        if not emails:
+        non_empty = [email for email in emails if email]
+        if not non_empty:
             return {}
         rows = await self._session.execute(
             select(SalesLeadRow.email, SalesLeadRow.status).where(
-                SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.email.in_(emails)
+                SalesLeadRow.tenant_id == tenant_id,
+                SalesLeadRow.email != "",
+                SalesLeadRow.email.in_(non_empty),
             )
         )
         return {email: cast(LeadStatus, status) for email, status in rows}
@@ -292,13 +300,19 @@ class SqlLeadStore:
                         "backup_of": lead.backup_of,
                         "org_id": lead.org_id,
                         "moved": lead.moved,
+                        "custom_fields": lead.custom_fields,
+                        "phone_e164": lead.phone_e164,
+                        "composite_identity_hash": lead.composite_identity_hash,
                         "updated_at": lead.created_at,
                     }
                     for lead in leads
                 ]
             )
-            # Two people importing the same file at once must not fail either of them.
-            .on_conflict_do_nothing(constraint="sales_leads_email_unique")
+            # Concurrent imports sharing a non-empty email never fail either worker.
+            .on_conflict_do_nothing(
+                index_elements=["tenant_id", "email"],
+                index_where=SalesLeadRow.email != "",
+            )
         )
 
     async def set_status(
@@ -333,6 +347,7 @@ class SqlLeadStore:
         if needs:
             filters.append(
                 or_(
+                    SalesLeadRow.email == "",
                     SalesLeadRow.first_name == "",
                     SalesLeadRow.company == "",
                     SalesLeadRow.guessed != "",
@@ -347,6 +362,11 @@ class SqlLeadStore:
                     func.lower(SalesLeadRow.first_name).like(like, escape="\\"),
                     func.lower(SalesLeadRow.last_name).like(like, escape="\\"),
                     func.lower(SalesLeadRow.company).like(like, escape="\\"),
+                    func.lower(SalesLeadRow.phone).like(like, escape="\\"),
+                    func.lower(SalesLeadRow.phone_e164).like(like, escape="\\"),
+                    func.lower(sql_cast(SalesLeadRow.custom_fields, SqlText)).like(
+                        like, escape="\\"
+                    ),
                 )
             )
         return filters
@@ -411,17 +431,21 @@ class SqlLeadStore:
                 industry=details.industry,
                 notes=details.notes,
                 guessed=",".join(details.guessed),
+                custom_fields=details.custom_fields,
                 template_id=template_id,
                 updated_at=now,
             )
         )
 
     async def ids_for(self, tenant_id: UUID, emails: builtins.list[str]) -> builtins.list[UUID]:
-        if not emails:
+        non_empty = [email for email in emails if email]
+        if not non_empty:
             return []
         rows = await self._session.scalars(
             select(SalesLeadRow.id).where(
-                SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.email.in_(emails)
+                SalesLeadRow.tenant_id == tenant_id,
+                SalesLeadRow.email != "",
+                SalesLeadRow.email.in_(non_empty),
             )
         )
         return list(rows)
@@ -429,7 +453,11 @@ class SqlLeadStore:
     async def first_active(self, tenant_id: UUID) -> Lead | None:
         row = await self._session.scalar(
             select(SalesLeadRow)
-            .where(SalesLeadRow.tenant_id == tenant_id, SalesLeadRow.status == "active")
+            .where(
+                SalesLeadRow.tenant_id == tenant_id,
+                SalesLeadRow.status == "active",
+                SalesLeadRow.email != "",
+            )
             .order_by(SalesLeadRow.created_at, SalesLeadRow.email)
             .limit(1)
             .execution_options(populate_existing=True)
@@ -1172,6 +1200,7 @@ class SqlSendStore:
         found: list[ColumnElement[bool]] = [
             SalesLeadRow.tenant_id == tenant_id,
             SalesLeadRow.status == "active",
+            SalesLeadRow.email != "",
             _no_real_email(1),
             _may_try(1, now),
             _not_in_a_campaign(),
@@ -1245,6 +1274,7 @@ class SqlSendStore:
         return [
             SalesLeadRow.tenant_id == tenant_id,
             SalesLeadRow.status == "active",
+            SalesLeadRow.email != "",
             self._previous_went(touch, sent_before),
             _no_real_email(touch),
             _may_try(touch, now),
@@ -1739,6 +1769,9 @@ class SqlReportStore:
                     func.lower(SalesLeadRow.first_name).like(like, escape="\\"),
                     func.lower(SalesLeadRow.last_name).like(like, escape="\\"),
                     func.lower(SalesLeadRow.company).like(like, escape="\\"),
+                    func.lower(sql_cast(SalesLeadRow.custom_fields, SqlText)).like(
+                        like, escape="\\"
+                    ),
                 )
             )
         return filters

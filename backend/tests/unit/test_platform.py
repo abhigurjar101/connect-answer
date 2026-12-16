@@ -226,6 +226,7 @@ def test_scheduler_registers_periodic_jobs() -> None:
         "clear-loader-batches",
         "run-loader-batches",
         "archive-change-trail",
+        "purge-expired-imports",
         "purge-outbox",
         "purge-sessions",
         "purge-unverified-signups",

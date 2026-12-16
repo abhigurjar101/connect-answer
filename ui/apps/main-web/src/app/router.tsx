@@ -26,6 +26,13 @@ export const routes: RouteObject[] = [
             element: <WorkspaceLayout />,
             children: buildRoutes(workspaceManifests),
           },
+          {
+            path: "/imports",
+            lazy: () =>
+              import("../features/importing/ImportsPortalPage").then((m) => ({
+                Component: m.ImportsPortalPage,
+              })),
+          },
           // The classic look (the earlier product's screens, rebuilt): src/classic.
           classicRoute(),
         ],

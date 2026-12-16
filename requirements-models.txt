@@ -1,0 +1,47 @@
+# Connect Answer AI — Working OCR, Document Parsing & Vision Model Requirements
+# Source: Azure DevOps Task 16981 (Universal Intelligent File Import Engine)
+# Python baseline: >=3.14 (verified on Python 3.14.3, macOS arm64)
+#
+# Install standalone:
+#   pip install -r requirements-models.txt
+#   # or with uv:
+#   uv pip install -r requirements-models.txt
+
+# --- Image & Scanned PDF Rendering / OCR Pipeline ---
+pypdfium2>=4.30               # verified: 5.15.2 (BSD/Apache PDF page rasterizer for Vision & OCR)
+pillow>=11.0                  # verified: 13.0.0 (EXIF-aware RGB upscaling, PNG normalization, multi-frame TIFF/GIF)
+pypdf>=5.0                    # verified: 7.1.0 (native PDF text-layer extraction & PDF/OCR routing)
+
+# --- Structured Office & Document Parsers ---
+python-docx>=1.1              # verified: 1.2.0 (Word .docx table & paragraph ingestion)
+openpyxl>=3.1                 # verified: 3.1.5 (.xlsx/.xlsm parsing with data_only=True & merged-cell fill)
+xlrd>=2.0                     # verified: 2.0.2 (legacy .xls workbook parsing)
+
+# --- Multimodal Vision & Semantic Mapping Clients ---
+anthropic>=1.1,<2             # verified: 1.17.0 (AnthropicVisionLanguageModel / Claude Sonnet Vision & Outreach)
+httpx>=0.28                   # verified: 0.28.1 (Azure DI, Azure OpenAI, Gemini, OpenAI, and Ollama HTTP adapters)
+pydantic>=2.6                 # verified: 2.14.3 (settings, structured extraction schemas, response validation)
+pydantic-settings>=2.6        # verified: 2.16.2 (CONNECT_* / provider env configuration)
+structlog>=24.4               # verified: 26.1.0 (redacted OCR & Vision telemetry without PII/PHI)
+
+# --- Optional Linux / Non-macOS OCR Fallback ---
+# pytesseract>=0.3.13         # Requires system `tesseract-ocr` binary when Apple Vision (`swiftc`) is unavailable
+
+# --- Host / External Model & Azure DevOps Runtime Notes (not pip packages) ---
+# 1. Azure OpenAI (primary prod/dev via Key Vault `deploy/base/secret-provider-classes.yaml`):
+#    `CONNECT_AZURE_OPENAI_DEPLOYMENT=gpt-5` (`2025-04-01-preview` in `deploy/config/dev/common.env`),
+#    plus `CONNECT_AZURE_OPENAI_EMBEDDING_DEPLOYMENT` for vector retrieval.
+# 2. Azure AI Document Intelligence (`connect.integrations.documents.azure.AzureDocumentReader`, API 2024-11-30):
+#    `prebuilt-layout` (default on main) and `prebuilt-read` + `RoutedDocumentReader` on Azure DevOps branch
+#    `origin/ghanshyamj/ocr-engine` (`CONNECT_INTAKE_DOCUMENT_READER_ENDPOINT`, `_KEY`, `_BARCODES`).
+# 3. Anthropic (via Key Vault `connect-anthropic-api-key`): `claude-opus-5-5` (concierge), `claude-sonnet-5-5`
+#    (outreach/sam), and standalone vision adapter fallback `claude-sonnet-4-5`.
+# 4. macOS Local OCR (default offline dev): Apple Xcode CLT `swiftc` + Vision.framework (`VNRecognizeTextRequest`),
+#    compiled on demand by `connect.integrations.documents.local_ocr.LocalVisionDocumentReader`.
+# 5. Local Vision LLM (optional offline via Ollama): install Ollama and pull e.g. `qwen2.5vl` or `llama3.2-vision`,
+#    then set `CONNECT_OLLAMA_BASE_URL=http://127.0.0.1:11434` and `CONNECT_OLLAMA_VISION_MODEL=<model>`.
+# 6. Approved self-hosted benchmark models (`AIDocs/12-Modernization/ocr/engines.md`, Apache 2.0/MIT/BSD only,
+#    for `connect-intelligence` container): PaddleOCR PP-OCRv5, docTR, TrOCR, Qwen2.5-VL/Qwen3-VL, olmOCR,
+#    Granite-Docling, PaddleOCR-VL, DeepSeek-OCR. Excluded: Surya, MinerU (license), non-Azure PHI cloud OCR.
+# 7. Dev/non-prod multimodal fallbacks: `CONNECT_GEMINI_API_KEY` (`gemini-2.5-flash`), `CONNECT_OPENAI_API_KEY`
+#    (`gpt-4.1`), `CONNECT_ANTHROPIC_API_KEY`. See MODEL_REQUIREMENTS.md for full routing and PHI boundaries.

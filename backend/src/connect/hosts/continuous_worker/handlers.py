@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from connect.composition.importing.wiring import importing_event_handlers
 from connect.composition.messaging.email import build_email_sender
 from connect.composition.orders.order_types import order_event_handlers
 from connect.hosts.bff.store import end_sessions_for
@@ -60,4 +61,5 @@ def build_handlers(settings: Settings) -> dict[str, OutboxHandler]:
             registry=databases.registry,
         ),
         **order_event_handlers(settings),
+        **importing_event_handlers(settings),
     }

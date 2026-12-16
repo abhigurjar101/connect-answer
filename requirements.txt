@@ -1,0 +1,52 @@
+# Connect Answer AI — Backend & Universal Import Engine Python Requirements
+# Aligned with pyproject.toml, backend/pyproject.toml, and Azure DevOps Task 16981
+# Python baseline: >=3.14 (verified on Python 3.14.3)
+#
+# Recommended reproducible install (workspace lockfile):
+#   uv sync --frozen --all-packages --group dev
+#
+# Standard pip / uv requirements install:
+#   pip install -r requirements.txt
+#   pip install --no-deps -e ./backend
+
+# Working OCR, Document Parsing & Vision Model Stack
+-r requirements-models.txt
+
+# --- Web API & ASGI Serving ---
+fastapi>=0.115                # verified: 0.162.5
+uvicorn[standard]>=0.32       # verified: 0.54.0 (uvloop, httptools, websockets, watchfiles)
+gunicorn>=23.0; sys_platform != "win32"       # verified: 27.0.1
+uvicorn-worker>=0.3; sys_platform != "win32"  # verified: 0.4.0
+
+# --- Persistence, Migrations & Cache ---
+sqlalchemy[asyncio]>=2.0.36   # verified: 2.1.8
+asyncpg>=0.30                 # verified: 0.32.0
+psycopg[binary]>=3.2          # verified: 3.3.9
+alembic>=1.14                 # verified: 1.20.1
+redis>=5.2                    # verified: 8.1.0 (Valkey / Redis cache)
+
+# --- Security, Auth & Identity ---
+argon2-cffi>=23.1             # verified: 25.1.0
+cryptography>=44              # verified: 50.0.2
+pyjwt[crypto]>=2.10           # verified: 2.15.1
+signxml==5.4.0                # verified: 5.4.0 (SAML assertion signature validation)
+webauthn>=2.5                 # verified: 3.0.1
+
+# --- Cloud Storage & Secrets ---
+azure-identity>=1.19          # verified: 1.27.0
+azure-keyvault-secrets>=4.9   # verified: 4.12.0
+azure-storage-blob[aio]>=12.24  # verified: 12.31.1
+boto3>=1.35                   # verified: 1.44.1
+
+# --- Observability & Localization ---
+opentelemetry-api>=1.28                         # verified: 1.45.2
+opentelemetry-sdk>=1.28                         # verified: 1.45.2
+opentelemetry-exporter-otlp-proto-grpc>=1.28    # verified: 1.45.2
+opentelemetry-instrumentation-fastapi>=0.49b0   # verified: 0.66b2
+opentelemetry-instrumentation-httpx>=0.49b0     # verified: 0.66b2
+opentelemetry-instrumentation-asyncpg>=0.49b0   # verified: 0.66b2
+sentry-sdk>=2.19                                # verified: 2.75.0
+tzdata>=2024.1                                  # verified: 2026.6
+
+# --- End-to-End Verification (from root pyproject.toml) ---
+playwright>=1.49              # verified: 1.65.2

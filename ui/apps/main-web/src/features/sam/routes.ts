@@ -13,5 +13,13 @@ export const samRoutes: FeatureManifest = {
       path: "/app/agency",
       lazy: () => import("./AgencyPage").then((m) => ({ Component: m.AgencyPage })),
     },
+    {
+      path: "/app/imports",
+      handle: { crumb: "Document Imports" },
+      lazy: () =>
+        import("../importing/ImportsWorkbenchPage").then((m) => ({
+          Component: m.ImportsWorkbenchPage,
+        })),
+    },
   ],
 };

@@ -10,10 +10,11 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     Text,
-    UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -63,7 +64,15 @@ class SalesAgentRow(Base):
 
 class SalesLeadRow(Base):
     __tablename__ = "sales_leads"
-    __table_args__ = (UniqueConstraint("tenant_id", "email", name="sales_leads_email_unique"),)
+    __table_args__ = (
+        Index(
+            "sales_leads_email_unique",
+            "tenant_id",
+            "email",
+            unique=True,
+            postgresql_where=text("email <> ''"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(
@@ -93,11 +102,15 @@ class SalesLeadRow(Base):
     backup_of: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("sales_leads.id", ondelete="SET NULL"), nullable=True
     )
-    # Its organization, and why the person may have moved, or "" (t_0064).
+    # Organization link & move tracking.
     org_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("sales_orgs.id", ondelete="SET NULL"), nullable=True
     )
     moved: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Extended identity & custom fields added in t_0119.
+    custom_fields: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    phone_e164: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    composite_identity_hash: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
 class SalesEmailTemplateRow(Base):
@@ -853,4 +866,22 @@ class SalesStepVariantRow(Base):
     template_key: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     template_version: Mapped[int] = mapped_column(Integer, nullable=False)
     created_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TenantCustomFieldRow(Base):
+    """Tenant custom field catalog registered by universal imports or settings (t_0119)."""
+
+    __tablename__ = "tenant_custom_fields"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    entity_type: Mapped[str] = mapped_column(Text, nullable=False)
+    field_key: Mapped[str] = mapped_column(Text, nullable=False)
+    display_label: Mapped[str] = mapped_column(Text, nullable=False)
+    data_type: Mapped[str] = mapped_column(Text, nullable=False, default="text")
+    validation_rules: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    is_searchable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    exposed_to_ai: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by_job_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

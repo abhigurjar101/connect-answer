@@ -48,6 +48,7 @@ import type {
   AiAgentsResponse,
   AlertPageResponse,
   AlertResponse,
+  AnalyzeImportBody,
   ApiAccountBody,
   ApiAccountModel,
   ApiAccountRotateBody,
@@ -65,6 +66,7 @@ import type {
   AssignBody,
   AssignOrderBody,
   AttachBody,
+  AttachFileBase64Body,
   AttachResponse,
   AuditChainModel,
   AuditChangesModel,
@@ -469,6 +471,7 @@ import type {
   ConfiguredSwitchBody,
   ConfiguredSwitchResponse,
   ConfirmCallModel,
+  ConfirmImportBody,
   ConnectModulesIntakeApiAccuracyRoutesAccuracyResponse,
   ConnectModulesIntakeApiAccuracyRoutesPreviewResponse,
   ConnectModulesIntakeApiBrowserAgentRoutesRetentionResponse,
@@ -573,6 +576,7 @@ import type {
   CrawlBody,
   CrawlResponse,
   CreateAgentBody,
+  CreateImportJobBody,
   CreateTenantRequest,
   CreationOptionsResponse,
   CrmAccountBody,
@@ -760,8 +764,15 @@ import type {
   ImportBatchListResponse,
   ImportBatchResponse,
   ImportBody,
+  ImportChangesResponse,
   ImportFileBody,
+  ImportFileModel,
+  ImportFilesResponse,
+  ImportJobModel,
+  ImportJobsResponse,
   ImportResponse,
+  ImportRowModel,
+  ImportRowsResponse,
   ImportViewsBody,
   InboxSettingsModel,
   InboxTargetsResponse,
@@ -967,6 +978,7 @@ import type {
   MailboxListResponse,
   MailboxResponse,
   MappingProfileListResponse,
+  MappingProfilesResponse,
   MarkBody,
   MaskSelectBody,
   MaskSelectionModel,
@@ -1614,6 +1626,8 @@ import type {
   RoleLevelBody,
   RoleModel,
   RolesResponse,
+  RollbackBody,
+  RollbackResponse,
   RootGet200,
   RulesApproveBody,
   RulesApprovedBody,
@@ -1777,6 +1791,8 @@ import type {
   SwitchEmployeeBody,
   SwitchedEmployeeResponse,
   TakenModel,
+  TargetEntityTypesResponse,
+  TargetFieldsResponse,
   TeamAuditResponse,
   TeamBody,
   TeamChoiceModel,
@@ -1805,6 +1821,8 @@ import type {
   TotalsResponse,
   TriageBody,
   TypedReferralBody,
+  UpdateMappingBody,
+  UpdateRowBody,
   UploadBody,
   UploadResponse,
   UsageResponse,
@@ -2372,11 +2390,17 @@ export const getSaveSalesFollowUpApiV1TenantsTenantIdSalesAgentFollowUpsTouchPut
 
 export const getDeleteSalesFollowUpApiV1TenantsTenantIdSalesAgentFollowUpsTouchDeleteResponseMock = (overrideResponse: Partial<Extract<FollowUpsResponse, object>> = {}): FollowUpsResponse => ({items: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({touch: faker.number.int({min: 0, max: 40}), subject: faker.string.alpha({length: {min: 10, max: 20}}), body: faker.string.alpha({length: {min: 10, max: 20}})})), max_touches: faker.number.int({min: 0, max: 40}), ...overrideResponse})
 
-export const getListSalesLeadsApiV1TenantsTenantIdSalesAgentLeadsGetResponseMock = (overrideResponse: Partial<Extract<LeadPageResponse, object>> = {}): LeadPageResponse => ({items: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}})})), total: faker.number.int({min: 0, max: 40}), ...overrideResponse})
+export const getListSalesLeadsApiV1TenantsTenantIdSalesAgentLeadsGetResponseMock = (overrideResponse: Partial<Extract<LeadPageResponse, object>> = {}): LeadPageResponse => ({items: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), custom_fields: faker.helpers.arrayElement([{
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, undefined]), phone_e164: faker.string.alpha({length: {min: 10, max: 20}})})), total: faker.number.int({min: 0, max: 40}), ...overrideResponse})
 
-export const getAddSalesLeadApiV1TenantsTenantIdSalesAgentLeadsPostResponseMock = (overrideResponse: Partial<Extract<LeadResponse, object>> = {}): LeadResponse => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+export const getAddSalesLeadApiV1TenantsTenantIdSalesAgentLeadsPostResponseMock = (overrideResponse: Partial<Extract<LeadResponse, object>> = {}): LeadResponse => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), custom_fields: faker.helpers.arrayElement([{
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, undefined]), phone_e164: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
-export const getUpdateSalesLeadApiV1TenantsTenantIdSalesAgentLeadsLeadIdPutResponseMock = (overrideResponse: Partial<Extract<LeadResponse, object>> = {}): LeadResponse => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+export const getUpdateSalesLeadApiV1TenantsTenantIdSalesAgentLeadsLeadIdPutResponseMock = (overrideResponse: Partial<Extract<LeadResponse, object>> = {}): LeadResponse => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), custom_fields: faker.helpers.arrayElement([{
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, undefined]), phone_e164: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getPreviewLeadFileApiV1TenantsTenantIdSalesAgentLeadsFilesPreviewPostResponseMock = (overrideResponse: Partial<Extract<FilePreviewResponse, object>> = {}): FilePreviewResponse => ({kind: faker.string.alpha({length: {min: 10, max: 20}}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), sample: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))))), rows: faker.number.int({min: 0, max: 40}), mapping: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), made_up_headers: faker.datatype.boolean(), fields: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), ...overrideResponse})
 
@@ -2388,7 +2412,9 @@ export const getImportSalesLeadsApiV1TenantsTenantIdSalesAgentLeadsImportPostRes
         [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
       }, undefined]), incomplete: faker.number.int({min: 0, max: 40}), shared_inboxes: faker.number.int({min: 0, max: 40}), group_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_name: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
-export const getSetSalesLeadDoNotContactApiV1TenantsTenantIdSalesAgentLeadsLeadIdDoNotContactPutResponseMock = (overrideResponse: Partial<Extract<LeadResponse, object>> = {}): LeadResponse => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+export const getSetSalesLeadDoNotContactApiV1TenantsTenantIdSalesAgentLeadsLeadIdDoNotContactPutResponseMock = (overrideResponse: Partial<Extract<LeadResponse, object>> = {}): LeadResponse => ({id: faker.string.uuid(), email: faker.string.alpha({length: {min: 10, max: 20}}), first_name: faker.string.alpha({length: {min: 10, max: 20}}), last_name: faker.string.alpha({length: {min: 10, max: 20}}), company: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), source: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', title: faker.string.alpha({length: {min: 10, max: 20}}), phone: faker.string.alpha({length: {min: 10, max: 20}}), website: faker.string.alpha({length: {min: 10, max: 20}}), city: faker.string.alpha({length: {min: 10, max: 20}}), industry: faker.string.alpha({length: {min: 10, max: 20}}), notes: faker.string.alpha({length: {min: 10, max: 20}}), guessed: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), undefined]), template_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), group_ids: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.uuid())), undefined]), shared_inbox: faker.datatype.boolean(), send_problem: faker.string.alpha({length: {min: 10, max: 20}}), org_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), org_name: faker.string.alpha({length: {min: 10, max: 20}}), moved: faker.string.alpha({length: {min: 10, max: 20}}), custom_fields: faker.helpers.arrayElement([{
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, undefined]), phone_e164: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getGetSalesEmailApiV1TenantsTenantIdSalesAgentEmailGetResponseMock = (overrideResponse: Partial<Extract<TemplateResponse, object>> = {}): TemplateResponse => ({saved: faker.datatype.boolean(), subject: faker.string.alpha({length: {min: 10, max: 20}}), body: faker.string.alpha({length: {min: 10, max: 20}}), merge_fields: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), max_words: faker.number.int({min: 0, max: 40}), max_chars: faker.number.int({min: 0, max: 40}), max_subject: faker.number.int({min: 0, max: 40}), ...overrideResponse})
 
@@ -6317,6 +6343,74 @@ export const getRejectKnowledgeReleaseApiV1AdminKnowledgeReleasesReleaseIdReject
 export const getPublishKnowledgeReleaseApiV1AdminKnowledgeReleasesReleaseIdPublishPostResponseMock = (overrideResponse: Partial<Extract<KnowledgeReleaseModel, object>> = {}): KnowledgeReleaseModel => ({id: faker.string.uuid(), source_code: faker.string.alpha({length: {min: 10, max: 20}}), version: faker.string.alpha({length: {min: 10, max: 20}}), effective_from: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10),null,]), effective_to: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10),null,]), retrieved_at: faker.date.past().toISOString().slice(0, 19) + 'Z', file_name: faker.string.alpha({length: {min: 10, max: 20}}), sha256: faker.string.alpha({length: {min: 10, max: 20}}), snapshot_kept: faker.datatype.boolean(), licence_note: faker.string.alpha({length: {min: 10, max: 20}}), item_count: faker.number.int({min: 0, max: 40}), state: faker.string.alpha({length: {min: 10, max: 20}}), state_label: faker.string.alpha({length: {min: 10, max: 20}}), recorded_by: faker.string.alpha({length: {min: 10, max: 20}}), previous_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), approved_by: faker.string.alpha({length: {min: 10, max: 20}}), approved_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), published_by: faker.string.alpha({length: {min: 10, max: 20}}), published_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), decided_note: faker.string.alpha({length: {min: 10, max: 20}}), note: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
 
 export const getSearchKnowledgeLibraryApiV1AdminKnowledgeSearchGetResponseMock = (overrideResponse: Partial<Extract<KnowledgeSearchResponse, object>> = {}): KnowledgeSearchResponse => ({hits: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({key: faker.string.alpha({length: {min: 10, max: 20}}), scope: faker.string.alpha({length: {min: 10, max: 20}}), origin_id: faker.string.uuid(), item_key: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), text: faker.string.alpha({length: {min: 10, max: 20}}), citation: faker.string.alpha({length: {min: 10, max: 20}}), hcpcs: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), payer: faker.string.alpha({length: {min: 10, max: 20}}), jurisdiction: faker.string.alpha({length: {min: 10, max: 20}}), effective_from: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10),null,]), effective_to: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 10),null,]), score: faker.number.float({min: 0, max: 40, fractionDigits: 2}), keyword_rank: faker.helpers.arrayElement([faker.number.int({min: 0, max: 40}),null,]), vector_rank: faker.helpers.arrayElement([faker.number.int({min: 0, max: 40}),null,]), plan: faker.string.alpha({length: {min: 10, max: 20}})})), vectors: faker.datatype.boolean(), ranker: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+
+export const getListImportTargetsApiV1TenantsTenantIdImportsTargetsGetResponseMock = (overrideResponse: Partial<Extract<TargetEntityTypesResponse, object>> = {}): TargetEntityTypesResponse => ({entity_types: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), ...overrideResponse})
+
+export const getGetTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGetResponseMock = (overrideResponse: Partial<Extract<TargetFieldsResponse, object>> = {}): TargetFieldsResponse => ({entity_type: faker.string.alpha({length: {min: 10, max: 20}}), standard_fields: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({key: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.string.alpha({length: {min: 10, max: 20}}), data_type: faker.string.alpha({length: {min: 10, max: 20}}), required: faker.datatype.boolean(), is_custom: faker.datatype.boolean(), is_protected: faker.datatype.boolean(), aliases: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}})))})), custom_fields: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({key: faker.string.alpha({length: {min: 10, max: 20}}), label: faker.string.alpha({length: {min: 10, max: 20}}), data_type: faker.string.alpha({length: {min: 10, max: 20}}), required: faker.datatype.boolean(), is_custom: faker.datatype.boolean(), is_protected: faker.datatype.boolean(), aliases: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}})))})), ...overrideResponse})
+
+export const getListImportJobsApiV1TenantsTenantIdImportsJobsGetResponseMock = (overrideResponse: Partial<Extract<ImportJobsResponse, object>> = {}): ImportJobsResponse => ({jobs: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,])})), ...overrideResponse})
+
+export const getCreateImportJobApiV1TenantsTenantIdImportsJobsPostResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getGetImportJobApiV1TenantsTenantIdImportsJobsJobIdGetResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostResponseMock = (overrideResponse: Partial<Extract<ImportFileModel, object>> = {}): ImportFileModel => ({id: faker.string.uuid(), original_filename: faker.string.alpha({length: {min: 10, max: 20}}), mime_type: faker.string.alpha({length: {min: 10, max: 20}}), file_sha256: faker.string.alpha({length: {min: 10, max: 20}}), size_bytes: faker.number.int({min: 0, max: 40}), av_scan_status: faker.string.alpha({length: {min: 10, max: 20}}), detected_encoding: faker.string.alpha({length: {min: 10, max: 20}}), sheet_metadata: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), row_count: faker.number.int({min: 0, max: 40}), column_count: faker.number.int({min: 0, max: 40}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), selected: faker.datatype.boolean()})), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
+export const getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetResponseMock = (overrideResponse: Partial<Extract<ImportFilesResponse, object>> = {}): ImportFilesResponse => ({files: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), original_filename: faker.string.alpha({length: {min: 10, max: 20}}), mime_type: faker.string.alpha({length: {min: 10, max: 20}}), file_sha256: faker.string.alpha({length: {min: 10, max: 20}}), size_bytes: faker.number.int({min: 0, max: 40}), av_scan_status: faker.string.alpha({length: {min: 10, max: 20}}), detected_encoding: faker.string.alpha({length: {min: 10, max: 20}}), sheet_metadata: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), row_count: faker.number.int({min: 0, max: 40}), column_count: faker.number.int({min: 0, max: 40}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), selected: faker.datatype.boolean()})), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
+
+export const getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostResponseMock = (overrideResponse: Partial<Extract<ImportFileModel, object>> = {}): ImportFileModel => ({id: faker.string.uuid(), original_filename: faker.string.alpha({length: {min: 10, max: 20}}), mime_type: faker.string.alpha({length: {min: 10, max: 20}}), file_sha256: faker.string.alpha({length: {min: 10, max: 20}}), size_bytes: faker.number.int({min: 0, max: 40}), av_scan_status: faker.string.alpha({length: {min: 10, max: 20}}), detected_encoding: faker.string.alpha({length: {min: 10, max: 20}}), sheet_metadata: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), row_count: faker.number.int({min: 0, max: 40}), column_count: faker.number.int({min: 0, max: 40}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), selected: faker.datatype.boolean()})), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
+export const getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetResponseMock = (overrideResponse: Partial<Extract<ImportRowsResponse, object>> = {}): ImportRowsResponse => ({rows: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), file_id: faker.string.uuid(), sheet_name: faker.string.alpha({length: {min: 10, max: 20}}), row_index: faker.number.int({min: 0, max: 40}), raw_payload: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, normalized_payload: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, identity_keys: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, classification: faker.string.alpha({length: {min: 10, max: 20}}), matched_record_id: faker.string.alpha({length: {min: 10, max: 20}}), match_method: faker.string.alpha({length: {min: 10, max: 20}}), match_confidence: faker.helpers.arrayElement([faker.number.float({min: 0, max: 40, fractionDigits: 2}),null,]), validation_errors: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({field: faker.string.alpha({length: {min: 10, max: 20}}), code: faker.string.alpha({length: {min: 10, max: 20}}), message: faker.string.alpha({length: {min: 10, max: 20}})})), extraction_uncertainties: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({field: faker.string.alpha({length: {min: 10, max: 20}}), confidence: faker.number.float({min: 0, max: 40, fractionDigits: 2}), quote: faker.string.alpha({length: {min: 10, max: 20}}), page: faker.number.int({min: 0, max: 40}), reason: faker.string.alpha({length: {min: 10, max: 20}})})), user_resolution: {action: faker.string.alpha({length: {min: 10, max: 20}}), target_record_id: faker.string.alpha({length: {min: 10, max: 20}}), field_overrides: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }}, apply_status: faker.string.alpha({length: {min: 10, max: 20}}), apply_error: faker.string.alpha({length: {min: 10, max: 20}})})), total: faker.number.int({min: 0, max: 40}), ...overrideResponse})
+
+export const getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getUpdateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatchResponseMock = (overrideResponse: Partial<Extract<ImportRowModel, object>> = {}): ImportRowModel => ({id: faker.string.uuid(), file_id: faker.string.uuid(), sheet_name: faker.string.alpha({length: {min: 10, max: 20}}), row_index: faker.number.int({min: 0, max: 40}), raw_payload: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, normalized_payload: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, identity_keys: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }, classification: faker.string.alpha({length: {min: 10, max: 20}}), matched_record_id: faker.string.alpha({length: {min: 10, max: 20}}), match_method: faker.string.alpha({length: {min: 10, max: 20}}), match_confidence: faker.helpers.arrayElement([faker.number.float({min: 0, max: 40, fractionDigits: 2}),null,]), validation_errors: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({field: faker.string.alpha({length: {min: 10, max: 20}}), code: faker.string.alpha({length: {min: 10, max: 20}}), message: faker.string.alpha({length: {min: 10, max: 20}})})), extraction_uncertainties: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({field: faker.string.alpha({length: {min: 10, max: 20}}), confidence: faker.number.float({min: 0, max: 40, fractionDigits: 2}), quote: faker.string.alpha({length: {min: 10, max: 20}}), page: faker.number.int({min: 0, max: 40}), reason: faker.string.alpha({length: {min: 10, max: 20}})})), user_resolution: {action: faker.string.alpha({length: {min: 10, max: 20}}), target_record_id: faker.string.alpha({length: {min: 10, max: 20}}), field_overrides: {
+        [faker.string.alphanumeric(5)]: faker.string.alpha({length: {min: 10, max: 20}})
+      }}, apply_status: faker.string.alpha({length: {min: 10, max: 20}}), apply_error: faker.string.alpha({length: {min: 10, max: 20}}), ...overrideResponse})
+
+export const getConfirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPostResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getCancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPostResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getRetryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPostResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
+        [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
+      }, mapping_profile_id: faker.helpers.arrayElement([faker.string.uuid(),null,]), cancel_requested: faker.datatype.boolean(), error_message: faker.string.alpha({length: {min: 10, max: 20}}), concurrency_token: faker.string.uuid(), created_by: faker.helpers.arrayElement([faker.string.uuid(),null,]), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', started_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), completed_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), retention_expires_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), ...overrideResponse})
+
+export const getRollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPostResponseMock = (overrideResponse: Partial<Extract<RollbackResponse, object>> = {}): RollbackResponse => ({job_id: faker.string.uuid(), dry_run: faker.datatype.boolean(), reverted: faker.number.int({min: 0, max: 40}), skipped_conflict: faker.number.int({min: 0, max: 40}), partial_conflict: faker.number.int({min: 0, max: 40}), outcomes: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({change_id: faker.string.uuid(), status: faker.string.alpha({length: {min: 10, max: 20}}), note: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
+
+export const getListImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGetResponseMock = (overrideResponse: Partial<Extract<ImportChangesResponse, object>> = {}): ImportChangesResponse => ({changes: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), import_row_id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), record_id: faker.string.alpha({length: {min: 10, max: 20}}), operation: faker.string.alpha({length: {min: 10, max: 20}}), before_snapshot: {}, after_snapshot: {}, changed_fields: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), rolled_back_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,]), rollback_status: faker.string.alpha({length: {min: 10, max: 20}}), rollback_note: faker.string.alpha({length: {min: 10, max: 20}}), created_at: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z',null,])})), ...overrideResponse})
+
+export const getListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetResponseMock = (overrideResponse: Partial<Extract<MappingProfilesResponse, object>> = {}): MappingProfilesResponse => ({profiles: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), header_signature: faker.string.alpha({length: {min: 10, max: 20}}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), mapping: {}, usage_count: faker.number.int({min: 0, max: 40}), last_used_at: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
 
 export const getCoveragePayerHistoryApiV1TenantsTenantIdCoveragePayersPayerIdHistoryGetResponseMock = (overrideResponse: Partial<Extract<CoverageHistoryResponse, object>> = {}): CoverageHistoryResponse => ({lines: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), entity_kind: faker.string.alpha({length: {min: 10, max: 20}}), entity_key: faker.string.alpha({length: {min: 10, max: 20}}), at: faker.date.past().toISOString().slice(0, 19) + 'Z', by: faker.helpers.arrayElement([faker.string.uuid(),null,]), action: faker.string.alpha({length: {min: 10, max: 20}}), changes: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({field: faker.string.alpha({length: {min: 10, max: 20}}), before: faker.string.alpha({length: {min: 10, max: 20}}), after: faker.string.alpha({length: {min: 10, max: 20}})})), note: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
 
@@ -29137,6 +29231,232 @@ export const getSearchKnowledgeLibraryApiV1AdminKnowledgeSearchGetMockHandler = 
   }, options)
 }
 
+export const getListImportTargetsApiV1TenantsTenantIdImportsTargetsGetMockHandler = (overrideResponse?: TargetEntityTypesResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string }>>[0]) => Promise<TargetEntityTypesResponse> | TargetEntityTypesResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string }>('*/api/v1/tenants/:tenantId/imports/targets', async (info: Parameters<HttpResponseResolver<{ tenantId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListImportTargetsApiV1TenantsTenantIdImportsTargetsGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGetMockHandler = (overrideResponse?: TargetFieldsResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string; entityType: string }>>[0]) => Promise<TargetFieldsResponse> | TargetFieldsResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string; entityType: string }>('*/api/v1/tenants/:tenantId/imports/targets/:entityType/fields', async (info: Parameters<HttpResponseResolver<{ tenantId: string; entityType: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListImportJobsApiV1TenantsTenantIdImportsJobsGetMockHandler = (overrideResponse?: ImportJobsResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string }>>[0]) => Promise<ImportJobsResponse> | ImportJobsResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string }>('*/api/v1/tenants/:tenantId/imports/jobs', async (info: Parameters<HttpResponseResolver<{ tenantId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListImportJobsApiV1TenantsTenantIdImportsJobsGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getCreateImportJobApiV1TenantsTenantIdImportsJobsPostMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string }, CreateImportJobBody>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string }, CreateImportJobBody>('*/api/v1/tenants/:tenantId/imports/jobs', async (info: Parameters<HttpResponseResolver<{ tenantId: string }, CreateImportJobBody>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getCreateImportJobApiV1TenantsTenantIdImportsJobsPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetImportJobApiV1TenantsTenantIdImportsJobsJobIdGetMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetImportJobApiV1TenantsTenantIdImportsJobsJobIdGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostMockHandler = (overrideResponse?: ImportFileModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AttachFileBase64Body>>[0]) => Promise<ImportFileModel> | ImportFileModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }, AttachFileBase64Body>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/files', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AttachFileBase64Body>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetMockHandler = (overrideResponse?: ImportFilesResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<ImportFilesResponse> | ImportFilesResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/files', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostMockHandler = (overrideResponse?: ImportFileModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<ImportFileModel> | ImportFileModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/files/raw', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/analyze', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetMockHandler = (overrideResponse?: ImportRowsResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<ImportRowsResponse> | ImportRowsResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/rows', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, UpdateMappingBody>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.patch<{ tenantId: string; jobId: string }, UpdateMappingBody>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/mapping', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, UpdateMappingBody>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getUpdateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatchMockHandler = (overrideResponse?: ImportRowModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string; rowId: string }, UpdateRowBody>>[0]) => Promise<ImportRowModel> | ImportRowModel), options?: RequestHandlerOptions) => {
+  return http.patch<{ tenantId: string; jobId: string; rowId: string }, UpdateRowBody>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/rows/:rowId', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string; rowId: string }, UpdateRowBody>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getUpdateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatchResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getConfirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPostMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, ConfirmImportBody | null>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }, ConfirmImportBody | null>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/confirm', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, ConfirmImportBody | null>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getConfirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getCancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPostMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/cancel', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getCancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRetryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPostMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/retry', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRetryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getDownloadRejectedRowsCsvApiV1TenantsTenantIdImportsJobsJobIdRejectedCsvGetMockHandler = (overrideResponse?: unknown | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<unknown> | unknown), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/rejected.csv', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPostMockHandler = (overrideResponse?: RollbackResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, RollbackBody | null>>[0]) => Promise<RollbackResponse> | RollbackResponse), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string }, RollbackBody | null>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/rollback', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, RollbackBody | null>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGetMockHandler = (overrideResponse?: ImportChangesResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => Promise<ImportChangesResponse> | ImportChangesResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string; jobId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/changes', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetMockHandler = (overrideResponse?: MappingProfilesResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string }>>[0]) => Promise<MappingProfilesResponse> | MappingProfilesResponse), options?: RequestHandlerOptions) => {
+  return http.get<{ tenantId: string }>('*/api/v1/tenants/:tenantId/imports/profiles', async (info: Parameters<HttpResponseResolver<{ tenantId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getCoveragePayerHistoryApiV1TenantsTenantIdCoveragePayersPayerIdHistoryGetMockHandler = (overrideResponse?: CoverageHistoryResponse | ((info: Parameters<HttpResponseResolver<{ tenantId: string; payerId: string }>>[0]) => Promise<CoverageHistoryResponse> | CoverageHistoryResponse), options?: RequestHandlerOptions) => {
   return http.get<{ tenantId: string; payerId: string }>('*/api/v1/tenants/:tenantId/coverage/payers/:payerId/history', async (info: Parameters<HttpResponseResolver<{ tenantId: string; payerId: string }>>[0]) => {
 
@@ -32590,6 +32910,25 @@ export const getConnectAnswerAIMock = () => [
   getRejectKnowledgeReleaseApiV1AdminKnowledgeReleasesReleaseIdRejectPostMockHandler(),
   getPublishKnowledgeReleaseApiV1AdminKnowledgeReleasesReleaseIdPublishPostMockHandler(),
   getSearchKnowledgeLibraryApiV1AdminKnowledgeSearchGetMockHandler(),
+  getListImportTargetsApiV1TenantsTenantIdImportsTargetsGetMockHandler(),
+  getGetTargetFieldsApiV1TenantsTenantIdImportsTargetsEntityTypeFieldsGetMockHandler(),
+  getListImportJobsApiV1TenantsTenantIdImportsJobsGetMockHandler(),
+  getCreateImportJobApiV1TenantsTenantIdImportsJobsPostMockHandler(),
+  getGetImportJobApiV1TenantsTenantIdImportsJobsJobIdGetMockHandler(),
+  getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostMockHandler(),
+  getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetMockHandler(),
+  getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostMockHandler(),
+  getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostMockHandler(),
+  getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetMockHandler(),
+  getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchMockHandler(),
+  getUpdateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatchMockHandler(),
+  getConfirmImportJobApiV1TenantsTenantIdImportsJobsJobIdConfirmPostMockHandler(),
+  getCancelImportJobApiV1TenantsTenantIdImportsJobsJobIdCancelPostMockHandler(),
+  getRetryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPostMockHandler(),
+  getDownloadRejectedRowsCsvApiV1TenantsTenantIdImportsJobsJobIdRejectedCsvGetMockHandler(),
+  getRollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPostMockHandler(),
+  getListImportChangesApiV1TenantsTenantIdImportsJobsJobIdChangesGetMockHandler(),
+  getListMappingProfilesApiV1TenantsTenantIdImportsProfilesGetMockHandler(),
   getCoveragePayerHistoryApiV1TenantsTenantIdCoveragePayersPayerIdHistoryGetMockHandler(),
   getCoveragePlanHistoryApiV1TenantsTenantIdCoveragePlansPlanIdHistoryGetMockHandler(),
   getCoveragePlanPartyHistoryApiV1TenantsTenantIdCoveragePlanPartiesPartyIdHistoryGetMockHandler(),

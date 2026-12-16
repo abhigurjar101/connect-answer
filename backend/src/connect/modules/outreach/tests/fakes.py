@@ -153,11 +153,11 @@ class MemoryLeads:
         return lead if lead is not None and lead.tenant_id == tenant_id else None
 
     async def known_emails(self, tenant_id: UUID, emails: list[str]) -> dict[str, LeadStatus]:
-        wanted = set(emails)
+        wanted = {email for email in emails if email}
         return {
             lead.email: lead.status
             for lead in self.rows.values()
-            if lead.tenant_id == tenant_id and lead.email in wanted
+            if lead.tenant_id == tenant_id and lead.email and lead.email in wanted
         }
 
     async def add(self, leads: list[Lead]) -> None:
@@ -193,10 +193,20 @@ class MemoryLeads:
             if lead.tenant_id == tenant_id
             and (status is None or lead.status == status)
             and (members is None or lead.id in members)
-            and (not needs or not lead.first_name or not lead.company or bool(lead.guessed))
+            and (
+                not needs
+                or not lead.email
+                or not lead.first_name
+                or not lead.company
+                or bool(lead.guessed)
+            )
             and (
                 not text
-                or text in f"{lead.email} {lead.first_name} {lead.last_name} {lead.company}".lower()
+                or text
+                in (
+                    f"{lead.email} {lead.first_name} {lead.last_name} {lead.company} "
+                    f"{lead.phone} {' '.join(lead.custom_fields.values())}"
+                ).lower()
             )
         ]
 
@@ -246,18 +256,23 @@ class MemoryLeads:
             industry=details.industry,
             notes=details.notes,
             guessed=details.guessed,
+            custom_fields=dict(details.custom_fields),
             template_id=template_id,
         )
 
     async def ids_for(self, tenant_id: UUID, emails: builtins.list[str]) -> builtins.list[UUID]:
+        non_empty = {e for e in emails if e}
         return [
             lead.id
             for lead in self.rows.values()
-            if lead.tenant_id == tenant_id and lead.email in emails
+            if lead.tenant_id == tenant_id and lead.email and lead.email in non_empty
         ]
 
     async def first_active(self, tenant_id: UUID) -> Lead | None:
-        return next(iter(self._matching(tenant_id, "", "active")), None)
+        return next(
+            (lead for lead in self._matching(tenant_id, "", "active") if bool(lead.email)),
+            None,
+        )
 
 
 class MemoryTemplates:

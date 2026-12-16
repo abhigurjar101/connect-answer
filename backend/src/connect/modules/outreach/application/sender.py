@@ -691,6 +691,17 @@ class SendDesk:
         sent = failed = skipped = 0
         stopped = ""
         for touch, template, lead in work:
+            if not test and not lead.email.strip():
+                await self._leave_out(
+                    tenant_id,
+                    lead,
+                    touch=touch,
+                    to="",
+                    subject=template.subject,
+                    missing=("email",),
+                )
+                skipped += 1
+                continue
             rendered = render(template, lead=lead, settings=settings)
             to = settings.test_address if test else lead.email
             subject = f"{TEST_SUBJECT}{rendered.subject}" if test else rendered.subject
@@ -1355,6 +1366,19 @@ class SendDesk:
                 next_due=None,
                 rule="not_stopped",
                 reason=f"Stopped: {blocked[lead.id]}",
+            )
+            await self._checkpoint()
+            return "skipped"
+        # Skip leads without an email address cleanly.
+        if not lead.email.strip():
+            await self._campaigns.update_enrolment(
+                tenant_id,
+                enrolment.id,
+                now=now,
+                state="held",
+                next_due=None,
+                rule="email",
+                reason="Lead has no email address",
             )
             await self._checkpoint()
             return "skipped"
