@@ -1,74 +1,187 @@
 %PDF-1.4
-%“Œ‹ž ReportLab Generated PDF document (opensource)
 1 0 obj
-<<
-/F1 2 0 R /F2 3 0 R
->>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 2 0 obj
-<<
-/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
->>
+<< /Length 3623 >>
+stream
+BT
+/F1 9 Tf
+40 802 Td
+11 TL
+(Import and document summary audit) Tj
+T*
+(Refreshed 18 December 2026 from local synthetic + production-boundary evidence) Tj
+T*
+(NO-GO for production deploy and patient use) Tj
+T*
+() Tj
+T*
+(This run rechecked the Universal Intelligent File Import Engine on Linux against) Tj
+T*
+(REQUIREMENTS.md FR coverage in the automated suites, MODEL_REQUIREMENTS.md boundary) Tj
+T*
+(wiring, AGENTS.md tenancy/migration rules, and AIDocs/testing/import-release-design.md.) Tj
+T*
+(Synthetic fixtures and a throwaway PostgreSQL only. No real patient or customer files.) Tj
+T*
+(This page is evidence, not deployment authorization.) Tj
+T*
+() Tj
+T*
+(Build under test: 87f6e34 \(87f6e3465eb5d7af6236386f61a74a3ddd498784\)) Tj
+T*
+(Commit subject: feat\(importing\): harden release boundary, OCR/summaries, and import portal UI) Tj
+T*
+(Tested at: 2026-12-18 15:53 IST \(Asia/Calcutta\)) Tj
+T*
+(Environment: Ubuntu cloud agent, PostgreSQL 16 + pgvector, ClamAV 1.5.5 \(local TCP 3310\),) Tj
+T*
+(Python 3.14 via uv, pnpm 10.20 / Vitest 4. CONNECT_TEST_DATABASE_URL set to disposable local DB.) Tj
+T*
+() Tj
+T*
+(Automated results \(this run\)) Tj
+T*
+(- Canonical importing pytest suite: 266 passed, 1 skipped \(Apple Vision / macOS\).) Tj
+T*
+(  Paths: modules/importing, test_importing_api, test_import_release_boundary,) Tj
+T*
+(  test_groq_integration, test_fixture_scan, test_universal_import_db, test_import_relay.) Tj
+T*
+(- Production-critical DB batch: 7/7 passed \(summary_only_http_batch, retention x2,) Tj
+T*
+(  dispatch commit, relay reimport/rollback, cancel between batches, cancel after finish\).) Tj
+T*
+(- Release boundary unit tests: 16/16 passed \(no Groq in prod/stage; Azure wins; ClamAV) Tj
+T*
+(  fail-closed when host empty; unconfigured cloud storage refuses delete; expired jobs) Tj
+T*
+(  blocked before model; audit metadata-only; universal-imports in Azure storage TF\).) Tj
+T*
+(- Production wiring unit test: Azure blob + Azure OpenAI only in prod settings: PASSED.) Tj
+T*
+(- Alembic all lines upgrade-to-head + forward-only + tenant no RLS: 7/7 passed.) Tj
+T*
+(- Format/OCR release suite \(test_release_formats + clamav unit + fixture scan\): 157 passed.) Tj
+T*
+(- UI: main-web importing Vitest 23/23; Sam Imports 2/2.) Tj
+T*
+(- Import-linter: 152 contracts kept, 0 broken \(including Importing* contracts\).) Tj
+T*
+(- Ruff check/format on importing surfaces: clean.) Tj
+T*
+(- OpenAPI export: OK; DocumentSummaryModel present; import API paths present; no drift) Tj
+T*
+(  vs committed contracts/openapi.json on this clean main tree.) Tj
+T*
+(- Static prod/stage config audit: 16/16 \(no CONNECT_GROQ_* in stage/prod overlays;) Tj
+T*
+(  ClamAV mandatory notes; allow_groq=False; purge-expired-imports scheduled;) Tj
+T*
+(  importing.see|change|custom_fields|rollback permissions\).) Tj
+T*
+() Tj
+T*
+(Live production-boundary smokes \(this run\)) Tj
+T*
+(- Prod Settings with empty CONNECT_CLAMAV_HOST: scan\(\) raises ServiceUnavailableError) Tj
+T*
+(  \(fail closed\). PASSED.) Tj
+T*
+(- Prod Settings pointing at local ClamAV 127.0.0.1:3310: clean synthetic accepted;) Tj
+T*
+(  EICAR returns MalwareScanResult\(clean=False, signature=Eicar-Test-Signature\).) Tj
+T*
+(  Pipeline/summary paths delete object and mark infected when clean is false. PASSED.) Tj
+T*
+(- Business-contact notice in UniversalImportWizard: covered by UI unit test. PASSED.) Tj
+T*
+() Tj
+T*
+(Still not production evidence \(blocks GO\)) Tj
+T*
+(1. No signed-in staging BFF browser QA \(picker, history, org switch, 390px, 503\).) Tj
+T*
+(2. No live Azure OpenAI / Azure Document Intelligence measurement \(no prod secrets\).) Tj
+ET
+endstream
 endobj
 3 0 obj
-<<
-/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
->>
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 2 0 R /Resources << /Font << /F1 1 0 R >> >> >>
 endobj
 4 0 obj
-<<
-/Contents 8 0 R /MediaBox [ 0 0 612 792 ] /Parent 7 0 R /Resources <<
-/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
->> /Rotate 0 /Trans <<
-
->> 
-  /Type /Page
->>
+<< /Length 1434 >>
+stream
+BT
+/F1 9 Tf
+40 802 Td
+11 TL
+(3. Ops must set CONNECT_CLAMAV_HOST in stage/prod cluster; overlays leave it empty) Tj
+T*
+(   intentionally \(fail-closed until pointed\).) Tj
+T*
+(4. Infra owner must confirm private universal-imports container access + synthetic) Tj
+T*
+(   round trip on the existing storage account.) Tj
+T*
+(5. Privacy/ops contractual model + scanner health + release procedure sign-off.) Tj
+T*
+(6. Product owner must confirm FR 17 per-batch commit/cancel policy \(implemented,) Tj
+T*
+(   PostgreSQL rehearsed; awaiting human sign-off\).) Tj
+T*
+(7. Clinical/patient intake remains separately gated ? business contacts only.) Tj
+T*
+(8. Apple Vision OCR remains untested on non-macOS hosts \(expected skip\).) Tj
+T*
+(9. Malware scan runs at analyze/summary \(not at attach\); pending bytes sit in object) Tj
+T*
+(   storage until processing ? acceptable per current design, confirm with security.) Tj
+T*
+() Tj
+T*
+(Verdict) Tj
+T*
+(CODE/SYNTHETIC GATE: PASS for the production release boundary as implemented on) Tj
+T*
+(87f6e34. DEPLOY / PATIENT USE: NO-GO until the outstanding owner controls and) Tj
+T*
+(signed-in staging evidence above are closed. Stop rollout on wrong-person,) Tj
+T*
+(wrong-dose, missing-page, or eligibility errors per import-release-design.md.) Tj
+T*
+() Tj
+T*
+(Boundary) Tj
+T*
+(Business-contact imports only. Do not upload patient information.) Tj
+T*
+(Do not treat this page as a signed release.) Tj
+ET
+endstream
 endobj
 5 0 obj
-<<
-/PageMode /UseNone /Pages 7 0 R /Type /Catalog
->>
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 1 0 R >> >> >>
 endobj
 6 0 obj
-<<
-/Author (anonymous) /CreationDate (D:20261218143226+05'00') /Creator (anonymous) /Keywords () /ModDate (D:20261218143226+05'00') /Producer (ReportLab PDF Library - \(opensource\)) 
-  /Subject (unspecified) /Title (Import and document summary audit) /Trapped /False
->>
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
 endobj
 7 0 obj
-<<
-/Count 1 /Kids [ 4 0 R ] /Type /Pages
->>
-endobj
-8 0 obj
-<<
-/Filter [ /ASCII85Decode /FlateDecode ] /Length 2289
->>
-stream
-Gatm<_/e:"'#!HYhGJ<U0EI=J\Z%a5P2g]-.le7&>Zdg@!Y&VU_$i(T+AI@a<mQ;\jS4h:Kas>8&t%;,Y@#%6M?tV#_e[X"moF]198YRDW^8a>AlsJuqpeL$r=%qBhp9^rn)$nfo>MoC+djl/kqYblk-M*[%_LgqidFbL(:]f-Y\J.IZ"]3j&@t8DMQS,iiOYlup'B'2dU-JV-WY02LSdVk!+q[1VaIek`GCteR>)e/ZS]A<k<Cp_bJKq`<*=6!PoRRk("@'@,+E+'.VfqN;[<PNe@m7_$d`4GU^ML"-!;i9flW6bfq5h!dWrRf1GrbXjCsYM1rD)(,ueg.)9W-WjYM-V;TRSfpM8RU)=ll?i4cfFJ%/![/6Zi3Y40m'OLeJ;adMH7rKDX-dj!mT0jgQebD-KpF/-HIP2$=m86q[:_u7hIJ5ce[OA[914HLjk.V^GV<$k_t_P8sKTT($-nbajZ(7hXgQ/;kmMlkL`&Hk^@PrUV=7PGU3P$2m6SYP7m&/io1!&=L8\#6Ro,XX?5-Wc5Z%kp[e[Jo),I8)kq:*bFlc+si-F;b\&f<=tn8,#,3,J9:KiP_<[9QQSY?_8iP8OX-]<>8a[7lX%Ho//rgp%Gr=$.IL*6XlZ@QN;H%T.i$O$K9&0)J'T%RS?W.67L>fbB$Y\eMB1d0;L4"<sHaOUk:Wfr;-6f#JSTYQkt1%N@j)rU##Q#ArB:Vg6un`,P91rl(l_9]s'Y].*3f\08^[%d?V'JQ2&gEE"EN1-q,F?U=d:$#X'Tu4Q`'#efUSVPji.W.$j]K=Td.KNTkNk8%NfaTVp-,E;F5-r79<VDkCE/M'ITr34-O_.UdEAD(/b+>X6mk1"e_CJ+]63;>Hg?Q*eg]Rnq&T*3eB7?q8]Vg0XAb)Sl7(3.b_(@qKVC@H`)X2G`ke4\I(M\L2b%)4"GPNr8<$gs`06!CYVK8f#9B.#e%K;"Qki)I2o\bYVdJ$IcA>JikOrHZHe\KE+)>e3\(VX'Z4GV5iS$1jcN'IcG@10$2PGrABE<DoJ"^2H1PephUFN+)=c3-/Em6+F49QkkC/%[.NkK4:=G5?!iW]=!rnHp1.`W*/+I8o+eb'hM*Oc-U$u7q/XOfArE&L8F-qI-="$^,","QgW=Ve)2Q5HIfG3Uf0=^K_'<_ea)]OMG"[o,"Xfl6i>A`U*X^h\**omu)IU<i*FK7U$X8dSMTW9k#NLad&":(4`:-k:%Te&D/3Pkf,R&#p.&diMnd[u8F*QDBo,"H=-'Y/:S:T0rltD'C2?u\4Q:<8r/!]Z&8(/s0SM9\0Qt;2+g=VQ>G;YW4>I'@%-7_5C0[N0])V5r@=&`uUBn,+s%ap+"<0fpt4DEerR/[XN%][].AkI]6)l!d49XFf+&k[j4,[IMFfP#D$E-$MQp\ndto\nd.\#20)BMi8A21faYY8&f3-M3BbVotIa_DI8"$0ckigL03K1$7!\S2&3YMhRVS7Bm#8?5u=;j2r">q4t_/c5Xr_)oK@4U=Q!I(GWa[d9]?aWH%-W"gMaGOpX)7/bP4M4O)oDp#r73hXN8.L**KRs*q9O:3U@/jAo2>QMT[W@6:%<cLdNcrG6<M0@,r=K^11C%58V"l#8>"kBu&.ee_2.\G1]NcK5.M6rHTSV1Z"*@$T<0ca:I_FT(+_02MVYIp=_sL"&45*I79sdTb#d1\906Q&o`c-keXe=D"Bag$Cs#6)"g+P\@57"N)LC+>P5X.L9b/K=]rkhBmLI<Osjj:JDsh_K=LQ^BD7^6e3pr9m0(cfeV\o[&lBD4Y/X&pA'4(#ILLP&2,pV)_A"uZK3MaZmNuAocuZfp#$f(p`a<4/@0adm7BZ]R0il2oE<c*e4.j<;Tj]lnAZMr)\Ot`-<P#s_:FcjS->m=6Uh>sUE"BSApI(]NDD_T@nYCX&IDi[iHU6O8eG)oZK(/I]bT7XW#Mj9Z8c<An]M$_X3_k?f'&d7%]67hBQjZ?@35$t4/h<PAFVm$&(7!XCMfR`FBW9ZI(6roUhc5--(Lkk&g4@M&A_k4_IM%TWQD\jd/Lm<A[j,>([q2rd!t&jitZ@DIq\tlip?sScd2*4,E7bAUooYnK!Zk@QI"=b9"5niI(;cQ9jYD5Ss)[].S1EIq<,ka*QARq2InjTNa-#SL0XcRK(dW7Nnrl!dJ,"$fa:8n:S)-XPK$[?W"s_o#$%bs.dm2k3UiB]>$aAZ$>*hi8Y45V=13M'i26Id^SgBhJYVnMIEB\(o>[+B3dntOl3.U/^d/,%%Xqe^h#1Pp8We77Mt,9r!$lSkQN~>endstream
+<< /Type /Catalog /Pages 6 0 R >>
 endobj
 xref
-0 9
+0 8
 0000000000 65535 f 
-0000000061 00000 n 
-0000000102 00000 n 
-0000000209 00000 n 
-0000000321 00000 n 
-0000000514 00000 n 
-0000000582 00000 n 
-0000000868 00000 n 
-0000000927 00000 n 
+0000000009 00000 n 
+0000000079 00000 n 
+0000003754 00000 n 
+0000003880 00000 n 
+0000005366 00000 n 
+0000005492 00000 n 
+0000005555 00000 n 
 trailer
-<<
-/ID 
-[<da8ea13a48c8139b8b8a802a27c85818><da8ea13a48c8139b8b8a802a27c85818>]
-% ReportLab generated PDF document -- digest (opensource)
-
-/Info 6 0 R
-/Root 5 0 R
-/Size 9
->>
+<< /Size 8 /Root 7 0 R >>
 startxref
-3307
+5604
 %%EOF
