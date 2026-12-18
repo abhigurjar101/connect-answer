@@ -65,6 +65,11 @@ warning. Check source and preview counts before confirming a re-import.
   before any non-local Groq use. No concierge rollout is approved here.
 - Cancelling an unfinished upload does not erase it. A best-effort cancel on navigation
   cannot cover a terminated browser or disconnected client. Verify scheduled purge.
+- ClamAV: stage/prod remain fail-closed until ops sets `CONNECT_CLAMAV_HOST` and a
+  scanner exists in the cluster (`deploy/` has no ClamAV manifests yet). Do not bypass.
+- Summary kill-switch: `CONNECT_IMPORT_LLM_SUMMARY_ENABLED` is not a setting in this
+  repository. See `import-release-status.md` for the 18 December 2026 verification
+  refresh (still NO-GO pending human approvals).
 
 ## FR 17 / 20 — cancellation: per-batch checkpoints (implemented, awaiting sign-off)
 
