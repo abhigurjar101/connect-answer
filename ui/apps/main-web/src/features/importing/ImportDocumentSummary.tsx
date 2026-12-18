@@ -1,4 +1,4 @@
-import { FileText, RotateCw, Sparkles } from "lucide-react";
+import { FileText, Loader2, RotateCw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { messageOf } from "../../lib/api";
@@ -207,7 +207,14 @@ function JobSummaries({ tenantId, jobId, onClear }: SummaryProps) {
       </div>
     );
   }
-  if (!files) return <p role="status">Loading uploaded files…</p>;
+  if (!files) {
+    return (
+      <p className="imp-loading-row" role="status">
+        <Loader2 size={15} className="imp-spin" aria-hidden="true" />
+        Loading uploaded files…
+      </p>
+    );
+  }
   if (files.length === 0) return <p role="status">No uploaded files to summarize.</p>;
 
   return (
@@ -246,7 +253,8 @@ function JobSummaries({ tenantId, jobId, onClear }: SummaryProps) {
                 ) : null}
               </div>
               {state.status === "loading" ? (
-                <p className="rp-imp-muted" role="status">
+                <p className="rp-imp-muted imp-loading-row" role="status">
+                  <Loader2 size={14} className="imp-spin" aria-hidden="true" />
                   Reading the document and writing a summary...
                 </p>
               ) : null}

@@ -719,5 +719,42 @@ describe("UniversalImportWizard", () => {
     expect(await screen.findByText("rec-99")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Diff/ }));
     expect(await screen.findByText("bob@clinic.example")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Results" }));
+    mocks.summarizeImportFile.mockResolvedValueOnce({
+      file_id: "file-2",
+      document_type: "contact list",
+      title: "Roster summary",
+      overview: "One contact row.",
+      entities: {},
+      sections: [],
+      key_points: [],
+      action_items: [],
+      warnings: [],
+      text_source: "spreadsheet",
+      characters_read: 25,
+      source: "extractive",
+      model: "",
+      truncated: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Summarize uploaded files" }));
+    expect(await screen.findByText("One contact row.")).toBeTruthy();
+    expect(mocks.summarizeImportFile).toHaveBeenCalledWith("t1", "job-2", "file-2");
+  });
+
+  it("guides users to Summarize only when clicking 3 Summary with selected but un-uploaded files", () => {
+    mocks.getTargetFields.mockResolvedValue({ standard_fields: [], custom_fields: [] });
+    mocks.listMappingProfiles.mockResolvedValue({ profiles: [] });
+
+    render(withProviders(<UniversalImportWizard />));
+    fireEvent.click(screen.getByRole("button", { name: /3\s*Summary/ }));
+    expect(screen.getByText("Upload a file before opening Summary.")).toBeTruthy();
+
+    const fileInput = screen.getByLabelText("Choose import files") as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /3\s*Summary/ }));
+    expect(screen.getByText(/Click "Summarize only" to summarize your selected files/)).toBeTruthy();
   });
 });

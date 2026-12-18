@@ -1,5 +1,5 @@
 ﻿import { ThemeToggle, useToast } from "@connect/ui-web";
-import { Files, History, RotateCcw } from "lucide-react";
+import { Files, History, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useWorkspace } from "../../app/WorkspaceContext";
@@ -536,7 +536,11 @@ function ImportSession({
                   return;
                 }
                 if (!job) {
-                  setError("Upload a file before opening Summary.");
+                  setError(
+                    files.length > 0
+                      ? "Click \"Summarize only\" to summarize your selected files, or \"Upload & Analyze\" to import them."
+                      : "Upload a file before opening Summary.",
+                  );
                   return;
                 }
                 if (
@@ -603,7 +607,10 @@ function ImportSession({
             ) : null}
 
             {uploadMode === "summary_only" ? (
-              <p role="status">Uploading files for summaries only…</p>
+              <p className="imp-loading-row" role="status">
+                <Loader2 size={15} className="imp-spin" aria-hidden="true" />
+                Uploading files for summaries only…
+              </p>
             ) : step === 1 && !summaryJobId ? (
               <ImportUploadStep
                 analyzing={uploadMode === "wizard"}
@@ -809,7 +816,7 @@ function ImportSession({
                         className="rp-imp-nav-tab"
                         onClick={() => openDetailTab("summary")}
                       >
-                        Summary
+                        Results
                       </button>
                       <button
                         type="button"
@@ -914,6 +921,19 @@ function ImportSession({
                           </div>
 
                           <div className="rp-imp-actions">
+                            {!historyJob &&
+                            !busy &&
+                            !job.cancel_requested &&
+                            job.status !== "cancelled" ? (
+                              <button
+                                type="button"
+                                className="rp-imp-btn-secondary"
+                                onClick={() => setSummaryJobId(job.id)}
+                              >
+                                <Sparkles size={13} aria-hidden="true" />
+                                Summarize uploaded files
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               className="rp-imp-btn-secondary"

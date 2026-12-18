@@ -260,6 +260,7 @@ export function ImportUploadStep({
             type="button"
             className="rp-imp-btn-secondary"
             disabled={busy || files.length === 0}
+            title={files.length === 0 ? "Choose a file first" : undefined}
             onClick={onSummarizeOnly}
           >
             Summarize only

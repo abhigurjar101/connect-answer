@@ -1668,7 +1668,25 @@
   50% { transform: translate3d(0, -14px, 96px) rotateY(12deg) rotateX(-6deg); }
 }
 
+.imp-loading-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.imp-spin {
+  flex-shrink: 0;
+  animation: impRotate 0.9s linear infinite;
+}
+
+@keyframes impRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .imp-spin,
   .imp-3d-orbit,
   .imp-3d-ring-a,
   .imp-3d-ring-b,
