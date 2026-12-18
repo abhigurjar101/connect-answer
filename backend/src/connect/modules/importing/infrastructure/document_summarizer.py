@@ -1,4 +1,4 @@
-"""Summarize an uploaded document with a language model, whatever its format.
+"""[INFRASTRUCTURE - AI SUMMARIZER] Summarize an uploaded document with a language model.
 
 Words come from `document_text` for files that hold text. Scans and pictures are read by the
 document reader (OCR) or, failing that, by a vision model. A long document is read in parts and

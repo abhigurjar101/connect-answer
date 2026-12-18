@@ -1,3 +1,4 @@
+/** [ROUTE ENTRY] Embedded `/app/imports` workbench hosting UniversalImportWizard. */
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 

@@ -1,3 +1,4 @@
+/** [DOCUMENT SUMMARY PANEL] Calls `/summary` per file and renders AI or extractive summaries. */
 import { FileText, Loader2, RotateCw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 

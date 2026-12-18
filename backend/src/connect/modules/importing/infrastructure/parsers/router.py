@@ -1,4 +1,4 @@
-"""Composite FileParserPort dispatching uploads safely in worker threads (D28)."""
+"""[PARSER ROUTER] Composite FileParserPort dispatching uploads safely in worker threads (D28)."""
 
 from __future__ import annotations
 

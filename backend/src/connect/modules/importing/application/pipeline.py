@@ -1,4 +1,7 @@
-"""Async analyze and chunked idempotent commit execution pipeline."""
+"""[MAIN PIPELINE] Async analyze and chunked idempotent commit execution pipeline.
+
+See `modules/importing/README.md` for the full backend code map.
+"""
 
 from __future__ import annotations
 

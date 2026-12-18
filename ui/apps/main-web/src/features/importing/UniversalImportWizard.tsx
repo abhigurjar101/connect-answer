@@ -1,4 +1,9 @@
-﻿import { ThemeToggle, useToast } from "@connect/ui-web";
+﻿/**
+ * [MAIN UI] UniversalImportWizard — orchestrates the full 3-step import workflow
+ * (Upload -> Review & Import -> Results / AI Document Summary).
+ * See `./README.md` for the full UI code map.
+ */
+import { ThemeToggle, useToast } from "@connect/ui-web";
 import { Files, History, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 

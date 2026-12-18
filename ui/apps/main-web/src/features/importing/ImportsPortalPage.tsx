@@ -1,3 +1,4 @@
+/** [ROUTE ENTRY] Standalone `/imports` page hosting UniversalImportWizard and history. */
 import { useEffect, useState } from "react";
 
 import { ThemeProvider } from "@connect/ui-web";

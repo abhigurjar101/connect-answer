@@ -1,3 +1,4 @@
+/** [STEP 2 - MAPPING] Column-to-field mapping and custom-field proposals. */
 import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 

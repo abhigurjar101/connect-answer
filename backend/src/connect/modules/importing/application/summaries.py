@@ -1,4 +1,7 @@
-"""Summarize an uploaded import file: what the document says, whatever its format."""
+"""[APPLICATION - SUMMARIES] Summarize an uploaded import file, whatever its format.
+
+Called by `api/routes.py` (`POST .../summary`). See `modules/importing/README.md`.
+"""
 
 from __future__ import annotations
 

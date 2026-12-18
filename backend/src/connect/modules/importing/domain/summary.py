@@ -1,5 +1,5 @@
-"""Document summaries for uploaded files: result model, tolerant model-output parsing, and an
-extractive fallback that needs no AI.
+"""[DOMAIN - SUMMARY RULES] Result model, tolerant model-output parsing, clinical document
+classification, and an extractive fallback that needs no AI.
 
 Pure functions only. Nothing here reads a file, calls a model, or logs document text.
 """

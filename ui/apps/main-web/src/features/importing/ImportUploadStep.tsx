@@ -1,3 +1,4 @@
+/** [STEP 1 - UPLOAD] File dropzone, image preview, options, Summarize only, and Upload & Analyze. */
 import { FileSpreadsheet, Trash2, Upload } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
 

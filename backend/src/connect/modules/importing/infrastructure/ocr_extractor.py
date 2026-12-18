@@ -1,4 +1,4 @@
-"""OCR + multimodal Vision AI extraction adapter for images and scanned PDFs."""
+"""[INFRASTRUCTURE - OCR] OCR + multimodal Vision AI extraction for images and scanned PDFs."""
 
 from __future__ import annotations
 

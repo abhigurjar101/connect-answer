@@ -1,4 +1,4 @@
-"""Standalone FastAPI dev server for the Universal Intelligent File Import Engine.
+"""[MAIN LOCAL DEV SERVER] Standalone FastAPI server for the Universal Import Engine.
 
 Runs the real `connect.modules.importing` FastAPI routes, multi-format parsers
 (`CompositeFileParser`), native Apple Vision OCR (`LocalVisionDocumentReader`),

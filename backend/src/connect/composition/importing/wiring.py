@@ -1,4 +1,8 @@
-"""Composition wiring for the Universal Intelligent File Import Engine."""
+"""[MAIN WIRING] Composition wiring for the Universal Intelligent File Import Engine.
+
+Selects object storage, malware scanner, OCR reader, Groq/Azure LLM models, and summarizer.
+See `modules/importing/README.md` for the full backend code map.
+"""
 
 from __future__ import annotations
 
