@@ -91,3 +91,10 @@ same image in every environment.
 - OpenTelemetry collector, Argo CD and Kyverno installation — cluster add-ons installed once
   per cluster.
 - WAF in front of the ingress (15 §7, "Should").
+- **ClamAV (import malware scan).** Local Compose exposes `clamav` on profile `clamav` /
+  `full` (`docker-compose.yml`). Stage and prod overlays intentionally leave
+  `CONNECT_CLAMAV_HOST` empty so uploads **fail closed** until ops points the host at a
+  cluster scanner. There is no ClamAV Deployment/Service under `deploy/` yet. Adding one,
+  and setting the host in stage/prod, needs an infrastructure owner change (red lane) and
+  a healthy synthetic scan before import promotion. See
+  `AIDocs/testing/import-release-status.md`.
