@@ -27,6 +27,14 @@ fallback and the Azure-only production test disagreed at baseline.
    Privacy and operations owners must confirm contractual model approval, encryption,
    scanner health and release procedures. Any new endpoint, PHI storage, permission
    or migration needs its own design review.
+   Stage/prod document summary stays extractive-only unless
+   `CONNECT_IMPORT_LLM_SUMMARY_ENABLED=true` (clinical LLM opt-in). Local synthetic
+   testing may still wire models without that flag.    Lead-import jobs refuse clinical document types on summarize (use `summary_only`
+   instead) and fail analyze when staged content looks clinical even if a referring
+   clinician email is present. Contact-list OCR imports that are not clinical-typed
+   still work. Mapping/OCR (and local/opt-in summary LLM) may still see bytes before
+   those refuses when models are configured; stage/prod summary LLM stays off by
+   default via `CONNECT_IMPORT_LLM_SUMMARY_ENABLED`.
 
 ## Acceptance and rollout
 

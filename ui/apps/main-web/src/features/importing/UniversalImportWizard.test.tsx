@@ -1,7 +1,7 @@
 import { ThemeProvider, ToastProvider } from "@connect/ui-web";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { StrictMode, type ReactNode } from "react";
+import { Link, MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function withProviders(node: ReactNode) {
@@ -184,7 +184,7 @@ describe("Document summaries", () => {
     const b = new File(["two"], "sample.md", { lastModified: 1 });
     choose(a);
     choose(b);
-    expect(screen.getAllByText("sample.md")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^sample\.md$/ })).toHaveLength(2);
     fireEvent.change(screen.getByLabelText(/Source \/ list name/), { target: { value: "List" } });
     fireEvent.change(screen.getByLabelText("Or new group name"), { target: { value: "Group" } });
     fireEvent.click(screen.getByRole("button", { name: "Summarize only" }));
@@ -203,6 +203,10 @@ describe("Document summaries", () => {
     expect(mocks.listImportRows).not.toHaveBeenCalled();
     expect(mocks.confirmImportJob).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Confirm & Import/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Upload & Analyze" })).toBeNull();
+    expect(screen.queryByText(/Business contacts only/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear summaries" }));
+    expect(screen.queryByRole("region", { name: "Document summary" })).toBeNull();
     expect(screen.getByRole("button", { name: "Upload & Analyze" }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByDisplayValue("Group")).toBeNull();
     expect(screen.queryByDisplayValue("List")).toBeNull();
@@ -241,11 +245,13 @@ describe("Document summaries", () => {
     const view = render(wizard("j1"));
     fireEvent.click(await screen.findByRole("button", { name: "Summarize uploaded files" }));
     await waitFor(() => expect(mocks.summarizeImportFile).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Clear summaries" }));
     choose(new File(["new"], "next.rtf"));
     await act(async () => finish(summary("f1")));
     expect(screen.queryByText("Summary for f1")).toBeNull();
     expect(mocks.summarizeImportFile).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("next.rtf")).toBeTruthy();
+    expect(screen.getAllByText("next.rtf").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByLabelText("Preview of next.rtf")).toBeNull();
     tenant.id = "t2";
     view.rerender(wizard("j1"));
     expect(screen.queryByText("next.rtf")).toBeNull();
@@ -324,14 +330,75 @@ describe("Document summaries", () => {
       <MemoryRouter>{withProviders(<ImportsWorkbenchPage />)}</MemoryRouter>
     );
     const view = render(workbench());
-    fireEvent.click((await screen.findAllByRole("button", { name: "sample.md" }))[0]!);
-    await screen.findByRole("button", { name: "Summarize uploaded files" });
-    expect(screen.getByRole("option", { name: "Old group" })).toBeTruthy();
+    expect(await screen.findByRole("option", { name: "Old group" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Analyzed files" })).toBeNull();
     tenant.id = "t2";
     view.rerender(workbench());
     expect(screen.queryByRole("option", { name: "Old group" })).toBeNull();
     await waitFor(() => expect(fetchGroups).toHaveBeenCalledWith("t2"));
-    expect(mocks.getImportJob).toHaveBeenCalledTimes(1);
+    expect(mocks.getImportJob).not.toHaveBeenCalled();
+  });
+
+  it("reopens the wizard when re-navigating to /app/imports after closing it", async () => {
+    fetchGroups.mockResolvedValue([]);
+    mocks.getTargetFields.mockResolvedValue({
+      entity_type: "outreach.lead",
+      standard_fields: [],
+      custom_fields: [],
+    });
+    mocks.listMappingProfiles.mockResolvedValue({ profiles: [] });
+    render(
+      <MemoryRouter initialEntries={["/app/imports"]}>
+        <Link to="/app/imports">Document Imports</Link>
+        {withProviders(<ImportsWorkbenchPage />)}
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Intelligent Document Upload")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Intelligent Document Upload")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Document Imports" }));
+    expect(await screen.findByText("Intelligent Document Upload")).toBeTruthy();
+  });
+
+  it("shows only an image preview when an image file is active under StrictMode", async () => {
+    let seq = 0;
+    const revoked = new Set<string>();
+    const createUrl = vi.fn(() => `blob:http://localhost/mock-image-${++seq}`);
+    const revokeUrl = vi.fn((url: string) => {
+      revoked.add(url);
+    });
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = createUrl;
+    URL.revokeObjectURL = revokeUrl;
+    try {
+      render(<StrictMode>{wizard()}</StrictMode>);
+      const csv = new File(["Email,Name\nada@alpine.example,Ada\n"], "leads.csv", {
+        type: "text/csv",
+      });
+      const png = new File([new Uint8Array([137, 80, 78, 71])], "scan.png", {
+        type: "image/png",
+      });
+      choose(csv);
+      expect(screen.queryByLabelText("Preview of leads.csv")).toBeNull();
+      expect(screen.queryByText(/ada@alpine\.example/)).toBeNull();
+      choose(png);
+      const preview = await screen.findByLabelText("Preview of scan.png");
+      expect(preview).toBeTruthy();
+      const src = screen.getByRole("img", { name: "Preview of scan.png" }).getAttribute("src") ?? "";
+      expect(src).toMatch(/^blob:http:\/\/localhost\/mock-image-/);
+      expect(revoked.has(src)).toBe(false);
+      expect(preview.textContent).toBe("");
+      fireEvent.click(screen.getByRole("button", { name: "leads.csv" }));
+      expect(screen.queryByLabelText("Preview of scan.png")).toBeNull();
+      expect(screen.queryByLabelText("Preview of leads.csv")).toBeNull();
+      expect(revoked.has(src)).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "scan.png" }));
+      expect(await screen.findByRole("img", { name: "Preview of scan.png" })).toBeTruthy();
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });
 
@@ -463,7 +530,12 @@ describe("UniversalImportWizard", () => {
     fireEvent.change(fileInput, { target: { files: [csvFile] } });
     fireEvent.click(screen.getByRole("button", { name: /Upload & Analyze/ }));
 
+    expect(await screen.findByText(/OCR check \(72%, p.1\)/)).toBeTruthy();
+    expect(screen.queryByText("Proposed New Custom Fields")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Fields & Mapping/ }));
     expect(await screen.findByText("Proposed New Custom Fields")).toBeTruthy();
+    expect(screen.queryByText(/Staged Records Preview/)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Review \(1\)/ }));
     expect(await screen.findByText(/OCR check \(72%, p.1\)/)).toBeTruthy();
     const decisions = screen.getByRole("tab", { name: "Needs decision (1)" });
     const uncertain = screen.getByRole("tab", { name: "Low-confidence OCR (1)" });
@@ -486,10 +558,23 @@ describe("UniversalImportWizard", () => {
       expect.objectContaining({ classification: "potential_conflict", uncertain_only: false }),
     );
     expect(decisions.getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(confirm);
+    // Step rail allows jumping back to Upload and returning to Review & Import.
+    fireEvent.click(screen.getByRole("button", { name: /1\s*Upload/ }));
+    expect(await screen.findByRole("button", { name: "Upload & Analyze" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /2\s*Review & Import/ }));
+    expect(await screen.findByRole("button", { name: /Confirm & Import/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Confirm & Import/ }));
 
     expect(await screen.findByText(/Import Summary \(completed\)/)).toBeTruthy();
     expect(screen.getByText(/Other rows skipped: 1/)).toBeTruthy();
+    // Completed jobs still allow stepping back to Review & Import, Upload, and back to Summary.
+    fireEvent.click(screen.getByRole("button", { name: /2\s*Review & Import/ }));
+    expect(await screen.findByText(/Staged Records Preview/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Confirm & Import/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /1\s*Upload/ }));
+    expect(await screen.findByRole("button", { name: "Upload & Analyze" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /3\s*Summary/ }));
+    expect(await screen.findByText(/Import Summary \(completed\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Rollback Import (Preview)" }));
     await waitFor(() => expect(mocks.rollbackImportJob).toHaveBeenCalledWith("t1", "job-1", { dry_run: true }));
     expect(await screen.findByText(/Rollback Dry-Run Preview:/)).toBeTruthy();
@@ -634,5 +719,42 @@ describe("UniversalImportWizard", () => {
     expect(await screen.findByText("rec-99")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Diff/ }));
     expect(await screen.findByText("bob@clinic.example")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Results" }));
+    mocks.summarizeImportFile.mockResolvedValueOnce({
+      file_id: "file-2",
+      document_type: "contact list",
+      title: "Roster summary",
+      overview: "One contact row.",
+      entities: {},
+      sections: [],
+      key_points: [],
+      action_items: [],
+      warnings: [],
+      text_source: "spreadsheet",
+      characters_read: 25,
+      source: "extractive",
+      model: "",
+      truncated: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Summarize uploaded files" }));
+    expect(await screen.findByText("One contact row.")).toBeTruthy();
+    expect(mocks.summarizeImportFile).toHaveBeenCalledWith("t1", "job-2", "file-2");
+  });
+
+  it("guides users to Summarize only when clicking 3 Summary with selected but un-uploaded files", () => {
+    mocks.getTargetFields.mockResolvedValue({ standard_fields: [], custom_fields: [] });
+    mocks.listMappingProfiles.mockResolvedValue({ profiles: [] });
+
+    render(withProviders(<UniversalImportWizard />));
+    fireEvent.click(screen.getByRole("button", { name: /3\s*Summary/ }));
+    expect(screen.getByText("Upload a file before opening Summary.")).toBeTruthy();
+
+    const fileInput = screen.getByLabelText("Choose import files") as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /3\s*Summary/ }));
+    expect(screen.getByText(/Click "Summarize only" to summarize your selected files/)).toBeTruthy();
   });
 });

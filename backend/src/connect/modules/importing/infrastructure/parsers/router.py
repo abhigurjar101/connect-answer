@@ -1,4 +1,4 @@
-"""Composite FileParserPort dispatching uploads safely in worker threads (D28)."""
+"""[PARSER ROUTER] Composite FileParserPort dispatching uploads safely in worker threads (D28)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 import os
 
 from connect.modules.importing.domain.analyzer import ParsedTable
-from connect.modules.importing.infrastructure.document_text import rtf_text
+from connect.modules.importing.infrastructure.document_text import extract_text, rtf_text
 from connect.modules.importing.infrastructure.parsers.archive import extract_safe_archive
 from connect.modules.importing.infrastructure.parsers.documents import (
     parse_docx,
@@ -34,6 +34,13 @@ _IMAGE_EXTENSIONS = frozenset(
 
 class CompositeFileParser:
     """Routes each file to deterministic parsers or signals OCR extraction when needed."""
+
+    def extract_plain_text(self, *, filename: str, data: bytes) -> str:
+        """Return readable document text when available (for clinical lead-import checks)."""
+        try:
+            return extract_text(filename, data).text
+        except ValidationError:
+            return ""
 
     async def parse(
         self,

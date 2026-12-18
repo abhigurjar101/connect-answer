@@ -1,4 +1,4 @@
-"""Summarize an uploaded document with a language model, whatever its format.
+"""[INFRASTRUCTURE - AI SUMMARIZER] Summarize an uploaded document with a language model.
 
 Words come from `document_text` for files that hold text. Scans and pictures are read by the
 document reader (OCR) or, failing that, by a vision model. A long document is read in parts and
@@ -205,6 +205,11 @@ class LlmDocumentSummarizer:
         self._text_model = text_model
         self._vision_model = vision_model
         self._reader = reader
+
+    @property
+    def uses_language_model(self) -> bool:
+        """True when a text or vision model is wired (not extractive-only)."""
+        return self._text_model is not None or self._vision_model is not None
 
     async def summarize(
         self,

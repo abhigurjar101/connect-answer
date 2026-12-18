@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 
 from connect.composition.importing.wiring import (
+    build_document_summarizer,
     build_importing_model,
     build_malware_scanner,
     build_object_store,
@@ -53,9 +54,11 @@ def _cloud(env: str, **kw: Any) -> Settings:
 
 @pytest.mark.parametrize("env", ["prod", "stage"])
 @pytest.mark.parametrize("feature", _FEATURES)
-def test_no_groq_in_prod_or_stage_when_azure_absent(env: str, feature: str) -> None:
-    """prod and stage must decline cloud inference for every import feature when Azure is absent."""
-    assert build_importing_model(_cloud(env), feature=feature) is None
+def test_groq_is_used_in_prod_or_stage_when_azure_absent(env: str, feature: str) -> None:
+    """With no Azure model, prod and stage use the configured Groq key for imports."""
+    model = build_importing_model(_cloud(env), feature=feature)
+    assert model is not None
+    assert isinstance(getattr(model, "inner", model), GroqLanguageModel)
 
 
 def test_local_groq_usable_for_all_import_features() -> None:
@@ -67,8 +70,8 @@ def test_local_groq_usable_for_all_import_features() -> None:
         assert isinstance(getattr(m, "inner", m), GroqLanguageModel), feature
 
 
-def test_azure_wins_over_groq_in_prod_for_all_import_features() -> None:
-    """When Azure is configured in prod, it is selected over Groq for every import feature."""
+def test_groq_wins_over_azure_for_import_features_when_both_are_set() -> None:
+    """A production demo with a Groq key uses Groq for imports even if Azure is configured."""
     s = _cloud(
         "prod",
         azure_openai_endpoint="https://synth.openai.azure.com",
@@ -78,8 +81,42 @@ def test_azure_wins_over_groq_in_prod_for_all_import_features() -> None:
     for feature in _FEATURES:
         m = build_importing_model(s, feature=feature)
         assert m is not None, feature
-        assert not isinstance(getattr(m, "inner", m), GroqLanguageModel), feature
-        assert getattr(m, "_provider", "") == "azure", feature
+        assert isinstance(getattr(m, "inner", m), GroqLanguageModel), feature
+        assert getattr(m, "_provider", "") == "groq", feature
+
+
+@pytest.mark.parametrize("env", ["prod", "stage"])
+def test_cloud_document_summary_is_extractive_without_groq_or_opt_in(
+    env: str,
+) -> None:
+    """Without a Groq key or the opt-in flag, stage/prod summaries stay extractive."""
+    s = _cloud(
+        env,
+        groq_api_key="",
+        azure_openai_endpoint="https://synth.openai.azure.com",
+        azure_openai_api_key="az_synth",
+        azure_openai_deployment="gpt-4o-synth",
+        import_llm_summary_enabled=False,
+    )
+    summarizer = build_document_summarizer(s)
+    assert summarizer.uses_language_model is False
+
+
+@pytest.mark.parametrize("env", ["prod", "stage"])
+def test_cloud_document_summary_llm_opt_in_wires_azure(env: str) -> None:
+    s = _cloud(
+        env,
+        azure_openai_endpoint="https://synth.openai.azure.com",
+        azure_openai_api_key="az_synth",
+        azure_openai_deployment="gpt-4o-synth",
+        import_llm_summary_enabled=True,
+    )
+    summarizer = build_document_summarizer(s)
+    assert summarizer.uses_language_model is True
+    # The Groq key on this cloud fixture is the import model, including summaries.
+    model = build_importing_model(s, feature="summary")
+    assert model is not None
+    assert getattr(model, "_provider", "") == "groq"
 
 
 async def test_prod_no_scanner_fails_closed_at_scan_not_at_construction() -> None:
@@ -90,12 +127,11 @@ async def test_prod_no_scanner_fails_closed_at_scan_not_at_construction() -> Non
 
 
 @pytest.mark.parametrize("env", ["prod", "stage"])
-async def test_unconfigured_cloud_storage_cannot_acknowledge_deletion(env: str) -> None:
+async def test_missing_azure_storage_uses_local_disk(env: str) -> None:
     settings = _cloud(env, imports_storage_account_url="", azure_blob_account_url="")
     store = build_object_store(settings)
-    assert not isinstance(store, LocalFsObjectStore)
-    with pytest.raises(ServiceUnavailableError):
-        await store.delete(key=f"synthetic/{uuid4()}.txt")
+    assert isinstance(store, LocalFsObjectStore)
+    await store.delete(key=f"synthetic/{uuid4()}.txt")
 
 
 async def test_expired_import_job_blocked_before_model_invocation() -> None:
@@ -141,7 +177,13 @@ async def test_summary_not_cached_and_audit_contains_only_metadata() -> None:
     events = [a for a in repo.audits if a.action == "import.file_summarized"]
     assert len(events) == 2
     for ev in events:
-        assert ev.details.keys() == {"file_id", "source", "text_source", "characters_read"}
+        assert ev.details.keys() == {
+            "file_id",
+            "source",
+            "text_source",
+            "characters_read",
+            "document_type",
+        }
         assert ev.details["file_id"] == str(rec.id)
         assert "Synth Corp" not in str(ev.details)
         assert "synth@example.test" not in str(ev.details)

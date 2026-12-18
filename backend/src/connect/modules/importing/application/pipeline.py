@@ -1,4 +1,7 @@
-"""Async analyze and chunked idempotent commit execution pipeline."""
+"""[MAIN PIPELINE] Async analyze and chunked idempotent commit execution pipeline.
+
+See `modules/importing/README.md` for the full backend code map.
+"""
 
 from __future__ import annotations
 
@@ -40,6 +43,10 @@ from connect.modules.importing.domain.models import (
     RecordChange,
 )
 from connect.modules.importing.domain.normalizers import infer_date_order, normalize_row
+from connect.modules.importing.domain.summary import (
+    guess_document_type,
+    is_clinical_document_type,
+)
 from connect.modules.importing.domain.target import (
     CustomFieldSpec,
     EntityMatchQuery,
@@ -212,6 +219,7 @@ class ImportPipeline:
         available_fields = [*std_fields, *custom_fields]
 
         parsed_batches: list[tuple[ImportFileRecord, str, list[_TablePayload]]] = []
+        clinical_texts: list[str] = []
         row_count = 0
 
         for file_rec in files:
@@ -249,6 +257,8 @@ class ImportPipeline:
                     )
                     tables = [extracted.table]
                     uncertainties = extracted.uncertainties_by_row
+                    if job.entity_type == "outreach.lead" and extracted.raw_text.strip():
+                        clinical_texts.append(extracted.raw_text)
                 else:
                     uncertainties = {}
 
@@ -278,9 +288,31 @@ class ImportPipeline:
             )
             if batch_tables:
                 parsed_batches.append((file_rec, file_rec.original_filename, batch_tables))
+                if job.entity_type == "outreach.lead" and any(
+                    name == "Extracted" for name, _, _, _ in batch_tables
+                ):
+                    read_text = getattr(self._parsers, "extract_plain_text", None)
+                    if callable(read_text):
+                        plain = read_text(
+                            filename=file_rec.original_filename,
+                            data=raw_bytes,
+                        )
+                        if isinstance(plain, str) and plain.strip():
+                            clinical_texts.append(plain)
 
         if not parsed_batches:
             return await self._fail_job(job, "no readable rows found in uploaded files")
+
+        if (
+            job.entity_type == "outreach.lead"
+            and clinical_texts
+            and is_clinical_document_type(guess_document_type("\n".join(clinical_texts)))
+        ):
+            return await self._fail_job(
+                job,
+                "This looks like a clinical document. "
+                "Use Summarize only — it cannot be imported as sales leads.",
+            )
 
         job = await self._repo.save_job(replace(job, status="analyzing"))
 
@@ -390,6 +422,24 @@ class ImportPipeline:
             adapter=adapter,
             rows=staged_rows,
         )
+        if job.entity_type == "outreach.lead" and classified:
+            # Any clinical document type blocks lead import — a referring clinician's
+            # email must not bypass this (see release QA review).
+            blob = "\n".join(
+                " ".join(
+                    [
+                        str(row.normalized_payload.get("notes", "")),
+                        *row.raw_payload.values(),
+                    ]
+                )
+                for row in classified
+            )
+            if is_clinical_document_type(guess_document_type(blob)):
+                return await self._fail_job(
+                    job,
+                    "This looks like a clinical document. "
+                    "Use Summarize only — it cannot be imported as sales leads.",
+                )
         await self._repo.replace_rows(tenant_id, job_id, classified)
 
         mapping_config = _serialize_mapping_config(

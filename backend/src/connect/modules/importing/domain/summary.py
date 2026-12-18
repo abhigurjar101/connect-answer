@@ -1,5 +1,5 @@
-"""Document summaries for uploaded files: result model, tolerant model-output parsing, and an
-extractive fallback that needs no AI.
+"""[DOMAIN - SUMMARY RULES] Result model, tolerant model-output parsing, clinical document
+classification, and an extractive fallback that needs no AI.
 
 Pure functions only. Nothing here reads a file, calls a model, or logs document text.
 """
@@ -239,7 +239,21 @@ def parse_summary_json(
     )
 
 
-def _guess_document_type(text: str) -> str:
+_CLINICAL_DOCUMENT_TYPES = frozenset(
+    {
+        "referral",
+        "lab report",
+        "discharge summary",
+        "prescription or order",
+        "clinical note",
+        "imaging report",
+        "insurance or claim form",
+    }
+)
+
+
+def guess_document_type(text: str) -> str:
+    """Best-effort label from document words (extractive path and lead-import guards)."""
     lowered = text.lower()
     best, best_hits = "Document", 0
     for label, hints in _DOCUMENT_TYPE_HINTS:
@@ -247,6 +261,21 @@ def _guess_document_type(text: str) -> str:
         if hits > best_hits:
             best, best_hits = label, hits
     return best
+
+
+def is_clinical_document_type(document_type: str) -> bool:
+    """True for clinical labels that must not be confirmed as outreach leads."""
+    lowered = document_type.strip().lower()
+    if not lowered:
+        return False
+    if lowered in _CLINICAL_DOCUMENT_TYPES:
+        return True
+    # LLM labels may be longer, e.g. "Referral letter" or "Clinical referral".
+    return any(label in lowered or lowered in label for label in _CLINICAL_DOCUMENT_TYPES)
+
+
+def _guess_document_type(text: str) -> str:
+    return guess_document_type(text)
 
 
 def extractive_summary(

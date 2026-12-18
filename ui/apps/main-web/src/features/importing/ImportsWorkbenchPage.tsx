@@ -1,11 +1,12 @@
+/** [ROUTE ENTRY] Embedded `/app/imports` workbench hosting UniversalImportWizard. */
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 
 import { BrandLogo } from "@connect/ui-web";
 
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { fetchGroups, type Group } from "../sam/api";
 import { ImportBackdrop } from "./ImportBackdrop";
-import { ImportHistoryPanel } from "./ImportHistoryPanel";
 import { UniversalImportWizard } from "./UniversalImportWizard";
 import "./importing.css";
 
@@ -16,10 +17,14 @@ export function ImportsWorkbenchPage() {
 }
 
 function TenantWorkbench({ tenantId }: { tenantId: string }) {
+  const { key: locationKey } = useLocation();
   const [groups, setGroups] = useState<Group[]>([]);
   const [wizardOpen, setWizardOpen] = useState(true);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
-  const [historyKey, setHistoryKey] = useState(0);
+
+  useEffect(() => {
+    setWizardOpen(true);
+  }, [locationKey]);
 
   useEffect(() => {
     fetchGroups(tenantId)
@@ -31,11 +36,11 @@ function TenantWorkbench({ tenantId }: { tenantId: string }) {
     <div className="imp-dash imp-dash-inset">
       <ImportBackdrop />
       <div className="imp-dash-stage">
-        <header className="imp-dash-bar">
-          <h1 className="imp-dash-logo">
-            <BrandLogo />
-          </h1>
-          {!wizardOpen ? (
+        {!wizardOpen ? (
+          <header className="imp-dash-bar">
+            <h1 className="imp-dash-logo">
+              <BrandLogo />
+            </h1>
             <button
               type="button"
               className="rp-imp-btn-primary"
@@ -46,8 +51,8 @@ function TenantWorkbench({ tenantId }: { tenantId: string }) {
             >
               New
             </button>
-          ) : null}
-        </header>
+          </header>
+        ) : null}
 
         <div className="imp-dash-grid">
           {wizardOpen ? (
@@ -57,19 +62,8 @@ function TenantWorkbench({ tenantId }: { tenantId: string }) {
               initialJobId={activeJobId}
               groups={groups}
               onClose={() => setWizardOpen(false)}
-              onCompleted={() => setHistoryKey((k) => k + 1)}
             />
           ) : null}
-
-          <ImportHistoryPanel
-            key={historyKey}
-            entityType="outreach.lead"
-            onOpenJob={(jobId) => {
-              setActiveJobId(jobId);
-              setWizardOpen(true);
-            }}
-            onChanged={() => setHistoryKey((k) => k + 1)}
-          />
         </div>
       </div>
     </div>

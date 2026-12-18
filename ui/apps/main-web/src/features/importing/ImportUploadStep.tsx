@@ -1,9 +1,63 @@
+/** [STEP 1 - UPLOAD] File dropzone, image preview, options, Summarize only, and Upload & Analyze. */
 import { FileSpreadsheet, Trash2, Upload } from "lucide-react";
-import { useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 
 import type { Group } from "../sam/api";
 import { SUPPORTED_IMPORT_ACCEPT, type MappingProfileModel } from "./api";
 import { fileExtensionTag, formatBytes } from "./importFormatters";
+
+const IMAGE_PREVIEW_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+
+function fileExt(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+function isPreviewableImage(file: File | undefined): boolean {
+  if (!file) return false;
+  const ext = fileExt(file.name);
+  return (
+    IMAGE_PREVIEW_EXTS.has(ext) ||
+    (file.type.startsWith("image/") && ext !== "tif" && ext !== "tiff")
+  );
+}
+
+function CurrentFilePreview({ file }: { file: File }) {
+  const isImage = isPreviewableImage(file);
+  const [blobUrl, setBlobUrl] = useState("");
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+    if (!isImage || typeof URL.createObjectURL !== "function") {
+      setBlobUrl("");
+      return;
+    }
+    // Create the object URL inside the effect so React StrictMode remounts do not hold a revoked URL.
+    const nextUrl = URL.createObjectURL(file);
+    setBlobUrl(nextUrl);
+    return () => {
+      if (typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(nextUrl);
+      }
+    };
+  }, [file, isImage]);
+
+  if (!isImage || !blobUrl || imgFailed) {
+    return null;
+  }
+
+  return (
+    <aside className="imp-file-preview" aria-label={`Preview of ${file.name}`}>
+      <img
+        src={blobUrl}
+        alt={`Preview of ${file.name}`}
+        className="imp-file-preview-img"
+        onError={() => setImgFailed(true)}
+      />
+    </aside>
+  );
+}
 
 interface ImportUploadStepProps {
   analyzing: boolean;
@@ -52,6 +106,9 @@ export function ImportUploadStep({
   onSummarizeOnly,
 }: ImportUploadStepProps) {
   const [dragging, setDragging] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const activeIndex = files.length > 0 ? Math.min(selectedIndex, files.length - 1) : 0;
+  const activeFile = files[activeIndex];
 
   const handleDragOver = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
@@ -72,7 +129,9 @@ export function ImportUploadStep({
     if (busy) return;
     const dropped = Array.from(e.dataTransfer.files ?? []);
     if (dropped.length > 0) {
-      onFilesChange([...files, ...dropped]);
+      const next = [...files, ...dropped];
+      setSelectedIndex(next.length - 1);
+      onFilesChange(next);
     }
   };
 
@@ -117,53 +176,83 @@ export function ImportUploadStep({
             aria-label="Choose import files"
             onChange={(e) => {
               const chosen = Array.from(e.target.files ?? []);
-              if (chosen.length > 0) onFilesChange([...files, ...chosen]);
+              if (chosen.length > 0) {
+                const next = [...files, ...chosen];
+                setSelectedIndex(next.length - 1);
+                onFilesChange(next);
+              }
               e.target.value = "";
             }}
           />
         </label>
 
         {files.length > 0 ? (
-          <div className="rp-imp-table-wrap">
-            <table className="rp-imp-table">
-              <thead>
-                <tr>
-                  <th scope="col">Queued File</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Size</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((file, idx) => (
-                  <tr key={`${file.name}-${file.size}-${idx}`}>
-                    <td>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                        <FileSpreadsheet size={14} color="#004891" />
-                        <strong>{file.name}</strong>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="rp-imp-format-tag">{fileExtensionTag(file.name)}</span>
-                    </td>
-                    <td>{formatBytes(file.size)}</td>
-                    <td style={{ textAlign: "right" }}>
-                      <button
-                        type="button"
-                        className="rp-imp-link"
-                        aria-label={`Remove ${file.name}`}
-                        disabled={busy}
-                        onClick={() => onFilesChange(files.filter((_, i) => i !== idx))}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
+          <div
+            className="imp-upload-loaded"
+            data-has-preview={isPreviewableImage(activeFile) ? "true" : "false"}
+          >
+            <div className="rp-imp-table-wrap">
+              <table className="rp-imp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Queued File</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">
+                      <span className="visually-hidden">Remove</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {files.map((file, idx) => (
+                    <tr
+                      key={`${file.name}-${file.size}-${idx}`}
+                      data-active={idx === activeIndex ? "true" : "false"}
+                    >
+                      <td>
+                        <button
+                          type="button"
+                          className="imp-file-select"
+                          aria-pressed={idx === activeIndex}
+                          onClick={() => setSelectedIndex(idx)}
+                        >
+                          <FileSpreadsheet size={14} color="#004891" />
+                          <strong>{file.name}</strong>
+                        </button>
+                      </td>
+                      <td>
+                        <span className="rp-imp-format-tag">{fileExtensionTag(file.name)}</span>
+                      </td>
+                      <td>{formatBytes(file.size)}</td>
+                      <td style={{ textAlign: "right" }}>
+                        <button
+                          type="button"
+                          className="rp-imp-link"
+                          aria-label={`Remove ${file.name}`}
+                          disabled={busy}
+                          onClick={() => {
+                            const next = files.filter((_, i) => i !== idx);
+                            if (selectedIndex >= next.length) {
+                              setSelectedIndex(Math.max(0, next.length - 1));
+                            }
+                            onFilesChange(next);
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {activeFile ? (
+              <CurrentFilePreview
+                key={`${activeFile.name}-${activeFile.size}-${activeFile.lastModified}`}
+                file={activeFile}
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -172,6 +261,7 @@ export function ImportUploadStep({
             type="button"
             className="rp-imp-btn-secondary"
             disabled={busy || files.length === 0}
+            title={files.length === 0 ? "Choose a file first" : undefined}
             onClick={onSummarizeOnly}
           >
             Summarize only

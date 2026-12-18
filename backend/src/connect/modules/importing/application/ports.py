@@ -39,6 +39,7 @@ class ExtractedDocumentResult:
 
     table: ParsedTable
     uncertainties_by_row: dict[int, tuple[ExtractionUncertainty, ...]] = field(default_factory=dict)
+    raw_text: str = ""
 
 
 class TargetEntityPort(Protocol):

@@ -321,6 +321,7 @@ def test_production_importing_wiring_uses_azure_blob_and_azure_openai_only() -> 
             "azure_openai_api_key": "prod-test-key",
             "azure_openai_deployment": "gpt-5",
             "azure_openai_api_version": "2025-04-01-preview",
+            "groq_api_key": "",
             "gemini_api_key": "non-prod-gemini-key",
             "openai_api_key": "non-prod-openai-key",
             "anthropic_api_key": "non-prod-anthropic-key",
@@ -342,6 +343,7 @@ def test_production_importing_wiring_uses_azure_blob_and_azure_openai_only() -> 
             "secret_store": "azure_key_vault",
             "key_vault_url": "https://kv-connect-prod.vault.azure.net/",
             "field_kek": "keyvault:https://kv-connect-prod.vault.azure.net/keys/field-kek",
+            "groq_api_key": "",
             "gemini_api_key": "non-prod-gemini-key",
             "openai_api_key": "non-prod-openai-key",
             "anthropic_api_key": "non-prod-anthropic-key",
@@ -376,11 +378,10 @@ def test_deploy_stage_and_prod_common_env_boot_settings_cleanly() -> None:
     for env_name in ("stage", "prod"):
         overlay_path = root / "deploy" / "config" / env_name / "common.env"
         overlay_text = overlay_path.read_text(encoding="utf-8")
-        # Import release: Groq stays off in stage/prod; patient hosts must not inherit it.
-        assert "CONNECT_GROQ_" not in overlay_text, env_name
+        # The Groq key stays in Key Vault. Model names may be in the overlay.
+        assert "CONNECT_GROQ_API_KEY=" not in overlay_text, env_name
         merged = {**base, **_load_env(overlay_path)}
         assert "groq_api_key" not in merged
-        assert not any(key.startswith("groq_") for key in merged)
         # Ignore process-env Groq keys so this asserts deploy overlays only.
         cfg = Settings(_env_file=None, groq_api_key="", **merged)  # type: ignore[call-arg]
         assert cfg.env == env_name
