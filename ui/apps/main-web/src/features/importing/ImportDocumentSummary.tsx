@@ -145,6 +145,7 @@ function SummaryBody({ summary }: { summary: DocumentSummaryModel }) {
 interface SummaryProps {
   tenantId: string;
   jobId: string;
+  onClear?: () => void;
 }
 
 /** Only mount after an explicit request. In-flight retries belong to this job alone. */
@@ -152,7 +153,7 @@ export function ImportDocumentSummary(props: SummaryProps) {
   return <JobSummaries key={`${props.tenantId}:${props.jobId}`} {...props} />;
 }
 
-function JobSummaries({ tenantId, jobId }: SummaryProps) {
+function JobSummaries({ tenantId, jobId, onClear }: SummaryProps) {
   const [files, setFiles] = useState<ImportFileModel[] | null>(null);
   const [states, setStates] = useState<Record<string, FileState>>({});
   const [listError, setListError] = useState("");
@@ -213,9 +214,16 @@ function JobSummaries({ tenantId, jobId }: SummaryProps) {
     <section className="rp-imp-card" aria-label="Document summary">
       <div className="rp-imp-card-head">
         <h3>Document Summary</h3>
-        <span className="rp-imp-muted">
-          {files.length} {files.length === 1 ? "file" : "files"} · Summaries are not saved.
-        </span>
+        <div className="rp-imp-actions">
+          <span className="rp-imp-muted">
+            {files.length} {files.length === 1 ? "file" : "files"} · Summaries are not saved.
+          </span>
+          {onClear ? (
+            <button type="button" className="rp-imp-btn-secondary" onClick={onClear}>
+              Clear summaries
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="rp-imp-card-body" style={{ display: "grid", gap: "18px" }}>
         {files.map((file) => {

@@ -206,6 +206,11 @@ class LlmDocumentSummarizer:
         self._vision_model = vision_model
         self._reader = reader
 
+    @property
+    def uses_language_model(self) -> bool:
+        """True when a text or vision model is wired (not extractive-only)."""
+        return self._text_model is not None or self._vision_model is not None
+
     async def summarize(
         self,
         *,

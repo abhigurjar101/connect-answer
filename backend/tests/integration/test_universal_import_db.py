@@ -632,7 +632,13 @@ async def test_summary_only_http_batch_preserves_each_file_across_database_trans
         assert len(events) == len(expected)
         assert {event["file_id"] for event in events} == set(expected)
         for event in events:
-            assert set(event) == {"file_id", "source", "text_source", "characters_read"}
+            assert set(event) == {
+                "file_id",
+                "source",
+                "text_source",
+                "characters_read",
+                "document_type",
+            }
         effects = await session.scalar(
             text(
                 "SELECT (SELECT count(*) FROM sales_leads) + (SELECT count(*) FROM sales_sends)"

@@ -192,7 +192,7 @@ def test_groq_platform_client_models_audio_files_and_batches() -> None:
     assert api.cancel_batch("batch_123")["status"] == "cancelling"
 
 
-def test_prod_groq_key_alone_does_not_wire_patient_or_import_hosts() -> None:
+def test_prod_groq_key_wires_import_models_but_not_patient_hosts() -> None:
     settings = Settings(
         env="prod",
         secret_store="azure_key_vault",
@@ -209,8 +209,12 @@ def test_prod_groq_key_alone_does_not_wire_patient_or_import_hosts() -> None:
     assert outreach_provider(settings) == "none"
     assert outreach_model(settings) is None
     assert azure_model(settings, employee="intake", feature="documents") is None
-    assert build_importing_model(settings, feature="ocr_extraction") is None
-    assert build_importing_model(settings, feature="mapping") is None
+    ocr_model = build_importing_model(settings, feature="ocr_extraction")
+    map_model = build_importing_model(settings, feature="mapping")
+    assert ocr_model is not None
+    assert map_model is not None
+    assert getattr(ocr_model, "_provider", "") == "groq"
+    assert getattr(map_model, "_provider", "") == "groq"
 
 
 def test_local_groq_wires_synthetic_import_models_only() -> None:

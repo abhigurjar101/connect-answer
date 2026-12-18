@@ -8,7 +8,8 @@ from __future__ import annotations
 import io
 import json
 from collections.abc import Sequence
-from uuid import uuid4
+from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -167,11 +168,17 @@ def _text_pdf(text: str) -> bytes:
     return bytes(out)
 
 
-def _docx(paragraphs: Sequence[str], rows: Sequence[Sequence[str]]) -> bytes:
+def _docx(
+    paragraphs: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    *,
+    heading: str = "Discharge Summary",
+) -> bytes:
     from docx import Document
 
     document = Document()
-    document.add_heading("Discharge Summary", level=1)
+    if heading:
+        document.add_heading(heading, level=1)
     for paragraph in paragraphs:
         document.add_paragraph(paragraph)
     table = document.add_table(rows=len(rows), cols=len(rows[0]))
@@ -488,10 +495,20 @@ async def _service(model: _Model | None = None):  # type: ignore[no-untyped-def]
     return repo, store, coordinator, service
 
 
-async def _upload(coordinator: ImportCoordinator, tenant_id, data: bytes, name: str):  # type: ignore[no-untyped-def]
+async def _upload(
+    coordinator: ImportCoordinator,
+    tenant_id: UUID,
+    data: bytes,
+    name: str,
+    *,
+    origin: str = "summary_only",
+) -> tuple[Any, Any, UUID]:
     actor = uuid4()
     job = await coordinator.create_job(
-        tenant_id=tenant_id, entity_type="outreach.lead", actor_id=actor
+        tenant_id=tenant_id,
+        entity_type="outreach.lead",
+        actor_id=actor,
+        origin=origin,
     )
     record = await coordinator.attach_file(
         tenant_id=tenant_id, job_id=job.id, actor_id=actor, filename=name, data=data
@@ -512,7 +529,119 @@ async def test_service_summarizes_an_upload_before_any_analysis_and_audits_it() 
     assert (await repo.list_files(tenant_id, job.id))[0].av_scan_status == "clean"
     audit = [a for a in repo.audits if a.action == "import.file_summarized"]
     assert len(audit) == 1
+    assert audit[0].details.get("document_type") == "referral"
     assert "Jane" not in json.dumps(audit[0].details)
+
+
+async def test_clinical_summary_on_lead_import_job_is_refused() -> None:
+    _, _, coordinator, service = await _service()
+    tenant_id = uuid4()
+    job, record, actor = await _upload(
+        coordinator, tenant_id, REFERRAL.encode(), "referral.txt", origin="wizard"
+    )
+    with pytest.raises(ConflictError, match="sales leads"):
+        await service.summarize_file(
+            tenant_id=tenant_id, job_id=job.id, file_id=record.id, actor_id=actor
+        )
+
+
+async def test_clinical_analyze_on_lead_import_fails_even_when_email_present() -> None:
+    """A referring clinician email must not bypass the clinical lead-import guard."""
+    repo, store, coordinator, _ = await _service()
+    tenant_id = uuid4()
+    job, _, _actor = await _upload(
+        coordinator, tenant_id, REFERRAL.encode(), "referral.txt", origin="wizard"
+    )
+    worker = ImportPipeline(
+        repo=repo,
+        store=store,
+        scanner=FakeScanner(),
+        parsers=CompositeFileParser(),
+        targets=TargetRegistry([MemoryTargetAdapter()]),
+    )
+    result = await worker.run_analyze(tenant_id, job.id)
+    assert result.status == "failed"
+    assert "clinical document" in (result.error_message or "").lower()
+    assert not await repo.list_all_rows(tenant_id, job.id)
+
+
+async def test_clinical_analyze_on_lead_import_fails_for_prose_referral_with_email() -> None:
+    """Prose clinical referrals without delimiters must still fail lead analysis."""
+    repo, store, coordinator, _ = await _service()
+    tenant_id = uuid4()
+    prose_referral = (
+        b"Patient Referral\n"
+        b"Referring physician: Dr. Nair (dr.nair@alpine.example)\n"
+        b"Patient: Jane Sample\n"
+        b"Diagnosis: Sleep apnea\n"
+        b"Medication: CPAP 10 cmH2O\n"
+    )
+    job, _, _actor = await _upload(
+        coordinator, tenant_id, prose_referral, "referral.txt", origin="wizard"
+    )
+    worker = ImportPipeline(
+        repo=repo,
+        store=store,
+        scanner=FakeScanner(),
+        parsers=CompositeFileParser(),
+        targets=TargetRegistry([MemoryTargetAdapter()]),
+    )
+    result = await worker.run_analyze(tenant_id, job.id)
+    assert result.status == "failed"
+    assert "clinical document" in (result.error_message or "").lower()
+    assert not await repo.list_all_rows(tenant_id, job.id)
+
+
+async def test_clinical_analyze_on_lead_import_fails_for_ocr_scan_with_email() -> None:
+    """Scanned clinical referrals with a referring email must fail lead analysis too."""
+    from connect.modules.importing.infrastructure.ocr_extractor import OcrDocumentExtractor
+
+    repo, store, coordinator, _ = await _service()
+    tenant_id = uuid4()
+    scan_png = _png(
+        [
+            "Patient Referral",
+            "Referring physician: Dr. Nair dr.nair@alpine.example",
+            "Diagnosis: Obstructive sleep apnea",
+        ]
+    )
+    job, _, _actor = await _upload(
+        coordinator, tenant_id, scan_png, "referral.png", origin="wizard"
+    )
+    ocr = OcrDocumentExtractor(
+        reader=FakeOcrReader(
+            [
+                [
+                    ("Patient Referral", 0.99),
+                    ("Referring physician: Dr. Nair dr.nair@alpine.example", 0.99),
+                    ("Diagnosis: Obstructive sleep apnea", 0.99),
+                ]
+            ]
+        ),
+        model=None,
+    )
+    worker = ImportPipeline(
+        repo=repo,
+        store=store,
+        scanner=FakeScanner(),
+        parsers=CompositeFileParser(),
+        targets=TargetRegistry([MemoryTargetAdapter()]),
+        ocr_extractor=ocr,
+    )
+    result = await worker.run_analyze(tenant_id, job.id)
+    assert result.status == "failed"
+    assert "clinical document" in (result.error_message or "").lower()
+    assert not await repo.list_all_rows(tenant_id, job.id)
+
+
+def test_clinical_document_type_matches_llm_style_labels() -> None:
+    from connect.modules.importing.domain.summary import is_clinical_document_type
+
+    assert is_clinical_document_type("referral")
+    assert is_clinical_document_type("Referral letter")
+    assert is_clinical_document_type("insurance or claim form")
+    assert not is_clinical_document_type("Contact list")
+    assert not is_clinical_document_type("Invoice")
 
 
 async def test_service_never_reads_another_tenants_upload() -> None:

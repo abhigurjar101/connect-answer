@@ -17,6 +17,7 @@ interface ImportMappingStepProps {
   proposals: CustomFieldProposalShape[];
   allowBlankOverwrite: boolean;
   mappingDirty: boolean;
+  forceExpanded?: boolean;
   onColumnTargetChange: (sourceHeader: string, targetField: string) => void;
   onUpdateProposal: (index: number, patch: Partial<CustomFieldProposalShape>) => void;
   onAllowBlankOverwriteChange: (value: boolean) => void;
@@ -32,15 +33,18 @@ export function ImportMappingStep({
   proposals,
   allowBlankOverwrite,
   mappingDirty,
+  forceExpanded = false,
   onColumnTargetChange,
   onUpdateProposal,
   onAllowBlankOverwriteChange,
   onApplyMapping,
 }: ImportMappingStepProps) {
   const needsAttention =
+    forceExpanded ||
     proposals.length > 0 ||
     mappedColumns.some((c) => !columnTargets[c.source_header] || (c.confidence ?? 0) < 0.8);
-  const [expanded, setExpanded] = useState(needsAttention);
+  const [expandedState, setExpandedState] = useState(needsAttention);
+  const expanded = forceExpanded || expandedState;
 
   const stdFields = availableFields.filter((f) => !f.is_custom);
   const existingCustomFields = availableFields.filter((f) => f.is_custom);
@@ -51,16 +55,20 @@ export function ImportMappingStep({
       <section className="rp-imp-card" aria-label="Column mapping">
         <div className="rp-imp-card-head">
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <button
-              type="button"
-              className="rp-imp-link"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((prev) => !prev)}
-              style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
-            >
-              {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <span>Column Mapping</span>
-            </button>
+            {forceExpanded ? (
+              <span style={{ fontWeight: 600 }}>Column Mapping</span>
+            ) : (
+              <button
+                type="button"
+                className="rp-imp-link"
+                aria-expanded={expanded}
+                onClick={() => setExpandedState((prev) => !prev)}
+                style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
+              >
+                {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span>Column Mapping</span>
+              </button>
+            )}
             <span className="rp-imp-badge" data-tone={mappedCount === mappedColumns.length ? "good" : "accent"}>
               {mappedCount} / {mappedColumns.length} mapped
             </span>
@@ -76,13 +84,15 @@ export function ImportMappingStep({
                 Apply mapping changes
               </button>
             ) : null}
-            <button
-              type="button"
-              className="rp-imp-link"
-              onClick={() => setExpanded((prev) => !prev)}
-            >
-              {expanded ? "Collapse" : "Edit mapping"}
-            </button>
+            {!forceExpanded ? (
+              <button
+                type="button"
+                className="rp-imp-link"
+                onClick={() => setExpandedState((prev) => !prev)}
+              >
+                {expanded ? "Collapse" : "Edit mapping"}
+              </button>
+            ) : null}
           </div>
         </div>
 

@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from statistics import median
 
 from connect.integrations.documents.local_ocr import render_document_pages_png
@@ -226,13 +227,19 @@ class OcrDocumentExtractor:
                 raw = await asyncio.to_thread(self._call_model, prompt, page_pngs)
                 if raw:
                     try:
-                        return self._build_result(raw, combined_text, line_confidences)
+                        return replace(
+                            self._build_result(raw, combined_text, line_confidences),
+                            raw_text=combined_text,
+                        )
                     except ValidationError:
                         pass
 
         if doc_text is None or not combined_text.strip():
             raise ValidationError(f"no readable text was found in {filename}")
-        return self._structured_ocr_fallback(filename, doc_text, combined_text)
+        return replace(
+            self._structured_ocr_fallback(filename, doc_text, combined_text),
+            raw_text=combined_text,
+        )
 
     def _structured_ocr_fallback(
         self, filename: str, doc_text: DocumentText, combined_text: str

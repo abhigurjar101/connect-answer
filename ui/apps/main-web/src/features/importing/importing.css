@@ -492,6 +492,23 @@
   border-bottom: 1px solid var(--rp-border-soft);
 }
 
+.rp-imp-rail-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rp-imp-rail-jump:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
 .rp-imp-rail li {
   display: inline-flex;
   align-items: center;
@@ -1229,14 +1246,197 @@
   backdrop-filter: none;
 }
 
+.imp-dash .rp-imp-topbar {
+  margin: 2px 8px 0;
+  padding: 4px 8px;
+  gap: 6px;
+}
+
+.imp-dash .rp-imp-topbar .brand-logo,
+.imp-dash .rp-imp-topbar .rp-imp-brand {
+  display: none;
+}
+
+.imp-dash .rp-imp-title-group {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.imp-dash .imp-title-block {
+  gap: 2px;
+  padding: 2px 8px 4px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.imp-dash .imp-title-block h2 {
+  font-size: 0.85rem;
+}
+
+.imp-dash .imp-title-block .imp-formats > summary {
+  padding: 2px 8px;
+  font-size: 0.68rem;
+}
+
 .imp-dash .rp-imp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.az.ad-shell:has(.imp-dash) {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+.az.ad-shell:has(.imp-dash) .az-body,
+.az.ad-shell:has(.imp-dash) .az-main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.az.ad-shell:has(.imp-dash) .az-main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-bottom: 8px;
+}
+
+.az.ad-shell:has(.imp-dash) .ws-page {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+}
+
+.imp-dash.imp-dash-inset {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.imp-dash .imp-review,
+.imp-dash .imp-summary-pane,
+.imp-dash .imp-step3-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.imp-dash .imp-fields-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.imp-dash .imp-fields-pane > div {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.imp-dash .imp-fields-pane .rp-imp-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.imp-dash .imp-review > .rp-imp-card,
+.imp-dash .imp-summary-pane > .rp-imp-card,
+.imp-dash .imp-step3-pane > .rp-imp-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.imp-dash .imp-review > .rp-imp-card > .rp-imp-card-body,
+.imp-dash .imp-summary-pane > .rp-imp-card > .rp-imp-card-body,
+.imp-dash .imp-step3-pane > .rp-imp-card > .rp-imp-card-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
 }
 
+/* The upload card must keep its full height. overflow:hidden otherwise lets the
+   grid shrink the card and clip Choose files / Upload & Analyze. */
+.imp-dash .rp-imp-body > .rp-imp-card {
+  min-height: min-content;
+}
+
+.imp-dash .rp-imp-body > .rp-imp-card .rp-imp-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--rp-surface);
+  padding-bottom: 8px;
+}
+
 .imp-dash .rp-imp-dropzone {
   min-height: 160px;
+}
+
+.imp-upload-loaded {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (min-width: 860px) {
+  .imp-upload-loaded[data-has-preview="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  }
+}
+
+.imp-file-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rp-imp-table tbody tr[data-active="true"] {
+  background: var(--rp-ice);
+}
+
+.imp-file-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 1px solid var(--rp-border);
+  border-radius: 6px;
+  background: var(--rp-canvas);
+  overflow: hidden;
+}
+
+.imp-file-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #ffffff;
 }
 
 .imp-dash-grid > .rp-imp:not(:first-child) {

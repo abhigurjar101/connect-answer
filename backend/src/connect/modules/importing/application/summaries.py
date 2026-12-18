@@ -11,7 +11,7 @@ from connect.modules.importing.application.ports import (
     ImportRepository,
 )
 from connect.modules.importing.domain.models import AuditEvent
-from connect.modules.importing.domain.summary import DocumentSummary
+from connect.modules.importing.domain.summary import DocumentSummary, is_clinical_document_type
 from connect.platform.common.errors import ConflictError, NotFoundError
 from connect.platform.common.ids import new_id
 from connect.platform.common.time import utcnow
@@ -76,6 +76,17 @@ class DocumentSummaryService:
             data=data,
             mime_type=record.mime_type,
         )
+        # Stage/prod summarizer is extractive-only unless opted in, so this check does
+        # not send clinical text to Azure for default cloud configs. Local/opt-in LLM
+        # may have already seen the bytes; the ConflictError still blocks lead use.
+        if (
+            job.entity_type == "outreach.lead"
+            and job.origin != "summary_only"
+            and is_clinical_document_type(summary.document_type)
+        ):
+            raise ConflictError(
+                "clinical documents cannot be imported as sales leads — use Summarize only"
+            )
         await self._repo.add_audit(
             AuditEvent(
                 id=new_id(),
@@ -88,6 +99,7 @@ class DocumentSummaryService:
                     "source": summary.source,
                     "text_source": summary.text_source,
                     "characters_read": summary.characters_read,
+                    "document_type": summary.document_type[:80],
                 },
                 created_at=utcnow(),
             )

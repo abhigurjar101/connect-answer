@@ -589,6 +589,9 @@ class Settings(BaseSettings):
     import_max_file_bytes: int = Field(default=50_000_000, ge=100_000, le=200_000_000)
     import_max_rows: int = Field(default=100_000, ge=100, le=500_000)
     import_retention_days: int = Field(default=30, ge=1, le=3650)
+    # LLM document summary (clinical-capable prompts). Off in stage/prod until a clinical
+    # owner opts in; local synthetic testing still wires models without this flag.
+    import_llm_summary_enabled: bool = False
 
     @model_validator(mode="after")
     def normalize(self) -> Self:

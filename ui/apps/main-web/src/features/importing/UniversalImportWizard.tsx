@@ -1,4 +1,4 @@
-﻿import { BrandLogo, ThemeToggle, useToast } from "@connect/ui-web";
+﻿import { ThemeToggle, useToast } from "@connect/ui-web";
 import { Files, History, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -81,6 +81,7 @@ function ImportSession({
   const active = useRef(true);
 
   const [step, setStep] = useState<WizardStep>(1);
+  const [reviewView, setReviewView] = useState<"review" | "fields">("review");
   const [uploadMode, setUploadMode] = useState<UploadMode | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("summary");
   const [busy, setBusy] = useState(false);
@@ -243,6 +244,7 @@ function ImportSession({
     setRowFilter("");
     setUncertainOnly(false);
     setDetailTab("summary");
+    setReviewView("review");
     setStep(1);
   };
 
@@ -289,6 +291,7 @@ function ImportSession({
         return;
       }
       await loadRows(analyzed.id);
+      setReviewView("review");
       setStep(2);
     } catch (err: unknown) {
       setError(messageOf(err));
@@ -477,9 +480,6 @@ function ImportSession({
     <section className="rp-imp" aria-label="Universal File Import Wizard">
       <header className="rp-imp-topbar">
         <div className="rp-imp-title-group">
-          <div className="rp-imp-brand">
-            <BrandLogo />
-          </div>
           <div className="imp-title-block">
             <h2>Intelligent Document Upload</h2>
             <details className="imp-formats">
@@ -512,19 +512,66 @@ function ImportSession({
 
       <>
           <ol className="rp-imp-rail" aria-label="Import workflow progress">
-            {STEPS.map((s) => (
-              <li
-                key={s.id}
-                data-state={step === s.id ? "active" : step > s.id ? "done" : "pending"}
-              >
-                <span className="rp-imp-rail-num">{s.id}</span>
-                <span>{s.title}</span>
-              </li>
-            ))}
+            {STEPS.map((s) => {
+              const summaryOpen = s.id === 3 && Boolean(summaryJobId);
+              const isActive = summaryOpen || (step === s.id && !summaryJobId);
+              const state = isActive ? "active" : step > s.id ? "done" : "pending";
+              const jumpToStep = () => {
+                if (busy) return;
+                if (s.id === 1) {
+                  setError("");
+                  setSummaryJobId(null);
+                  setStep(1);
+                  return;
+                }
+                if (s.id === 2) {
+                  if (!job || job.origin === "summary_only" || job.status === "uploading") {
+                    setError("Upload and analyze a file before opening Review & Import.");
+                    return;
+                  }
+                  setError("");
+                  setSummaryJobId(null);
+                  setReviewView("review");
+                  setStep(2);
+                  return;
+                }
+                if (!job) {
+                  setError("Upload a file before opening Summary.");
+                  return;
+                }
+                if (
+                  ["completed", "partial_success", "failed", "rolled_back"].includes(job.status) &&
+                  step !== 3 &&
+                  !summaryJobId
+                ) {
+                  setError("");
+                  setSummaryJobId(null);
+                  setStep(3);
+                  return;
+                }
+                setError("");
+                setSummaryJobId(job.id);
+              };
+              return (
+                <li key={s.id} data-state={state}>
+                  <button
+                    type="button"
+                    className="rp-imp-rail-jump"
+                    disabled={busy}
+                    aria-current={isActive ? "step" : undefined}
+                    aria-pressed={s.id === 3 ? summaryOpen : undefined}
+                    onClick={jumpToStep}
+                  >
+                    <span className="rp-imp-rail-num">{s.id}</span>
+                    <span>{s.title}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
 
           <div className="rp-imp-body">
-            {step === 1 ? (
+            {step === 1 && !summaryJobId && uploadMode !== "summary_only" ? (
               <p className="imp-compliance-note">
                 Business contacts only — do not upload patient information.
               </p>
@@ -536,18 +583,13 @@ function ImportSession({
             ) : null}
 
             {summaryJobId ? (
-              <>
-                <div className="rp-imp-actions">
-                  <button
-                    type="button"
-                    className="rp-imp-btn-secondary"
-                    onClick={() => setSummaryJobId(null)}
-                  >
-                    Clear summaries
-                  </button>
-                </div>
-                <ImportDocumentSummary tenantId={tenant.id} jobId={summaryJobId} />
-              </>
+              <div className="imp-summary-pane">
+                <ImportDocumentSummary
+                  tenantId={tenant.id}
+                  jobId={summaryJobId}
+                  onClear={() => setSummaryJobId(null)}
+                />
+              </div>
             ) : historyJob && !busy && !historyJob.cancel_requested && historyJob.status !== "cancelled" ? (
               <div className="rp-imp-actions">
                 <button
@@ -562,7 +604,7 @@ function ImportSession({
 
             {uploadMode === "summary_only" ? (
               <p role="status">Uploading files for summaries only…</p>
-            ) : step === 1 ? (
+            ) : step === 1 && !summaryJobId ? (
               <ImportUploadStep
                 analyzing={uploadMode === "wizard"}
                 entityType={entityType}
@@ -589,98 +631,108 @@ function ImportSession({
               />
             ) : null}
 
-            {step === 2 ? (
-              <div style={{ display: "grid", gap: "14px" }}>
-                <div className="rp-imp-kpis">
-                  <div className="rp-imp-kpi" data-tone="good">
-                    <div className="rp-imp-kpi-label">New</div>
-                    <div className="rp-imp-kpi-value">{summary.new ?? 0}</div>
-                  </div>
-                  <div className="rp-imp-kpi">
-                    <div className="rp-imp-kpi-label">Enrich / Update</div>
-                    <div className="rp-imp-kpi-value">
-                      {(summary.enrich ?? 0) + (summary.update ?? 0)}
-                    </div>
-                  </div>
-                  <div className="rp-imp-kpi" data-tone="warn">
-                    <div className="rp-imp-kpi-label">Needs Decision</div>
-                    <div className="rp-imp-kpi-value">{summary.potential_conflict ?? 0}</div>
-                  </div>
-                  <div className="rp-imp-kpi" data-tone="bad">
-                    <div className="rp-imp-kpi-label">Stopped / Invalid</div>
-                    <div className="rp-imp-kpi-value">
-                      {(summary.stopped ?? 0) + (summary.invalid ?? 0)}
-                    </div>
-                  </div>
-                </div>
-
+            {step === 2 && !summaryJobId ? (
+              <div className="imp-review">
                 {mappedColumns.length > 0 || proposals.length > 0 ? (
-                  <ImportMappingStep
-                    busy={busy}
-                    canManage={canManage}
-                    mappedColumns={mappedColumns}
-                    availableFields={availableFields}
-                    columnTargets={columnTargets}
-                    proposals={proposals}
-                    allowBlankOverwrite={allowBlankOverwrite}
-                    mappingDirty={mappingDirty}
-                    onColumnTargetChange={(header, target) => {
-                      setColumnTargets((prev) => ({ ...prev, [header]: target }));
-                      setMappingDirty(true);
-                    }}
-                    onUpdateProposal={(idx, patch) => {
-                      setProposals((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
-                      );
-                      setMappingDirty(true);
-                    }}
-                    onAllowBlankOverwriteChange={(val) => {
-                      setAllowBlankOverwrite(val);
-                      setMappingDirty(true);
-                    }}
-                    onApplyMapping={() => void handleApplyMapping()}
-                  />
+                  <div className="rp-imp-nav-tabs" role="tablist" aria-label="Review views">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={reviewView === "review"}
+                      data-active={reviewView === "review" ? "true" : "false"}
+                      className="rp-imp-nav-tab"
+                      onClick={() => setReviewView("review")}
+                    >
+                      Review ({rowsTotal})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={reviewView === "fields"}
+                      data-active={reviewView === "fields" ? "true" : "false"}
+                      className="rp-imp-nav-tab"
+                      onClick={() => setReviewView("fields")}
+                    >
+                      Fields &amp; Mapping ({mappedColumns.length}
+                      {proposals.length > 0 ? ` · ${proposals.length} new` : ""})
+                    </button>
+                  </div>
                 ) : null}
 
-                <section className="rp-imp-card" aria-label="Staged records">
-                  <div className="rp-imp-card-head">
-                    <h3>2. Staged Records Preview</h3>
-                    <span className="rp-imp-muted">
-                      {rowsTotal} {rowsTotal === 1 ? "row" : "rows"} in this view · confirmation
-                      applies to the entire import
-                    </span>
-                  </div>
-                  <div className="rp-imp-card-body">
-                    <ImportPreviewGrid
-                      rows={rows}
-                      total={rowsTotal}
-                      offset={rowOffset}
-                      pageSize={REVIEW_PAGE_SIZE}
-                      activeFilter={rowFilter}
-                      uncertainOnly={uncertainOnly}
-                      summaryCounts={summary}
-                      busy={busy}
-                      onFilterChange={(c, u, offset) => void handleFilterChange(c, u, offset)}
-                      onUpdateRow={handleUpdateRow}
+                {reviewView === "fields" && (mappedColumns.length > 0 || proposals.length > 0) ? (
+                  <div className="imp-fields-pane">
+                    <ImportMappingStep
+                      busy={busy || job?.status !== "ready_for_review"}
+                      canManage={canManage}
+                      mappedColumns={mappedColumns}
+                      availableFields={availableFields}
+                      columnTargets={columnTargets}
+                      proposals={proposals}
+                      allowBlankOverwrite={allowBlankOverwrite}
+                      mappingDirty={mappingDirty}
+                      forceExpanded
+                      onColumnTargetChange={(header, target) => {
+                        setColumnTargets((prev) => ({ ...prev, [header]: target }));
+                        setMappingDirty(true);
+                      }}
+                      onUpdateProposal={(idx, patch) => {
+                        setProposals((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+                        );
+                        setMappingDirty(true);
+                      }}
+                      onAllowBlankOverwriteChange={(val) => {
+                        setAllowBlankOverwrite(val);
+                        setMappingDirty(true);
+                      }}
+                      onApplyMapping={() => void handleApplyMapping()}
                     />
                   </div>
-                </section>
+                ) : (
+                  <section className="rp-imp-card" aria-label="Staged records">
+                    <div className="rp-imp-card-head">
+                      <h3>2. Staged Records Preview</h3>
+                      <span className="rp-imp-muted">
+                        {rowsTotal} {rowsTotal === 1 ? "row" : "rows"} in this view · confirmation
+                        applies to the entire import
+                      </span>
+                    </div>
+                    <div className="rp-imp-card-body">
+                      <ImportPreviewGrid
+                        rows={rows}
+                        total={rowsTotal}
+                        offset={rowOffset}
+                        pageSize={REVIEW_PAGE_SIZE}
+                        activeFilter={rowFilter}
+                        uncertainOnly={uncertainOnly}
+                        summaryCounts={summary}
+                        busy={busy || job?.status !== "ready_for_review"}
+                        onFilterChange={(c, u, offset) => void handleFilterChange(c, u, offset)}
+                        onUpdateRow={handleUpdateRow}
+                      />
+                    </div>
+                  </section>
+                )}
 
-                {(summary.potential_conflict ?? 0) > 0 && (
+                {reviewView === "review" &&
+                job?.status === "ready_for_review" &&
+                (summary.potential_conflict ?? 0) > 0 && (
                   <div className="rp-imp-banner" data-tone="warn">
                     Rows marked “Needs decision” will be skipped unless you resolve them before confirming.
                   </div>
                 )}
                 <div className="rp-imp-actions" style={{ justifyContent: "space-between" }}>
                   <div className="rp-imp-actions">
-                    <button
-                      type="button"
-                      className="rp-imp-btn-danger"
-                      disabled={busy}
-                      onClick={() => void handleCancel()}
-                    >
-                      Cancel import
-                    </button>
+                    {job?.status === "ready_for_review" ? (
+                      <button
+                        type="button"
+                        className="rp-imp-btn-danger"
+                        disabled={busy}
+                        onClick={() => void handleCancel()}
+                      >
+                        Cancel import
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="rp-imp-btn-secondary"
@@ -690,20 +742,34 @@ function ImportSession({
                       Choose different file
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    className="rp-imp-btn-primary"
-                    disabled={busy}
-                    onClick={() => void handleConfirm()}
-                  >
-                    Confirm &amp; Import
-                  </button>
+                  {job?.status === "ready_for_review" ? (
+                    <button
+                      type="button"
+                      className="rp-imp-btn-primary"
+                      disabled={busy}
+                      onClick={() => void handleConfirm()}
+                    >
+                      Confirm &amp; Import
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="rp-imp-btn-primary"
+                      disabled={busy}
+                      onClick={() => {
+                        setError("");
+                        setStep(3);
+                      }}
+                    >
+                      Back to Summary
+                    </button>
+                  )}
                 </div>
               </div>
             ) : null}
 
-            {step === 3 && job ? (
-              <div style={{ display: "grid", gap: "14px" }}>
+            {step === 3 && job && !summaryJobId ? (
+              <div className="imp-step3-pane">
                 <div className="rp-imp-kpis">
                   <div className="rp-imp-kpi" data-tone="good">
                     <div className="rp-imp-kpi-label">Applied</div>

@@ -157,7 +157,7 @@ def sample(ext: str, note: str = NOTE) -> bytes:
             f"EMAIL:{EMAIL}\r\nNOTE:{note}\r\nEND:VCARD\r\n"
         ).encode()
     if ext == "docx":
-        return _docx([note], [["Email", "Notes"], [EMAIL, note]])
+        return _docx([note], [["Email", "Notes"], [EMAIL, note]], heading="Contacts")
     if ext == "pdf":
         return _text_pdf("\n".join(lines))
     if ext in {"html", "htm"}:
@@ -831,7 +831,7 @@ async def test_queued_worker_does_not_stage_excluded_or_over_limit_jobs(conditio
 
     repo, store, coord, _ = await _service()
     tenant = uuid4()
-    job, _, actor = await _upload(coord, tenant, sample("csv"), "one.csv")
+    job, _, actor = await _upload(coord, tenant, sample("csv"), "one.csv", origin="wizard")
     if condition == "over_limit":
         await coord.attach_file(
             tenant_id=tenant, job_id=job.id, actor_id=actor, filename="two.csv", data=sample("csv")

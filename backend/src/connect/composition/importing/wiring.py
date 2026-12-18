@@ -47,26 +47,11 @@ from connect.modules.importing.infrastructure.work_dispatch import (
     IMPORT_COMMIT_REQUESTED,
     OutboxWorkDispatcher,
 )
-from connect.platform.common.errors import ServiceUnavailableError
 from connect.platform.config.settings import Settings
 from connect.platform.messaging.relay import OutboxHandler, OutboxMessage
 
 _log = structlog.get_logger()
 _LOCAL_IMPORTS_DIR = ".local/universal-imports"
-
-
-class _UnconfiguredImportStore:
-    async def put(self, *, key: str, data: bytes, content_type: str) -> str:
-        del key, data, content_type
-        raise ServiceUnavailableError("import file storage is not configured")
-
-    async def get(self, *, key: str) -> bytes:
-        del key
-        raise ServiceUnavailableError("import file storage is not configured")
-
-    async def delete(self, *, key: str) -> None:
-        del key
-        raise ServiceUnavailableError("import file storage is not configured")
 
 
 class AzureBlobImportStore:
@@ -104,9 +89,9 @@ def build_object_store(settings: Settings) -> ImportObjectStore:
             account_url=account_url,
             container=settings.imports_storage_container.strip() or "universal-imports",
         )
-    if settings.env not in ("stage", "prod"):
-        return LocalFsObjectStore(Path(_LOCAL_IMPORTS_DIR))
-    return _UnconfiguredImportStore()
+    # No Azure account is configured. Keep uploads on local disk so the
+    # import path still stores and deletes files.
+    return LocalFsObjectStore(Path(_LOCAL_IMPORTS_DIR))
 
 
 def build_malware_scanner(settings: Settings) -> MalwareScanner:
@@ -137,17 +122,8 @@ def build_document_reader(settings: Settings) -> DocumentReader | None:
 def build_importing_model(
     settings: Settings, *, feature: str, prompt_version: str = ""
 ) -> LanguageModel | None:
-    """Select the strongest available multimodal Vision/LLM model for document imports."""
-    chosen = azure_model(
-        settings,
-        employee="importing",
-        feature=feature,
-        prompt_version=prompt_version,
-        allow_groq=False,
-    )
-    if chosen is not None or settings.env in ("stage", "prod"):
-        return chosen
-    if settings.env == "local" and settings.groq_api_key:
+    """Groq serves import models whenever its key is set. Azure is the fallback."""
+    if settings.groq_api_key.strip():
         chosen_model = (
             settings.groq_vision_model
             if feature in ("ocr_extraction", "summary_vision")
@@ -162,6 +138,15 @@ def build_importing_model(
         )
         if groq_chosen is not None:
             return groq_chosen
+    chosen = azure_model(
+        settings,
+        employee="importing",
+        feature=feature,
+        prompt_version=prompt_version,
+        allow_groq=False,
+    )
+    if chosen is not None:
+        return chosen
     if settings.env in ("local", "dev"):
         if settings.gemini_api_key:
             return metered(
@@ -218,7 +203,19 @@ def build_ocr_extractor(settings: Settings) -> OcrDocumentExtractor:
 
 
 def build_document_summarizer(settings: Settings) -> LlmDocumentSummarizer:
-    """Summaries read any format: a text model for words, OCR and a vision model for scans."""
+    """Summaries read any format: a text model for words, OCR and a vision model for scans.
+
+    A configured Groq key wires the summary models in every environment. With no
+    Groq key, stage and prod stay extractive until CONNECT_IMPORT_LLM_SUMMARY_ENABLED.
+    """
+    reader = build_document_reader(settings)
+    allow_llm = (
+        settings.env == "local"
+        or settings.import_llm_summary_enabled
+        or bool(settings.groq_api_key.strip())
+    )
+    if not allow_llm:
+        return LlmDocumentSummarizer(text_model=None, vision_model=None, reader=reader)
     return LlmDocumentSummarizer(
         text_model=build_importing_model(
             settings, feature="summary", prompt_version=SUMMARY_PROMPT_VERSION
@@ -226,7 +223,7 @@ def build_document_summarizer(settings: Settings) -> LlmDocumentSummarizer:
         vision_model=build_importing_model(
             settings, feature="summary_vision", prompt_version=SUMMARY_PROMPT_VERSION
         ),
-        reader=build_document_reader(settings),
+        reader=reader,
     )
 
 
