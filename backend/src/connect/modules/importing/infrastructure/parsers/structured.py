@@ -13,6 +13,10 @@ from connect.modules.importing.infrastructure.parsers.tabular import MAX_COLUMNS
 from connect.platform.common.errors import ValidationError
 
 _EMAIL_IN_TEXT = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+_CARD_FIELD = re.compile(
+    r"(?<!\S)(email|e-mail|company|organization|notes?|name|phone):[ \t]*", re.I
+)
+_FIELD_NAMES = {"e-mail": "Email", "organization": "Company", "note": "Notes"}
 
 
 def _cell(value: object) -> str:
@@ -31,10 +35,12 @@ def parse_json_data(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable
     except ValueError as exc:
         # Attempt NDJSON / JSONL parsing when standard single-document JSON fails.
         lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if len(lines) > max_rows:
+            raise ValidationError(f"a file can hold at most {max_rows} rows. Split it") from exc
         ndjson: list[Any] = []
         if lines:
             try:
-                for line in lines[:max_rows]:
+                for line in lines:
                     ndjson.append(json.loads(line))
             except ValueError as line_exc:
                 raise ValidationError("this file is not valid JSON") from line_exc
@@ -48,12 +54,14 @@ def parse_json_data(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable
     if not isinstance(parsed, list):
         raise ValidationError("this JSON file does not contain a list of records")
 
-    records = [cast(dict[str, Any], item) for item in parsed[:max_rows] if isinstance(item, dict)]
+    if len(parsed) > max_rows:
+        raise ValidationError(f"a file can hold at most {max_rows} rows. Split it")
+    records = [cast(dict[str, Any], item) for item in parsed if isinstance(item, dict)]
     if not records:
         raise ValidationError("no structured records found in JSON file")
 
     headers: list[str] = []
-    for record in records[:200]:
+    for record in records:
         for key in record:
             key_str = str(key)
             if key_str not in headers and len(headers) < MAX_COLUMNS:
@@ -90,7 +98,9 @@ def parse_xml_data(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]
 
     records: list[dict[str, str]] = []
     headers: list[str] = []
-    for el in children[:max_rows]:
+    if len(children) > max_rows:
+        raise ValidationError(f"a file can hold at most {max_rows} rows. Split it")
+    for el in children:
         rec: dict[str, str] = {}
         for attr_k, attr_v in el.attrib.items():
             rec[attr_k] = _cell(attr_v)
@@ -157,8 +167,8 @@ def parse_vcards(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
                 values.get("NOTE", ""),
             ]
         )
-        if len(rows) >= max_rows:
-            break
+        if len(rows) > max_rows:
+            raise ValidationError(f"a file can hold at most {max_rows} rows. Split it")
 
     if not rows:
         raise ValidationError("no contacts found in this vCard file")
@@ -197,6 +207,8 @@ class _VisibleHtml(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lower = tag.lower()
+        if lower in ("p", "div", "br", "li"):
+            self.parts.append("\n")
         if lower in ("script", "style"):
             self._in_ignore = True
             return
@@ -236,6 +248,46 @@ class _VisibleHtml(HTMLParser):
         self.parts.append(data)
 
 
+def _contact_fields(text: str, *, is_html: bool) -> dict[str, dict[str, str]]:
+    """Associate explicit fields only inside a contiguous, email-led contact card."""
+    cards: dict[str, dict[str, str]] = {}
+    current: dict[str, str] | None = None
+    lines = text.splitlines()
+    for raw in lines:
+        line = raw.strip()
+        labels = list(_CARD_FIELD.finditer(line))
+        if not labels or labels[0].start():
+            current = None
+            continue
+        for idx, label in enumerate(labels):
+            key = label[1].lower()
+            field = _FIELD_NAMES.get(key, key.title())
+            end = labels[idx + 1].start() if idx + 1 < len(labels) else len(line)
+            value = line[label.end() : end].strip()
+            if field == "Email":
+                address = value.lower()
+                current = None
+                if _EMAIL_IN_TEXT.fullmatch(address) and address not in cards:
+                    current = cards[address] = {}
+            elif current is not None and value:
+                if field in current or _EMAIL_IN_TEXT.search(value):
+                    current = None
+                else:
+                    current[field] = value
+
+    # A two-paragraph contact export has one bare address and one note. Never
+    # infer ownership of a footer or free prose in a multi-contact document.
+    if is_html and not cards:
+        parts = [line.strip() for line in lines if line.strip()]
+        if (
+            len(parts) == 2
+            and _EMAIL_IN_TEXT.fullmatch(parts[0])
+            and not _EMAIL_IN_TEXT.search(parts[1])
+        ):
+            cards[parts[0].lower()] = {"Notes": re.sub(r"^notes?:\s*", "", parts[1], flags=re.I)}
+    return cards
+
+
 def parse_html_or_text(data: bytes, *, is_html: bool, max_rows: int = 100_000) -> list[ParsedTable]:
     text, encoding = decode_bytes(data)
     if is_html:
@@ -257,6 +309,8 @@ def parse_html_or_text(data: bytes, *, is_html: bool, max_rows: int = 100_000) -
                 return parsed_tables
         text = " ".join(parser.parts)
 
+    cards = _contact_fields(text, is_html=is_html)
+    extra = [key for key in ("Company", "Phone", "Notes") if any(key in c for c in cards.values())]
     rows: list[list[str]] = []
     seen: set[str] = set()
     for match in _EMAIL_IN_TEXT.finditer(text):
@@ -267,15 +321,18 @@ def parse_html_or_text(data: bytes, *, is_html: bool, max_rows: int = 100_000) -
         before = re.split(r"[\n,;|\t:]", text[max(0, match.start() - 60) : match.start()])[-1]
         named = re.search(r"((?:[A-Z][a-z]+ ){0,2}[A-Z][a-z]+)\s*[<(\[]?\s*$", before)
         words = named.group(1).split()[-2:] if named else []
-        rows.append([address, " ".join(words)])
-        if len(rows) >= max_rows:
-            break
+        fields = cards.get(address, {})
+        rows.append(
+            [address, fields.get("Name", " ".join(words)), *(fields.get(k, "") for k in extra)]
+        )
+        if len(rows) > max_rows:
+            raise ValidationError(f"a file can hold at most {max_rows} rows. Split it")
 
     if not rows:
         return []
     return [
         detect_header_and_clean(
-            [["Email", "Name"], *rows],
+            [["Email", "Name", *extra], *rows],
             sheet_name="Extracted",
             detected_encoding=encoding,
             max_rows=max_rows,

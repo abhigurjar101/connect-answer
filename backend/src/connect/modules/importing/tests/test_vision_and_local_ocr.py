@@ -73,12 +73,12 @@ def _make_table_png() -> bytes:
     draw.text((620, 30), "Company", fill="black", font=font)
     draw.text((880, 30), "Phone", fill="black", font=font)
 
-    draw.text((30, 95), "sarah.lee@northcare.org", fill="black", font=font)
+    draw.text((30, 95), "sarah.lee@northcare.example", fill="black", font=font)
     draw.text((380, 95), "Sarah", fill="black", font=font)
     draw.text((620, 95), "NorthCare Clinic", fill="black", font=font)
     draw.text((880, 95), "555-234-5678", fill="black", font=font)
 
-    draw.text((30, 155), "david.park@bayhealth.io", fill="black", font=font)
+    draw.text((30, 155), "david.park@bayhealth.example", fill="black", font=font)
     draw.text((380, 155), "David", fill="black", font=font)
     draw.text((620, 155), "Bay Health DME", fill="black", font=font)
     draw.text((880, 155), "555-987-6543", fill="black", font=font)
@@ -94,7 +94,7 @@ def _make_contact_card_png() -> bytes:
     font = ImageFont.load_default(size=24)
     draw.text((40, 30), "Name: Dr. Priya Nair", fill="black", font=font)
     draw.text((40, 85), "Clinic: Pacific Sleep Care", fill="black", font=font)
-    draw.text((40, 140), "Email: priya.nair@pacificsleep.org", fill="black", font=font)
+    draw.text((40, 140), "Email: priya.nair@pacificsleep.example", fill="black", font=font)
     draw.text((40, 195), "Phone: 415-555-0142", fill="black", font=font)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -117,12 +117,12 @@ async def test_ocr_extractor_sends_rendered_png_to_vision_model() -> None:
                 "rows": [
                     {
                         "values": {
-                            "email": "sarah.lee@northcare.org",
+                            "email": "sarah.lee@northcare.example",
                             "first_name": "Sarah",
                             "company": "NorthCare Clinic",
                         },
                         "quotes": {
-                            "email": "sarah.lee@northcare.org",
+                            "email": "sarah.lee@northcare.example",
                             "first_name": "Sarah",
                             "company": "NorthCare Clinic",
                         },
@@ -133,7 +133,7 @@ async def test_ocr_extractor_sends_rendered_png_to_vision_model() -> None:
             }
         )
     )
-    ocr_reader = FakeOcrReader([[("sarah.lee@northcare.org Sarah NorthCare Clinic", 0.97)]])
+    ocr_reader = FakeOcrReader([[("sarah.lee@northcare.example Sarah NorthCare Clinic", 0.97)]])
     extractor = OcrDocumentExtractor(reader=ocr_reader, model=vision_model)  # type: ignore[arg-type]
     result = await extractor.extract(
         filename="leads_table.png",
@@ -144,7 +144,85 @@ async def test_ocr_extractor_sends_rendered_png_to_vision_model() -> None:
     assert len(vision_model.received_images) == 1
     assert len(vision_model.received_images[0]) == 1
     assert vision_model.received_images[0][0].startswith(b"\x89PNG")
-    assert result.table.rows[0] == ("sarah.lee@northcare.org", "Sarah", "NorthCare Clinic")
+    assert result.table.rows[0] == ("sarah.lee@northcare.example", "Sarah", "NorthCare Clinic")
+
+
+async def test_ocr_extractor_works_with_vision_model_alone_and_flags_review() -> None:
+    png_bytes = _make_table_png()
+    vision_model = _RecordingVisionModel(
+        reply_text=json.dumps(
+            {
+                "headers": ["email", "first_name", "company"],
+                "rows": [
+                    {
+                        "values": {
+                            "email": "sarah.lee@northcare.example",
+                            "first_name": "Sarah",
+                            "company": "NorthCare Clinic",
+                        },
+                        "quotes": {
+                            "email": "sarah.lee@northcare.example",
+                        },
+                        "page": 1,
+                        "confidence": 0.95,
+                    }
+                ],
+            }
+        )
+    )
+    extractor = OcrDocumentExtractor(reader=None, model=vision_model)  # type: ignore[arg-type]
+    result = await extractor.extract(
+        filename="leads_table.png",
+        data=png_bytes,
+        mime_type="image/png",
+        fields=STANDARD_FIELDS,
+    )
+    assert len(vision_model.received_images) == 1
+    assert vision_model.received_images[0][0].startswith(b"\x89PNG")
+    assert result.table.rows[0] == ("sarah.lee@northcare.example", "Sarah", "NorthCare Clinic")
+    # Without OCR text verification, Vision-only extractions must be flagged for human review.
+    assert 1 in result.uncertainties_by_row
+    assert all(
+        "without OCR text verification" in u.reason and u.confidence <= 0.84
+        for u in result.uncertainties_by_row[1]
+    )
+
+
+async def test_ocr_extractor_falls_back_to_vision_when_ocr_reader_fails() -> None:
+    from connect.integrations.ports import DocumentReadError
+
+    class _FailingReader:
+        def read(self, *, data: bytes, content_type: str):  # type: ignore[no-untyped-def]
+            del data, content_type
+            raise DocumentReadError("transient OCR outage")
+
+    png_bytes = _make_contact_card_png()
+    vision_model = _RecordingVisionModel(
+        reply_text=json.dumps(
+            {
+                "headers": ["email", "company"],
+                "rows": [
+                    {
+                        "values": {
+                            "email": "priya.nair@pacificsleep.example",
+                            "company": "Pacific Sleep Care",
+                        },
+                        "page": 1,
+                        "confidence": 0.91,
+                    }
+                ],
+            }
+        )
+    )
+    extractor = OcrDocumentExtractor(reader=_FailingReader(), model=vision_model)  # type: ignore[arg-type]
+    result = await extractor.extract(
+        filename="card.png",
+        data=png_bytes,
+        mime_type="image/png",
+        fields=STANDARD_FIELDS,
+    )
+    assert result.table.rows[0] == ("priya.nair@pacificsleep.example", "Pacific Sleep Care")
+    assert 1 in result.uncertainties_by_row
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Apple Vision OCR runs on macOS")
@@ -192,7 +270,7 @@ async def test_local_apple_vision_ocr_reads_png_table_and_scanned_pdf_end_to_end
     rows1, total1 = await coord.list_rows(tenant_id, job1.id)
     assert total1 == 2
     emails1 = {r.normalized_payload.get("email") for r in rows1}
-    assert emails1 == {"sarah.lee@northcare.org", "david.park@bayhealth.io"}
+    assert emails1 == {"sarah.lee@northcare.example", "david.park@bayhealth.example"}
     assert any(r.normalized_payload.get("company") == "NorthCare Clinic" for r in rows1)
 
     # 2. Scanned PDF (image-only PDF)
@@ -211,5 +289,5 @@ async def test_local_apple_vision_ocr_reads_png_table_and_scanned_pdf_end_to_end
     assert analyzed2.status == "ready_for_review"
     rows2, total2 = await coord.list_rows(tenant_id, job2.id)
     assert total2 == 1
-    assert rows2[0].normalized_payload.get("email") == "priya.nair@pacificsleep.org"
+    assert rows2[0].normalized_payload.get("email") == "priya.nair@pacificsleep.example"
     assert rows2[0].normalized_payload.get("company") == "Pacific Sleep Care"

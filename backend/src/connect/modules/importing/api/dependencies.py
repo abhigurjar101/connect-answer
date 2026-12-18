@@ -15,12 +15,14 @@ from connect.modules.importing.application.coordinator import ImportCoordinator
 from connect.modules.importing.application.pipeline import ImportPipeline
 from connect.modules.importing.application.ports import (
     DocumentExtractorPort,
+    DocumentSummarizerPort,
     FileParserPort,
     ImportObjectStore,
     SemanticMapperPort,
     TargetRegistry,
 )
 from connect.modules.importing.application.rollback import RollbackService
+from connect.modules.importing.application.summaries import DocumentSummaryService
 from connect.modules.importing.infrastructure.repository import SqlImportRepository
 from connect.modules.importing.infrastructure.work_dispatch import OutboxWorkDispatcher
 from connect.platform.auth.dependencies import get_principal, get_request_settings
@@ -41,6 +43,7 @@ class ImportingRuntime:
     targets_factory: Callable[[AsyncSession], TargetRegistry]
     semantic_mapper: SemanticMapperPort | None = None
     ocr_extractor: DocumentExtractorPort | None = None
+    summarizer: DocumentSummarizerPort | None = None
     max_file_bytes: int = 50_000_000
     max_rows: int = 100_000
     retention_days: int = 30
@@ -56,6 +59,19 @@ class ImportingClient:
     coordinator: ImportCoordinator
     targets: TargetRegistry
     max_file_bytes: int
+    summaries: DocumentSummaryService | None = None
+
+
+def summaries_on(session: AsyncSession, runtime: ImportingRuntime) -> DocumentSummaryService | None:
+    """Assemble the document summary service for one tenant session, when a summarizer is wired."""
+    if runtime.summarizer is None:
+        return None
+    return DocumentSummaryService(
+        repo=SqlImportRepository(session),
+        store=runtime.store,
+        scanner=runtime.scanner,
+        summarizer=runtime.summarizer,
+    )
 
 
 def coordinator_on(
@@ -116,6 +132,7 @@ async def get_importing(
                 coordinator=coordinator,
                 targets=targets,
                 max_file_bytes=runtime.max_file_bytes,
+                summaries=summaries_on(session, runtime),
             )
             await session.commit()
         except Exception:

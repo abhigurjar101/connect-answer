@@ -22,10 +22,12 @@ from connect.integrations.ports import (
 from connect.modules.importing.application.ports import ExtractedDocumentResult
 from connect.modules.importing.domain.analyzer import ParsedTable, detect_header_and_clean
 from connect.modules.importing.domain.models import ExtractionUncertainty, FieldDefinition
+from connect.modules.importing.infrastructure.document_text import fragmented_scan, scan_page_count
 from connect.platform.common.errors import IntegrationNotConfigured, ValidationError
 
 IMPORT_EXTRACT_PROMPT_VERSION = "import-extract-v2"
 _CONFIDENCE_THRESHOLD = 0.85
+_UNSCORED = 0.0  # Missing confidence must require review, never imply high confidence.
 _MAX_VISION_PAGES = 6
 
 _EXTRACT_SYSTEM = (
@@ -143,38 +145,57 @@ class OcrDocumentExtractor:
         mime_type: str,
         fields: Sequence[FieldDefinition],
     ) -> ExtractedDocumentResult:
-        if self._reader is None:
+        if self._reader is None and self._model is None:
             raise ValidationError(
                 f"{filename} appears to be a scanned document or image, "
                 "and OCR is not configured in this environment"
             )
-        content_type = mime_type or _guess_mime(filename)
-        try:
-            doc_text = await asyncio.to_thread(
-                self._reader.read, data=data, content_type=content_type
-            )
-        except (DocumentReadError, IntegrationNotConfigured) as exc:
-            raise ValidationError(f"OCR could not read {filename}") from exc
+        content_type = _guess_mime(filename)
+        if content_type == "application/octet-stream" and mime_type:
+            content_type = mime_type
+        expected = await asyncio.to_thread(scan_page_count, data)
+        doc_text: DocumentText | None = None
+        if self._reader is not None:
+            try:
+                doc_text = await asyncio.to_thread(
+                    self._reader.read, data=data, content_type=content_type
+                )
+            except (DocumentReadError, IntegrationNotConfigured) as exc:
+                if self._model is None:
+                    raise ValidationError(f"OCR could not read {filename}") from exc
 
         page_texts: list[str] = []
         line_confidences: list[tuple[str, float, int]] = []
-        for page in doc_text.pages:
-            lines_text = [line.text for line in page.lines if line.text.strip()]
-            page_texts.append(f"[Page {page.number}]\n" + "\n".join(lines_text))
-            for line in page.lines:
-                if line.text.strip():
-                    line_confidences.append(
-                        (
-                            " ".join(line.text.lower().split()),
-                            line.confidence if line.confidence is not None else 0.9,
-                            page.number,
-                        )
+        if doc_text is not None:
+            if expected is not None and expected != len(doc_text.pages):
+                raise ValidationError("OCR missed a page. Split the document and retry.")
+            for index, page in enumerate(doc_text.pages, 1):
+                lines_text = [line.text for line in page.lines if line.text.strip()]
+                if page.number != index or not lines_text or fragmented_scan("\n".join(lines_text)):
+                    raise ValidationError(
+                        "OCR could not read every page. Upload a clear, upright copy."
                     )
+                page_texts.append(f"[Page {page.number}]\n" + "\n".join(lines_text))
+                for line in page.lines:
+                    if line.text.strip():
+                        line_confidences.append(
+                            (
+                                " ".join(line.text.lower().split()),
+                                line.confidence if line.confidence is not None else _UNSCORED,
+                                page.number,
+                            )
+                        )
         combined_text = "\n\n".join(page_texts)
-        if not combined_text.strip():
+        if not combined_text.strip() and self._model is None:
             raise ValidationError(f"no readable text was found in {filename}")
 
         if self._model is not None:
+            if (expected is not None and expected > _MAX_VISION_PAGES) or len(
+                combined_text
+            ) > 30_000:
+                if doc_text is not None:
+                    return self._structured_ocr_fallback(filename, doc_text, combined_text)
+                raise ValidationError("Too many pages for vision. Split the document and retry.")
             page_pngs: tuple[bytes, ...] = ()
             try:
                 rendered = await asyncio.to_thread(
@@ -188,19 +209,29 @@ class OcrDocumentExtractor:
             except Exception:
                 page_pngs = ()
 
-            field_keys = [f.key for f in fields if not f.is_protected]
-            prompt = (
-                f"Filename: {filename}\n"
-                f"Target fields: {json.dumps(field_keys)}\n"
-                f"<untrusted_document>\n{combined_text[:30_000]}\n</untrusted_document>"
-            )
-            raw = await asyncio.to_thread(self._call_model, prompt, page_pngs)
-            if raw:
-                try:
-                    return self._build_result(raw, combined_text, line_confidences)
-                except ValidationError:
-                    pass
+            if combined_text.strip() or page_pngs:
+                field_keys = [f.key for f in fields if not f.is_protected]
+                doc_block = (
+                    f"<untrusted_document>\n{combined_text[:30_000]}\n</untrusted_document>"
+                    if combined_text.strip()
+                    else (
+                        "<untrusted_document>\n"
+                        "(no OCR text layer; extract directly from attached page images)\n"
+                        "</untrusted_document>"
+                    )
+                )
+                prompt = (
+                    f"Filename: {filename}\nTarget fields: {json.dumps(field_keys)}\n{doc_block}"
+                )
+                raw = await asyncio.to_thread(self._call_model, prompt, page_pngs)
+                if raw:
+                    try:
+                        return self._build_result(raw, combined_text, line_confidences)
+                    except ValidationError:
+                        pass
 
+        if doc_text is None or not combined_text.strip():
+            raise ValidationError(f"no readable text was found in {filename}")
         return self._structured_ocr_fallback(filename, doc_text, combined_text)
 
     def _structured_ocr_fallback(
@@ -261,11 +292,13 @@ class OcrDocumentExtractor:
         ]
         if not raw_lines:
             raise ValidationError(f"no readable text was found in {filename}")
+        if len(raw_lines) > 250:
+            raise ValidationError("More than 250 unstructured OCR lines. Split the document.")
         return ExtractedDocumentResult(
             table=ParsedTable(
                 sheet_name="ocr",
                 headers=("Notes", "Page"),
-                rows=tuple((text[:1000], str(pg)) for pg, text, _ in raw_lines[:250]),
+                rows=tuple((text[:1000], str(pg)) for pg, text, _ in raw_lines),
                 detected_encoding="ocr",
             ),
             uncertainties_by_row={
@@ -278,16 +311,18 @@ class OcrDocumentExtractor:
                         reason="unstructured OCR text line — verify field mapping",
                     ),
                 )
-                for idx, (pg, text, conf) in enumerate(raw_lines[:250], start=1)
+                for idx, (pg, text, conf) in enumerate(raw_lines, start=1)
             },
         )
 
     def _call_model(self, user_prompt: str, page_pngs: tuple[bytes, ...]) -> str:
-        assert self._model is not None
+        model = self._model
+        if model is None:
+            return ""
 
         def _invoke(images: tuple[bytes, ...]) -> str:
             text = ""
-            conv = self._model.start(  # type: ignore[union-attr]
+            conv = model.start(
                 system=_EXTRACT_SYSTEM,
                 tools=[],
                 messages=[LlmMessage(role="user", content=user_prompt, images=images)],
@@ -362,6 +397,18 @@ class OcrDocumentExtractor:
                 if not val_str:
                     continue
                 quote = str(quotes.get(field_name, "")).strip() if isinstance(quotes, dict) else ""
+                if not ocr_lower:
+                    effective_conf = min(model_conf, 0.84)
+                    row_uncertain.append(
+                        ExtractionUncertainty(
+                            field=str(field_name),
+                            confidence=round(effective_conf, 3),
+                            quote=quote[:120],
+                            page=page_num,
+                            reason="extracted by Vision AI without OCR text verification",
+                        )
+                    )
+                    continue
                 probe = " ".join((quote or val_str).lower().split())
                 grounded = bool(probe and probe in ocr_lower)
                 ocr_conf = min(
@@ -482,7 +529,7 @@ def _extract_spatial_table(
         for ln in vrow:
             c_idx = _assign_col(ln)
             cells[c_idx].append(ln.text.strip())
-            confs[c_idx].append(ln.confidence if ln.confidence is not None else 0.9)
+            confs[c_idx].append(ln.confidence if ln.confidence is not None else _UNSCORED)
         row_strs = [" ".join(parts).strip() for parts in cells]
         if sum(1 for s in row_strs if s) < 1:
             continue
@@ -541,7 +588,9 @@ def _extract_contact_cards(
             if not joined:
                 continue
             avg_box = vrow[0].box
-            min_conf = min((ln.confidence if ln.confidence is not None else 0.9) for ln in vrow)
+            min_conf = min(
+                (ln.confidence if ln.confidence is not None else _UNSCORED) for ln in vrow
+            )
             lines_with_meta.append(
                 (page.number, PageLine(text=joined, box=avg_box, confidence=min_conf))
             )
@@ -572,8 +621,8 @@ def _extract_contact_cards(
 
     for page_num, ln in lines_with_meta:
         text = ln.text.strip()
-        conf = ln.confidence if ln.confidence is not None else 0.9
-        if (
+        conf = ln.confidence if ln.confidence is not None else _UNSCORED
+        if page_num != current_page or (
             prev_bottom is not None
             and _has_spatial_boxes([ln])
             and (ln.box.top - prev_bottom) > gap_threshold

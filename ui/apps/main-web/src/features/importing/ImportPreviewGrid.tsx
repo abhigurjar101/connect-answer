@@ -18,17 +18,21 @@ const FILTER_OPTIONS: { key: string; label: string }[] = [
 interface ImportPreviewGridProps {
   rows: ImportRowModel[];
   total: number;
+  offset: number;
+  pageSize: number;
   activeFilter: string;
   uncertainOnly: boolean;
   summaryCounts: Record<string, number>;
   busy: boolean;
-  onFilterChange: (classification: string, uncertainOnly: boolean) => void;
+  onFilterChange: (classification: string, uncertainOnly: boolean, offset?: number) => void;
   onUpdateRow: (rowId: string, body: UpdateRowBody) => Promise<void>;
 }
 
 export function ImportPreviewGrid({
   rows,
   total,
+  offset,
+  pageSize,
   activeFilter,
   uncertainOnly,
   summaryCounts,
@@ -38,6 +42,10 @@ export function ImportPreviewGrid({
 }: ImportPreviewGridProps) {
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
+  const editing = editingRowId !== null && rows.some(
+    (row) => row.id === editingRowId && row.classification !== "stopped",
+  );
+  const navigationDisabled = busy || editing;
 
   const startEdit = (row: ImportRowModel) => {
     setEditingRowId(row.id);
@@ -55,7 +63,7 @@ export function ImportPreviewGrid({
         {FILTER_OPTIONS.filter(
           (opt) => !opt.key || (summaryCounts[opt.key] ?? 0) > 0 || activeFilter === opt.key,
         ).map((opt) => {
-          const count = opt.key ? (summaryCounts[opt.key] ?? 0) : total;
+          const count = opt.key ? (summaryCounts[opt.key] ?? 0) : (summaryCounts.total ?? total);
           const active = !uncertainOnly && activeFilter === opt.key;
           return (
             <button
@@ -63,26 +71,51 @@ export function ImportPreviewGrid({
               type="button"
               role="tab"
               aria-selected={active}
+              disabled={navigationDisabled}
               className="rp-imp-pill"
               onClick={() => onFilterChange(opt.key, false)}
             >
-              {opt.label}
-              {opt.key ? ` (${count})` : ` (${total})`}
+              {opt.label} ({count})
             </button>
           );
         })}
-        {(summaryCounts.uncertain ?? 0) > 0 || uncertainOnly ? (
+        {(summaryCounts.uncertain_ocr ?? 0) > 0 || uncertainOnly ? (
           <button
             type="button"
             role="tab"
             aria-selected={uncertainOnly}
+            disabled={navigationDisabled}
             className="rp-imp-pill"
-            onClick={() => onFilterChange("", !uncertainOnly)}
+            onClick={() => onFilterChange(activeFilter, !uncertainOnly)}
           >
-            Low-confidence OCR ({summaryCounts.uncertain ?? 0})
+            Low-confidence OCR ({summaryCounts.uncertain_ocr ?? 0})
           </button>
         ) : null}
       </div>
+
+      {total > pageSize ? (
+        <nav className="rp-imp-actions" aria-label="Staged record pages">
+          <button
+            type="button"
+            className="rp-imp-btn-secondary"
+            disabled={navigationDisabled || offset === 0}
+            onClick={() => onFilterChange(activeFilter, uncertainOnly, offset - pageSize)}
+          >
+            Previous page
+          </button>
+          <span className="rp-imp-muted" aria-live="polite">
+            Rows {offset + 1}–{offset + rows.length} of {total}
+          </span>
+          <button
+            type="button"
+            className="rp-imp-btn-secondary"
+            disabled={navigationDisabled || offset + pageSize >= total}
+            onClick={() => onFilterChange(activeFilter, uncertainOnly, offset + pageSize)}
+          >
+            Next page
+          </button>
+        </nav>
+      ) : null}
 
       {rows.length === 0 ? (
         <div className="rp-imp-banner" data-tone="neutral">
@@ -102,7 +135,7 @@ export function ImportPreviewGrid({
             </thead>
             <tbody>
               {rows.map((row) => {
-                const isEditing = editingRowId === row.id;
+                const isEditing = editing && editingRowId === row.id;
                 const isProtected = row.classification === "stopped";
                 const meta = CLASS_META[row.classification] ?? {
                   label: row.classification,
@@ -220,7 +253,7 @@ export function ImportPreviewGrid({
                             <button
                               type="button"
                               className="rp-imp-link"
-                              disabled={busy}
+                              disabled={navigationDisabled}
                               onClick={() => startEdit(row)}
                             >
                               Edit
@@ -229,7 +262,7 @@ export function ImportPreviewGrid({
                           <select
                             aria-label={`Resolution for row ${row.row_index}`}
                             className="rp-imp-select"
-                            disabled={busy}
+                            disabled={navigationDisabled}
                             value={row.user_resolution.action}
                             onChange={(e) =>
                               void onUpdateRow(row.id, {

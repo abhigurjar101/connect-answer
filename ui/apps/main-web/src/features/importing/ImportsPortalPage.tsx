@@ -1,21 +1,28 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+
+import { ThemeProvider } from "@connect/ui-web";
 
 import { useWorkspace, WorkspaceProvider } from "../../app/WorkspaceContext";
 import { fetchGroups, type Group } from "../sam/api";
+import { ImportBackdrop } from "./ImportBackdrop";
 import { ImportHistoryPanel } from "./ImportHistoryPanel";
 import { UniversalImportWizard } from "./UniversalImportWizard";
 import "./importing.css";
 
 function ImportsPortalContent() {
-  const { tenant, tenants, select } = useWorkspace();
+  const { tenant } = useWorkspace();
+  return <TenantPortal key={tenant.id} />;
+}
+
+function TenantPortal() {
+  const { tenant } = useWorkspace();
   const [groups, setGroups] = useState<Group[]>([]);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [wizardNonce, setWizardNonce] = useState(0);
   const [historyKey, setHistoryKey] = useState(0);
 
   useEffect(() => {
-    document.title = "Document Imports | Connect Answer";
+    document.title = "Imports";
   }, []);
 
   useEffect(() => {
@@ -25,50 +32,10 @@ function ImportsPortalContent() {
   }, [tenant.id]);
 
   return (
-    <div className="rp-portal-shell">
-      <header className="rp-portal-topbar">
-        <div className="rp-portal-topbar-inner">
-          <div className="rp-portal-brand">
-            <span className="rp-portal-mark" aria-hidden="true">
-              CA
-            </span>
-            <div>
-              <h1>Connect Answer &middot; Document Imports</h1>
-              <p className="rp-portal-sub">
-                Multi-format intake with auto-mapping, deduplication &amp; safe rollback
-              </p>
-            </div>
-          </div>
-          <div className="rp-portal-meta">
-            {tenants.length > 1 ? (
-              <select
-                aria-label="Organization"
-                className="rp-imp-select"
-                style={{ width: "auto" }}
-                value={tenant.id}
-                onChange={(e) => select(e.target.value)}
-              >
-                {tenants.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="rp-portal-pill">{tenant.name}</span>
-            )}
-            <Link to="/app/sam?tab=leads" className="rp-imp-btn-secondary" style={{ textDecoration: "none" }}>
-              Sam Leads
-            </Link>
-            <Link to="/app" className="rp-imp-btn-secondary" style={{ textDecoration: "none" }}>
-              Workspace
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="rp-portal-container">
-        <div className="rp-portal-grid">
+    <div className="imp-dash">
+      <ImportBackdrop />
+      <div className="imp-dash-stage">
+        <main className="imp-dash-grid">
           <UniversalImportWizard
             key={`${activeJobId ?? "new"}-${wizardNonce}`}
             entityType="outreach.lead"
@@ -86,8 +53,8 @@ function ImportsPortalContent() {
             }}
             onChanged={() => setHistoryKey((k) => k + 1)}
           />
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
@@ -95,23 +62,19 @@ function ImportsPortalContent() {
 /** Distraction-free RunPayments-style standalone portal at `/imports`. */
 export function ImportsPortalPage() {
   return (
-    <WorkspaceProvider
-      fallback={
-        <div className="rp-portal-shell">
-          <main className="rp-portal-container">
-            <section className="rp-imp">
-              <div className="rp-imp-card-body">
-                <h2>No organization linked</h2>
-                <p className="rp-imp-muted">
-                  Sign in with an active workspace organization to import documents.
-                </p>
-              </div>
-            </section>
-          </main>
-        </div>
-      }
-    >
-      <ImportsPortalContent />
-    </WorkspaceProvider>
+    <ThemeProvider>
+      <WorkspaceProvider
+        fallback={
+          <div className="imp-dash">
+            <ImportBackdrop />
+            <main className="imp-dash-stage">
+              <p className="imp-dash-empty">No organization</p>
+            </main>
+          </div>
+        }
+      >
+        <ImportsPortalContent />
+      </WorkspaceProvider>
+    </ThemeProvider>
   );
 }

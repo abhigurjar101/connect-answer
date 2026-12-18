@@ -3,14 +3,17 @@
 export type BadgeTone = "good" | "accent" | "warn" | "bad" | "quiet";
 
 export const SUPPORTED_FORMAT_CHIPS = [
-  "CSV / TSV",
-  "Excel (.xlsx/.xls)",
+  "CSV / TSV / TAB / TXT",
+  "Excel (.xlsx / .xlsm / .xls)",
   "ODS",
-  "JSON / JSONL",
+  "JSON / JSONL / NDJSON",
   "XML",
   "vCard (.vcf)",
   "Word (.docx)",
-  "PDF / Scans",
+  "PDF",
+  "HTML / HTM",
+  "RTF / Markdown",
+  "Images (PNG JPG JPEG WEBP TIFF BMP GIF)",
   "ZIP",
 ];
 

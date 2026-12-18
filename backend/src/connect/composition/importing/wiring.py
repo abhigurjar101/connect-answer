@@ -8,7 +8,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from connect.composition.ai.wiring import azure_model, metered
+from connect.composition.ai.wiring import azure_model, groq_model, metered
 from connect.composition.importing.outreach_adapter import LeadTargetAdapter
 from connect.integrations.documents.azure import AzureDocumentReader
 from connect.integrations.documents.local_ocr import (
@@ -28,13 +28,24 @@ from connect.integrations.storage.local_fs import LocalFsObjectStore
 from connect.modules.importing.api.dependencies import ImportingRuntime
 from connect.modules.importing.application.pipeline import ImportPipeline
 from connect.modules.importing.application.ports import ImportObjectStore, TargetRegistry
-from connect.modules.importing.infrastructure.llm_mapper import LlmSemanticMapper
-from connect.modules.importing.infrastructure.ocr_extractor import OcrDocumentExtractor
+from connect.modules.importing.infrastructure.document_summarizer import (
+    SUMMARY_PROMPT_VERSION,
+    LlmDocumentSummarizer,
+)
+from connect.modules.importing.infrastructure.llm_mapper import (
+    IMPORT_MAPPER_PROMPT_VERSION,
+    LlmSemanticMapper,
+)
+from connect.modules.importing.infrastructure.ocr_extractor import (
+    IMPORT_EXTRACT_PROMPT_VERSION,
+    OcrDocumentExtractor,
+)
 from connect.modules.importing.infrastructure.parsers.router import CompositeFileParser
 from connect.modules.importing.infrastructure.repository import SqlImportRepository
 from connect.modules.importing.infrastructure.work_dispatch import (
     IMPORT_ANALYZE_REQUESTED,
     IMPORT_COMMIT_REQUESTED,
+    OutboxWorkDispatcher,
 )
 from connect.platform.common.errors import ServiceUnavailableError
 from connect.platform.config.settings import Settings
@@ -55,22 +66,51 @@ class _UnconfiguredImportStore:
 
     async def delete(self, *, key: str) -> None:
         del key
-        return None
+        raise ServiceUnavailableError("import file storage is not configured")
+
+
+class AzureBlobImportStore:
+    """Context-managed Azure Blob store so no async client is bound during sync app startup."""
+
+    def __init__(self, *, account_url: str, container: str) -> None:
+        self._account_url = account_url
+        self._container = container
+
+    async def put(self, *, key: str, data: bytes, content_type: str) -> str:
+        async with AzureBlobObjectStore.from_account_url(
+            self._account_url, container=self._container
+        ) as store:
+            return await store.put(key=key, data=data, content_type=content_type)
+
+    async def get(self, *, key: str) -> bytes:
+        async with AzureBlobObjectStore.from_account_url(
+            self._account_url, container=self._container
+        ) as store:
+            return await store.get(key=key)
+
+    async def delete(self, *, key: str) -> None:
+        async with AzureBlobObjectStore.from_account_url(
+            self._account_url, container=self._container
+        ) as store:
+            await store.delete(key=key)
 
 
 def build_object_store(settings: Settings) -> ImportObjectStore:
-    if settings.imports_storage_account_url:
-        return AzureBlobObjectStore.from_account_url(
-            settings.imports_storage_account_url,
-            container=settings.imports_storage_container,
+    account_url = (
+        settings.imports_storage_account_url.strip() or settings.azure_blob_account_url.strip()
+    )
+    if account_url:
+        return AzureBlobImportStore(
+            account_url=account_url,
+            container=settings.imports_storage_container.strip() or "universal-imports",
         )
-    if settings.env != "prod":
+    if settings.env not in ("stage", "prod"):
         return LocalFsObjectStore(Path(_LOCAL_IMPORTS_DIR))
     return _UnconfiguredImportStore()
 
 
 def build_malware_scanner(settings: Settings) -> MalwareScanner:
-    if settings.clamav_host:
+    if settings.clamav_host or settings.env in ("stage", "prod"):
         return ClamAvScanner(host=settings.clamav_host, port=settings.clamav_port)
     return NoopMalwareScanner()
 
@@ -85,7 +125,7 @@ def build_document_reader(settings: Settings) -> DocumentReader | None:
         azure_reader if (azure_reader.configured and settings.intake_document_reader_key) else None
     )
     local_reader = LocalVisionDocumentReader()
-    active_local = local_reader if (settings.env != "prod" and local_reader.available) else None
+    active_local = local_reader if settings.env == "local" and local_reader.available else None
     readers = [r for r in (active_azure, active_local) if r is not None]
     if not readers:
         return None
@@ -94,12 +134,35 @@ def build_document_reader(settings: Settings) -> DocumentReader | None:
     return CompositeDocumentReader(*readers)
 
 
-def build_importing_model(settings: Settings, *, feature: str) -> LanguageModel | None:
+def build_importing_model(
+    settings: Settings, *, feature: str, prompt_version: str = ""
+) -> LanguageModel | None:
     """Select the strongest available multimodal Vision/LLM model for document imports."""
-    chosen = azure_model(settings, employee="importing", feature=feature)
-    if chosen is not None:
+    chosen = azure_model(
+        settings,
+        employee="importing",
+        feature=feature,
+        prompt_version=prompt_version,
+        allow_groq=False,
+    )
+    if chosen is not None or settings.env in ("stage", "prod"):
         return chosen
-    if settings.env != "prod":
+    if settings.env == "local" and settings.groq_api_key:
+        chosen_model = (
+            settings.groq_vision_model
+            if feature in ("ocr_extraction", "summary_vision")
+            else settings.groq_model
+        )
+        groq_chosen = groq_model(
+            settings,
+            employee="importing",
+            feature=feature,
+            model_name=chosen_model,
+            prompt_version=prompt_version,
+        )
+        if groq_chosen is not None:
+            return groq_chosen
+    if settings.env in ("local", "dev"):
         if settings.gemini_api_key:
             return metered(
                 GeminiVisionLanguageModel(
@@ -110,6 +173,7 @@ def build_importing_model(settings: Settings, *, feature: str) -> LanguageModel 
                 employee="importing",
                 feature=feature,
                 model_name=settings.gemini_model,
+                prompt_version=prompt_version,
             )
         if settings.openai_api_key:
             return metered(
@@ -121,6 +185,7 @@ def build_importing_model(settings: Settings, *, feature: str) -> LanguageModel 
                 employee="importing",
                 feature=feature,
                 model_name=settings.openai_model,
+                prompt_version=prompt_version,
             )
         if settings.anthropic_api_key:
             return metered(
@@ -132,24 +197,45 @@ def build_importing_model(settings: Settings, *, feature: str) -> LanguageModel 
                 employee="importing",
                 feature=feature,
                 model_name=settings.outreach_model,
+                prompt_version=prompt_version,
             )
-        ollama = OllamaVisionLanguageModel(
-            base_url=settings.ollama_base_url or "http://127.0.0.1:11434",
-            model=settings.ollama_vision_model,
-        )
-        if ollama.configured:
-            return ollama
+        if settings.ollama_base_url or settings.ollama_vision_model:
+            ollama = OllamaVisionLanguageModel(
+                base_url=settings.ollama_base_url or "http://127.0.0.1:11434",
+                model=settings.ollama_vision_model,
+            )
+            if ollama.configured:
+                return ollama
     return None
 
 
 def build_ocr_extractor(settings: Settings) -> OcrDocumentExtractor:
     reader = build_document_reader(settings)
-    model = build_importing_model(settings, feature="ocr_extraction")
+    model = build_importing_model(
+        settings, feature="ocr_extraction", prompt_version=IMPORT_EXTRACT_PROMPT_VERSION
+    )
     return OcrDocumentExtractor(reader=reader, model=model)
 
 
+def build_document_summarizer(settings: Settings) -> LlmDocumentSummarizer:
+    """Summaries read any format: a text model for words, OCR and a vision model for scans."""
+    return LlmDocumentSummarizer(
+        text_model=build_importing_model(
+            settings, feature="summary", prompt_version=SUMMARY_PROMPT_VERSION
+        ),
+        vision_model=build_importing_model(
+            settings, feature="summary_vision", prompt_version=SUMMARY_PROMPT_VERSION
+        ),
+        reader=build_document_reader(settings),
+    )
+
+
 def build_semantic_mapper(settings: Settings) -> LlmSemanticMapper:
-    return LlmSemanticMapper(build_importing_model(settings, feature="mapping"))
+    return LlmSemanticMapper(
+        build_importing_model(
+            settings, feature="mapping", prompt_version=IMPORT_MAPPER_PROMPT_VERSION
+        )
+    )
 
 
 def targets_factory(session: AsyncSession) -> TargetRegistry:
@@ -166,6 +252,7 @@ def build_importing_runtime(settings: Settings) -> ImportingRuntime:
         targets_factory=targets_factory,
         semantic_mapper=build_semantic_mapper(settings),
         ocr_extractor=build_ocr_extractor(settings),
+        summarizer=build_document_summarizer(settings),
         max_file_bytes=settings.import_max_file_bytes,
         max_rows=settings.import_max_rows,
         retention_days=settings.import_retention_days,
@@ -186,6 +273,7 @@ def importing_event_handlers(settings: Settings) -> dict[str, OutboxHandler]:
             semantic_mapper=runtime.semantic_mapper,
             ocr_extractor=runtime.ocr_extractor,
             max_rows=runtime.max_rows,
+            dispatcher=OutboxWorkDispatcher(session),
         )
 
     async def handle_analyze(session: AsyncSession, message: OutboxMessage) -> None:
@@ -201,8 +289,12 @@ def importing_event_handlers(settings: Settings) -> dict[str, OutboxHandler]:
         if not raw_tenant or not raw_job:
             return
         retry_only = bool(message.payload.get("retry_only", False))
+        raw_offset = message.payload.get("offset", 0)
         await _pipeline(session).run_commit(
-            UUID(str(raw_tenant)), UUID(str(raw_job)), retry_only=retry_only
+            UUID(str(raw_tenant)),
+            UUID(str(raw_job)),
+            retry_only=retry_only,
+            offset=raw_offset if isinstance(raw_offset, int) and raw_offset >= 0 else 0,
         )
 
     return {
@@ -222,6 +314,7 @@ async def purge_expired_imports_for_tenant(
     if not keys:
         return 0
     store = build_object_store(settings)
+    deleted: list[str] = []
     for key in keys:
         try:
             await store.delete(key=key)
@@ -231,4 +324,7 @@ async def purge_expired_imports_for_tenant(
                 tenant_id=str(tenant_id),
                 error=type(exc).__name__,
             )
-    return len(keys)
+        else:
+            deleted.append(key)
+    await repo.mark_expired_blobs_deleted(tenant_id, deleted)
+    return len(deleted)

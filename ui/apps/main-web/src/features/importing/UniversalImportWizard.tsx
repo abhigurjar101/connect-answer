@@ -1,11 +1,12 @@
-import { useToast } from "@connect/ui-web";
-import { FileSpreadsheet, Files, History, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+﻿import { BrandLogo, ThemeToggle, useToast } from "@connect/ui-web";
+import { Files, History, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useWorkspace } from "../../app/WorkspaceContext";
 import { messageOf } from "../../lib/api";
 import type { Group } from "../sam/api";
-import { ImportChangesTab, ImportFilesTab, ImportProfilesTab } from "./ImportAuditViews";
+import { ImportChangesTab, ImportFilesTab } from "./ImportAuditViews";
+import { ImportDocumentSummary } from "./ImportDocumentSummary";
 import { ImportMappingStep } from "./ImportMappingStep";
 import { ImportPreviewGrid } from "./ImportPreviewGrid";
 import { ImportUploadStep } from "./ImportUploadStep";
@@ -37,11 +38,14 @@ import {
   type RollbackResponse,
   type UpdateRowBody,
 } from "./api";
-import { JOB_STATUS_TONE, shortJobCode } from "./importFormatters";
+import { JOB_STATUS_TONE, SUPPORTED_FORMAT_CHIPS, shortJobCode } from "./importFormatters";
 import "./importing.css";
 
 type WizardStep = 1 | 2 | 3;
 type DetailTab = "summary" | "files" | "changes";
+type UploadMode = "wizard" | "summary_only";
+
+const REVIEW_PAGE_SIZE = 100;
 
 const STEPS: { id: WizardStep; title: string }[] = [
   { id: 1, title: "Upload" },
@@ -58,7 +62,13 @@ interface UniversalImportWizardProps {
   onCompleted?: () => void;
 }
 
-export function UniversalImportWizard({
+export function UniversalImportWizard(props: UniversalImportWizardProps) {
+  const { tenant } = useWorkspace();
+  // Never reuse selections, responses or review state across organizations or jobs.
+  return <ImportSession key={`${tenant.id}:${props.initialJobId ?? "new"}`} {...props} />;
+}
+
+function ImportSession({
   entityType = "outreach.lead",
   initialJobId = null,
   targetScopeId = "",
@@ -68,11 +78,11 @@ export function UniversalImportWizard({
 }: UniversalImportWizardProps) {
   const { tenant, canManage } = useWorkspace();
   const toast = useToast();
+  const active = useRef(true);
 
   const [step, setStep] = useState<WizardStep>(1);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [uploadMode, setUploadMode] = useState<UploadMode | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("summary");
-  const [showTemplates, setShowTemplates] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -83,10 +93,12 @@ export function UniversalImportWizard({
   const [newGroupName, setNewGroupName] = useState("");
 
   const [job, setJob] = useState<ImportJobModel | null>(null);
+  const [summaryJobId, setSummaryJobId] = useState<string | null>(null);
   const [stdFields, setStdFields] = useState<FieldDefinitionModel[]>([]);
   const [customFields, setCustomFields] = useState<FieldDefinitionModel[]>([]);
   const [rows, setRows] = useState<ImportRowModel[]>([]);
   const [rowsTotal, setRowsTotal] = useState(0);
+  const [rowOffset, setRowOffset] = useState(0);
   const [rowFilter, setRowFilter] = useState("");
   const [uncertainOnly, setUncertainOnly] = useState(false);
 
@@ -96,7 +108,6 @@ export function UniversalImportWizard({
   const [rollbackPreview, setRollbackPreview] = useState<RollbackResponse | null>(null);
 
   const [profiles, setProfiles] = useState<MappingProfileModel[]>([]);
-  const [profilesLoading, setProfilesLoading] = useState(false);
   const [jobFiles, setJobFiles] = useState<ImportFileModel[]>([]);
   const [jobFilesLoading, setJobFilesLoading] = useState(false);
   const [changes, setChanges] = useState<ImportChangeModel[]>([]);
@@ -120,12 +131,24 @@ export function UniversalImportWizard({
   }, []);
 
   const loadRows = useCallback(
-    async (jobId: string, filter = "", onlyUncertain = false) => {
-      const page = await listImportRows(tenant.id, jobId, {
-        classification: filter,
+    async (jobId: string, filter = "", onlyUncertain = false, offset = 0) => {
+      const query = {
+        // Show every uncertain row while keeping the prior tab for the return trip.
+        classification: onlyUncertain ? "" : filter,
         uncertain_only: onlyUncertain,
-        limit: 100,
-      });
+        limit: REVIEW_PAGE_SIZE,
+      };
+      let page = await listImportRows(tenant.id, jobId, { ...query, offset });
+      if (offset > 0 && offset >= page.total) {
+        // Resolving the last match on a filtered page can remove that page.
+        offset = Math.max(0, Math.ceil(page.total / REVIEW_PAGE_SIZE) - 1) * REVIEW_PAGE_SIZE;
+        if (page.total > 0) {
+          page = await listImportRows(tenant.id, jobId, { ...query, offset });
+        }
+      }
+      setRowOffset(offset);
+      setRowFilter(filter);
+      setUncertainOnly(onlyUncertain);
       setRows(page.rows);
       setRowsTotal(page.total);
     },
@@ -160,6 +183,13 @@ export function UniversalImportWizard({
   );
 
   useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     getTargetFields(tenant.id, entityType)
       .then((res) => {
         setStdFields(res.standard_fields);
@@ -167,20 +197,19 @@ export function UniversalImportWizard({
       })
       .catch(() => undefined);
 
-    setProfilesLoading(true);
     listMappingProfiles(tenant.id, entityType)
       .then((res) => setProfiles(res.profiles ?? []))
-      .catch(() => setProfiles([]))
-      .finally(() => setProfilesLoading(false));
+      .catch(() => setProfiles([]));
   }, [tenant.id, entityType]);
 
   useEffect(() => {
     if (!initialJobId) return;
     setBusy(true);
-    setShowTemplates(false);
     getImportJob(tenant.id, initialJobId)
       .then(async (loaded) => {
+        if (!active.current) return;
         syncJobState(loaded);
+        if (loaded.origin === "summary_only" || loaded.status === "uploading") return;
         await loadRows(loaded.id);
         if (["completed", "partial_success", "failed", "rolled_back"].includes(loaded.status)) {
           setStep(3);
@@ -197,10 +226,16 @@ export function UniversalImportWizard({
 
   const resetForNewImport = () => {
     setJob(null);
+    setSummaryJobId(null);
     setFiles([]);
     setRows([]);
     setRowsTotal(0);
+    setRowOffset(0);
     setSourceName("");
+    setSelectedGroupId(targetScopeId);
+    setNewGroupName("");
+    setConflictPolicy("enrich_missing");
+    setAllowBlankOverwrite(false);
     setRollbackPreview(null);
     setJobFiles([]);
     setChanges([]);
@@ -208,31 +243,45 @@ export function UniversalImportWizard({
     setRowFilter("");
     setUncertainOnly(false);
     setDetailTab("summary");
-    setShowTemplates(false);
     setStep(1);
   };
 
-  const startUploadAndAnalyze = async () => {
-    if (files.length === 0) return;
+  const startUpload = async (origin: UploadMode) => {
+    if (busy || files.length === 0) return;
     setError("");
     setBusy(true);
-    setAnalyzing(true);
-    setShowTemplates(false);
+    setUploadMode(origin);
+    setSummaryJobId(null);
+    let pendingSummary: string | undefined;
     try {
-      const effectiveSource = sourceName.trim() || files[0]?.name || "";
-      const created = await createImportJob(tenant.id, {
-        entity_type: entityType,
-        target_scope_id: selectedGroupId || "",
-        origin: "wizard",
-        source_name: effectiveSource,
-        conflict_policy: conflictPolicy,
-        allow_blank_overwrite: allowBlankOverwrite,
-        options: newGroupName.trim() ? { new_group: newGroupName.trim() } : {},
-      });
+      const created = await createImportJob(
+        tenant.id,
+        origin === "summary_only"
+          ? { entity_type: entityType, origin, source_name: "Document summary" }
+          : {
+              entity_type: entityType,
+              origin,
+              target_scope_id: selectedGroupId,
+              source_name: sourceName.trim() || files[0]?.name || "",
+              conflict_policy: conflictPolicy,
+              allow_blank_overwrite: allowBlankOverwrite,
+              options: newGroupName.trim() ? { new_group: newGroupName.trim() } : {},
+            },
+      );
+      if (origin === "summary_only") pendingSummary = created.id;
       for (const file of files) {
+        if (!active.current) return;
         await attachImportFile(tenant.id, created.id, file);
       }
+      if (!active.current) return;
+      if (origin === "summary_only") {
+        resetForNewImport();
+        setSummaryJobId(created.id);
+        pendingSummary = undefined;
+        return;
+      }
       const analyzed = await analyzeImportJob(tenant.id, created.id, { run_inline: true });
+      if (!active.current) return;
       syncJobState(analyzed);
       if (analyzed.status === "failed") {
         setError(analyzed.error_message || "File analysis failed.");
@@ -245,7 +294,15 @@ export function UniversalImportWizard({
       setError(messageOf(err));
       setStep(1);
     } finally {
-      setAnalyzing(false);
+      if (pendingSummary) {
+        // Only cancel this unfinished upload. Retention still governs the stored files.
+        await cancelImportJob(tenant.id, pendingSummary).catch(() => {
+          if (active.current) {
+            setError((message) => `${message} Could not cancel the unfinished upload.`);
+          }
+        });
+      }
+      setUploadMode(null);
       setBusy(false);
     }
   };
@@ -284,13 +341,14 @@ export function UniversalImportWizard({
     }
   };
 
-  const handleFilterChange = async (filter: string, uncertain: boolean) => {
-    if (!job) return;
-    setRowFilter(filter);
-    setUncertainOnly(uncertain);
+  const handleFilterChange = async (filter: string, uncertain: boolean, offset = 0) => {
+    if (!job || busy) return;
+    setError("");
     setBusy(true);
     try {
-      await loadRows(job.id, filter, uncertain);
+      await loadRows(job.id, filter, uncertain, offset);
+    } catch (err: unknown) {
+      setError(`Could not load staged rows. ${messageOf(err)}`);
     } finally {
       setBusy(false);
     }
@@ -303,7 +361,7 @@ export function UniversalImportWizard({
       await updateImportRow(tenant.id, job.id, rowId, body);
       const refreshed = await getImportJob(tenant.id, job.id);
       syncJobState(refreshed);
-      await loadRows(job.id, rowFilter, uncertainOnly);
+      await loadRows(job.id, rowFilter, uncertainOnly, rowOffset);
     } catch (err: unknown) {
       toast.error(messageOf(err));
     } finally {
@@ -413,19 +471,25 @@ export function UniversalImportWizard({
   const mappedColumns = (job?.mapping_config?.columns ?? []) as unknown as MappingColumnShape[];
   const summary = job?.summary_counts ?? {};
   const statusTone = job ? (JOB_STATUS_TONE[job.status] ?? "accent") : "accent";
+  const historyJob = job && job.id === initialJobId ? job : null;
 
   return (
     <section className="rp-imp" aria-label="Universal File Import Wizard">
       <header className="rp-imp-topbar">
         <div className="rp-imp-title-group">
-          <div className="rp-imp-emblem" aria-hidden="true">
-            <FileSpreadsheet size={18} strokeWidth={2} />
+          <div className="rp-imp-brand">
+            <BrandLogo />
           </div>
-          <div>
-            <h2>Document &amp; Data Import</h2>
-            <p className="rp-imp-subtitle">
-              Upload spreadsheets, PDFs, or contacts — review and import safely.
-            </p>
+          <div className="imp-title-block">
+            <h2>Intelligent Document Upload</h2>
+            <details className="imp-formats">
+              <summary>Supported formats</summary>
+              <ul className="imp-formats-list">
+                {SUPPORTED_FORMAT_CHIPS.map((label) => (
+                  <li key={label}>{label}</li>
+                ))}
+              </ul>
+            </details>
           </div>
         </div>
         <div className="rp-imp-topbar-right">
@@ -437,16 +501,7 @@ export function UniversalImportWizard({
               </span>
             </>
           ) : null}
-          {profiles.length > 0 ? (
-            <button
-              type="button"
-              className="rp-imp-btn-secondary"
-              aria-pressed={showTemplates}
-              onClick={() => setShowTemplates((v) => !v)}
-            >
-              {showTemplates ? "Back to Import" : `Templates (${profiles.length})`}
-            </button>
-          ) : null}
+          <ThemeToggle />
           {onClose ? (
             <button type="button" className="rp-imp-btn-secondary" onClick={onClose}>
               Close
@@ -455,26 +510,7 @@ export function UniversalImportWizard({
         </div>
       </header>
 
-      {showTemplates ? (
-        <div className="rp-imp-body">
-          <section className="rp-imp-card">
-            <div className="rp-imp-card-head">
-              <h3>Saved Mapping Templates</h3>
-              <button
-                type="button"
-                className="rp-imp-link"
-                onClick={() => setShowTemplates(false)}
-              >
-                Done
-              </button>
-            </div>
-            <div className="rp-imp-card-body">
-              <ImportProfilesTab profiles={profiles} loading={profilesLoading} />
-            </div>
-          </section>
-        </div>
-      ) : (
-        <>
+      <>
           <ol className="rp-imp-rail" aria-label="Import workflow progress">
             {STEPS.map((s) => (
               <li
@@ -488,15 +524,47 @@ export function UniversalImportWizard({
           </ol>
 
           <div className="rp-imp-body">
+            {step === 1 ? (
+              <p className="imp-compliance-note">
+                Business contacts only — do not upload patient information.
+              </p>
+            ) : null}
             {error ? (
               <div className="rp-imp-banner" data-tone="bad" role="alert">
                 {error}
               </div>
             ) : null}
 
-            {step === 1 ? (
+            {summaryJobId ? (
+              <>
+                <div className="rp-imp-actions">
+                  <button
+                    type="button"
+                    className="rp-imp-btn-secondary"
+                    onClick={() => setSummaryJobId(null)}
+                  >
+                    Clear summaries
+                  </button>
+                </div>
+                <ImportDocumentSummary tenantId={tenant.id} jobId={summaryJobId} />
+              </>
+            ) : historyJob && !busy && !historyJob.cancel_requested && historyJob.status !== "cancelled" ? (
+              <div className="rp-imp-actions">
+                <button
+                  type="button"
+                  className="rp-imp-btn-secondary"
+                  onClick={() => setSummaryJobId(historyJob.id)}
+                >
+                  Summarize uploaded files
+                </button>
+              </div>
+            ) : null}
+
+            {uploadMode === "summary_only" ? (
+              <p role="status">Uploading files for summaries only…</p>
+            ) : step === 1 ? (
               <ImportUploadStep
-                analyzing={analyzing}
+                analyzing={uploadMode === "wizard"}
                 entityType={entityType}
                 busy={busy}
                 files={files}
@@ -506,12 +574,18 @@ export function UniversalImportWizard({
                 newGroupName={newGroupName}
                 groups={groups}
                 profiles={profiles}
-                onFilesChange={setFiles}
+                onFilesChange={(selection) => {
+                  setJob(null);
+                  setSummaryJobId(null);
+                  setError("");
+                  setFiles(selection);
+                }}
                 onSourceNameChange={setSourceName}
                 onConflictPolicyChange={setConflictPolicy}
                 onGroupIdChange={setSelectedGroupId}
                 onNewGroupNameChange={setNewGroupName}
-                onUploadAndAnalyze={() => void startUploadAndAnalyze()}
+                onUploadAndAnalyze={() => void startUpload("wizard")}
+                onSummarizeOnly={() => void startUpload("summary_only")}
               />
             ) : null}
 
@@ -572,24 +646,31 @@ export function UniversalImportWizard({
                   <div className="rp-imp-card-head">
                     <h3>2. Staged Records Preview</h3>
                     <span className="rp-imp-muted">
-                      {rowsTotal} {rowsTotal === 1 ? "row" : "rows"} ready · no messages sent on
-                      import
+                      {rowsTotal} {rowsTotal === 1 ? "row" : "rows"} in this view · confirmation
+                      applies to the entire import
                     </span>
                   </div>
                   <div className="rp-imp-card-body">
                     <ImportPreviewGrid
                       rows={rows}
                       total={rowsTotal}
+                      offset={rowOffset}
+                      pageSize={REVIEW_PAGE_SIZE}
                       activeFilter={rowFilter}
                       uncertainOnly={uncertainOnly}
                       summaryCounts={summary}
                       busy={busy}
-                      onFilterChange={(c, u) => void handleFilterChange(c, u)}
+                      onFilterChange={(c, u, offset) => void handleFilterChange(c, u, offset)}
                       onUpdateRow={handleUpdateRow}
                     />
                   </div>
                 </section>
 
+                {(summary.potential_conflict ?? 0) > 0 && (
+                  <div className="rp-imp-banner" data-tone="warn">
+                    Rows marked “Needs decision” will be skipped unless you resolve them before confirming.
+                  </div>
+                )}
                 <div className="rp-imp-actions" style={{ justifyContent: "space-between" }}>
                   <div className="rp-imp-actions">
                     <button
@@ -644,6 +725,12 @@ export function UniversalImportWizard({
                   </div>
                 </div>
 
+                {(summary.skipped ?? 0) > 0 && (
+                  <div className="rp-imp-banner" data-tone="warn">
+                    Other rows skipped: {summary.skipped}. You may have chosen to skip them, left
+                    a decision unresolved, or had a match change after preview.
+                  </div>
+                )}
                 <section className="rp-imp-card">
                   <div className="rp-imp-card-head">
                     <h3>Import Summary ({job.status.replace(/_/g, " ")})</h3>
@@ -746,7 +833,8 @@ export function UniversalImportWizard({
                               </button>
                             )}
                             {canManage &&
-                            ["completed", "partial_success"].includes(job.status) &&
+                            (["completed", "partial_success"].includes(job.status) ||
+                              (job.status === "cancelled" && (job.summary_counts?.applied ?? 0) > 0)) &&
                             !rollbackPreview ? (
                               <button
                                 type="button"
@@ -794,8 +882,7 @@ export function UniversalImportWizard({
               </div>
             ) : null}
           </div>
-        </>
-      )}
+      </>
     </section>
   );
 }

@@ -108,8 +108,9 @@ class NoopDispatcher:
         self.dispatched.append(("analyze", tenant_id, job_id, False))
 
     async def dispatch_commit(
-        self, *, tenant_id: UUID, job_id: UUID, retry_only: bool = False
+        self, *, tenant_id: UUID, job_id: UUID, retry_only: bool = False, offset: int = 0
     ) -> None:
+        del offset
         self.dispatched.append(("commit", tenant_id, job_id, retry_only))
 
 
@@ -225,6 +226,19 @@ class MemoryImportRepository:
         self.jobs[job.id] = updated
         return updated
 
+    async def request_cancel(self, tenant_id: UUID, job_id: UUID) -> ImportJob | None:
+        job = await self.get_job(tenant_id, job_id)
+        if job is None:
+            return None
+        if job.status in ("completed", "failed", "cancelled", "rolled_back"):
+            return job
+        status = (
+            "cancelled"
+            if job.status in ("uploading", "ready_for_review", "queued", "processing")
+            else job.status
+        )
+        return await self.save_job(replace(job, cancel_requested=True, status=status))
+
     async def add_files(self, files: Sequence[ImportFileRecord]) -> None:
         for f in files:
             self.files.setdefault(f.job_id, []).append(f)
@@ -317,6 +331,10 @@ class MemoryImportRepository:
         for c in changes:
             self.changes.setdefault(c.job_id, []).append(c)
 
+    async def inserted_record_ids(self, tenant_id: UUID, job_id: UUID) -> set[str]:
+        changes = await self.list_changes(tenant_id, job_id, only_unreverted=True)
+        return {c.record_id for c in changes if c.operation == "insert"}
+
     async def list_changes(
         self, tenant_id: UUID, job_id: UUID, *, only_unreverted: bool = False
     ) -> list[RecordChange]:
@@ -358,13 +376,12 @@ class MemoryImportRepository:
                 existing.tenant_id == profile.tenant_id
                 and existing.entity_type == profile.entity_type
                 and existing.header_signature == profile.header_signature
-                and existing.name == profile.name
             ):
                 updated = replace(
-                    existing,
-                    mapping=profile.mapping,
+                    profile,
+                    id=existing.id,
+                    created_at=existing.created_at,
                     usage_count=existing.usage_count + 1,
-                    last_used_at=profile.last_used_at,
                 )
                 self.profiles[pid] = updated
                 return updated
@@ -392,6 +409,18 @@ class MemoryImportRepository:
                         keys.append(f.object_key)
                 self.rows[j.id] = [replace(r, raw_payload={}) for r in self.rows.get(j.id, [])]
         return keys
+
+    async def mark_expired_blobs_deleted(self, tenant_id: UUID, keys: Sequence[str]) -> None:
+        now = utcnow()
+        deleted = set(keys)
+        for job in self.jobs.values():
+            if job.tenant_id != tenant_id or not job.retention_expires_at:
+                continue
+            if job.retention_expires_at <= now:
+                self.files[job.id] = [
+                    replace(f, object_key="") if f.object_key in deleted else f
+                    for f in self.files.get(job.id, [])
+                ]
 
 
 class MemoryTargetAdapter:

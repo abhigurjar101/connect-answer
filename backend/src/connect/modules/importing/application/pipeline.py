@@ -17,6 +17,7 @@ from connect.modules.importing.application.ports import (
     SemanticMapperPort,
     TargetEntityPort,
     TargetRegistry,
+    WorkDispatcherPort,
     build_target_match_candidates,
 )
 from connect.modules.importing.domain.diff import classify_row, compute_safe_patch, summarize_rows
@@ -175,6 +176,7 @@ class ImportPipeline:
         semantic_mapper: SemanticMapperPort | None = None,
         ocr_extractor: DocumentExtractorPort | None = None,
         max_rows: int = 100_000,
+        dispatcher: WorkDispatcherPort | None = None,
     ) -> None:
         self._repo = repo
         self._store = store
@@ -184,12 +186,21 @@ class ImportPipeline:
         self._semantic_mapper = semantic_mapper
         self._ocr_extractor = ocr_extractor
         self._max_rows = max_rows
+        # With a dispatcher the worker applies one batch per delivery, so every batch commits
+        # on its own, progress becomes visible and cancellation takes effect between batches.
+        self._dispatcher = dispatcher
 
     async def run_analyze(self, tenant_id: UUID, job_id: UUID) -> ImportJob:
         job = await self._repo.get_job(tenant_id, job_id)
         if job is None:
             raise ValueError(f"import job {job_id} not found")
         now = utcnow()
+        if job.origin == "summary_only" or (
+            job.retention_expires_at and job.retention_expires_at <= now
+        ):
+            return job
+        if job.cancel_requested or job.status == "cancelled":
+            return await self._repo.save_job(replace(job, status="cancelled"))
         job = await self._repo.save_job(replace(job, status="scanning", started_at=now))
         files = await self._repo.list_files(tenant_id, job_id)
         if not files:
@@ -201,6 +212,7 @@ class ImportPipeline:
         available_fields = [*std_fields, *custom_fields]
 
         parsed_batches: list[tuple[ImportFileRecord, str, list[_TablePayload]]] = []
+        row_count = 0
 
         for file_rec in files:
             raw_bytes = await self._store.get(key=file_rec.object_key)
@@ -222,11 +234,17 @@ class ImportPipeline:
             file_sheets: list[dict[str, Any]] = []
             batch_tables: list[_TablePayload] = []
             for entry_name, entry_bytes, tables in parsed_entries:
-                if not tables and self._ocr_extractor is not None:
+                if not tables:
+                    if self._ocr_extractor is None:
+                        return await self._fail_job(
+                            job, "A scanned section requires OCR. No rows were staged."
+                        )
                     extracted = await self._ocr_extractor.extract(
                         filename=entry_name,
                         data=entry_bytes,
-                        mime_type=file_rec.mime_type,
+                        mime_type=file_rec.mime_type
+                        if entry_name == file_rec.original_filename
+                        else "",
                         fields=available_fields,
                     )
                     tables = [extracted.table]
@@ -235,6 +253,11 @@ class ImportPipeline:
                     uncertainties = {}
 
                 for tbl in tables:
+                    row_count += len(tbl.rows)
+                    if row_count > self._max_rows:
+                        return await self._fail_job(
+                            job, f"An import can hold at most {self._max_rows} rows. Split it."
+                        )
                     file_sheets.append(
                         {
                             "name": tbl.sheet_name or entry_name,
@@ -261,46 +284,58 @@ class ImportPipeline:
 
         job = await self._repo.save_job(replace(job, status="analyzing"))
 
-        # Use primary table for mapping profile resolution, supporting multi-file/multi-sheet.
+        # Resolve each distinct sheet layout independently: aliases on a later sheet
+        # can legitimately map to a field already used on the first one.
         from connect.modules.importing.domain.analyzer import ParsedTable
 
-        _, _, first_tables = parsed_batches[0]
-        first_sheet_name, first_headers, first_rows, _ = first_tables[0]
-        primary_table = ParsedTable(
-            sheet_name=first_sheet_name,
-            headers=first_headers,
-            rows=first_rows,
-            made_up_headers=False,
-        )
         saved_profiles = await self._repo.list_profiles(tenant_id, entity_type=job.entity_type)
-        resolution = await resolve_3_tier_mapping(
-            entity_type=job.entity_type,
-            table=primary_table,
-            available_fields=available_fields,
-            saved_profiles=saved_profiles,
-            source_name=job.source_name,
-            semantic_mapper=self._semantic_mapper,
-            auto_propose_custom_fields=bool(job.options.get("auto_custom_fields", True)),
-        )
-
-        # Infer date order across sample rows mapped to date fields.
+        columns: dict[str, ColumnMappingEntry] = {}
+        profile_ids: set[UUID | None] = set()
         date_samples: list[str] = []
-        date_indices = {
-            e.column_index
-            for e in resolution.entries
-            if e.proposed_custom_field and e.proposed_custom_field.data_type == "date"
-        }
-        for idx in date_indices:
-            date_samples.extend(r[idx] for r in first_rows[:40] if idx < len(r) and r[idx].strip())
+        for _, _, tables in parsed_batches:
+            for name, headers, cells, _ in tables:
+                if all(
+                    (prior := columns.get(normalize_header_token(h))) and prior.target_field
+                    for h in headers
+                ):
+                    continue
+                resolution = await resolve_3_tier_mapping(
+                    entity_type=job.entity_type,
+                    table=ParsedTable(
+                        sheet_name=name, headers=headers, rows=cells, made_up_headers=False
+                    ),
+                    available_fields=available_fields,
+                    saved_profiles=saved_profiles,
+                    source_name=job.source_name,
+                    semantic_mapper=self._semantic_mapper,
+                    auto_propose_custom_fields=bool(job.options.get("auto_custom_fields", True)),
+                )
+                profile_ids.add(resolution.matched_profile_id)
+                for entry in resolution.entries:
+                    key = normalize_header_token(entry.source_header)
+                    existing = columns.get(key)
+                    if existing and existing.target_field:
+                        continue
+                    index = existing.column_index if existing else len(columns)
+                    columns[key] = replace(entry, column_index=index)
+                    if (
+                        entry.proposed_custom_field
+                        and entry.proposed_custom_field.data_type == "date"
+                    ):
+                        idx = entry.column_index
+                        date_samples.extend(
+                            r[idx] for r in cells[:40] if idx < len(r) and r[idx].strip()
+                        )
         date_order = infer_date_order(date_samples)
 
-        proposals = list(resolution.proposed_custom_fields)
+        entries = list(columns.values())
+        proposals = [e.proposed_custom_field for e in entries if e.proposed_custom_field]
+        if len({p.field_key for p in proposals}) != len(proposals):
+            return await self._fail_job(
+                job, "Distinct columns share a custom field key. Rename one."
+            )
         catalog = build_target_catalog(std_fields, custom_fields, proposals)
-        header_to_target = {
-            normalize_header_token(e.source_header): e.target_field
-            for e in resolution.entries
-            if e.target_field
-        }
+        header_to_target = {key: e.target_field for key, e in columns.items() if e.target_field}
 
         staged_rows: list[ImportRow] = []
         for file_rec, _, tables in parsed_batches:
@@ -309,8 +344,6 @@ class ImportPipeline:
                     header_to_target.get(normalize_header_token(h), "") for h in tbl_headers
                 ]
                 for row_idx, raw_cells in enumerate(tbl_rows, start=1):
-                    if len(staged_rows) >= self._max_rows:
-                        break
                     raw_payload: dict[str, str] = {}
                     for col_i, header_name in enumerate(tbl_headers):
                         raw_payload[header_name] = (
@@ -360,8 +393,8 @@ class ImportPipeline:
         await self._repo.replace_rows(tenant_id, job_id, classified)
 
         mapping_config = _serialize_mapping_config(
-            headers=first_headers,
-            entries=resolution.entries,
+            headers=[e.source_header for e in entries],
+            entries=entries,
             proposals=proposals,
             date_order=date_order,
         )
@@ -372,7 +405,7 @@ class ImportPipeline:
                 status="ready_for_review",
                 mapping_config=mapping_config,
                 summary_counts=summary,
-                mapping_profile_id=resolution.matched_profile_id,
+                mapping_profile_id=next(iter(profile_ids)) if len(profile_ids) == 1 else None,
             )
         )
         await self._repo.add_audit(
@@ -500,34 +533,42 @@ class ImportPipeline:
         return classified
 
     async def run_commit(
-        self, tenant_id: UUID, job_id: UUID, *, retry_only: bool = False
+        self, tenant_id: UUID, job_id: UUID, *, retry_only: bool = False, offset: int = 0
     ) -> ImportJob:
         job = await self._repo.get_job(tenant_id, job_id)
         if job is None:
             raise ValueError(f"import job {job_id} not found")
-        if job.cancel_requested:
+        if job.origin == "summary_only" or (
+            job.retention_expires_at and job.retention_expires_at <= utcnow()
+        ):
+            return job
+        if job.cancel_requested or job.status == "cancelled":
             return await self._repo.save_job(replace(job, status="cancelled"))
+        if job.status in ("completed", "partial_success", "rolled_back", "failed"):
+            return job  # A late duplicate delivery after the work finished.
 
-        job = await self._repo.save_job(replace(job, status="processing", started_at=utcnow()))
+        first_delivery = job.status != "processing"
+        if first_delivery:
+            job = await self._repo.save_job(replace(job, status="processing", started_at=utcnow()))
         adapter = self._targets.get(job.entity_type)
-
-        # Provision approved custom fields atomically before writing rows.
         proposals = parse_proposals(job.mapping_config)
-        specs = [
-            CustomFieldSpec(
-                field_key=p.field_key,
-                display_label=p.display_label,
-                data_type=p.data_type,
-                created_by_job_id=job.id,
-            )
-            for p in proposals
-            if p.approved and not p.remap_to
-        ]
-        if specs:
-            await adapter.provision_custom_fields(tenant_id, specs)
+        if first_delivery:
+            # Provision approved custom fields atomically before writing rows.
+            specs = [
+                CustomFieldSpec(
+                    field_key=p.field_key,
+                    display_label=p.display_label,
+                    data_type=p.data_type,
+                    created_by_job_id=job.id,
+                )
+                for p in proposals
+                if p.approved and not p.remap_to
+            ]
+            if specs:
+                await adapter.provision_custom_fields(tenant_id, specs)
 
-        # Save confirmed mapping profile for future structure reuse (FR 5).
-        await self._persist_confirmed_profile(job)
+            # Save confirmed mapping profile for future structure reuse (FR 5).
+            await self._persist_confirmed_profile(job)
 
         all_rows = await self._repo.list_all_rows(tenant_id, job_id)
         target_status = "failed" if retry_only else "pending"
@@ -540,7 +581,10 @@ class ImportPipeline:
         ]
 
         protected = adapter.get_protected_field_keys()
-        for start in range(0, len(actionable), COMMIT_CHUNK_SIZE):
+        # Earlier batches of this job are already committed; they must not match later rows.
+        inserted_by_job = await self._repo.inserted_record_ids(tenant_id, job_id)
+        start = offset
+        while start < len(actionable):
             latest = await self._repo.get_job(tenant_id, job_id)
             if latest is not None and latest.cancel_requested:
                 job = await self._repo.save_job(replace(latest, status="cancelled"))
@@ -571,6 +615,7 @@ class ImportPipeline:
                     job=job,
                     candidates=fresh_candidates,
                     protected=protected,
+                    inserted_by_job=inserted_by_job,
                 )
                 if op is None:
                     skipped_updates.append((row.id, "skipped", ""))
@@ -580,6 +625,11 @@ class ImportPipeline:
             if skipped_updates:
                 await self._repo.update_rows_apply_status(tenant_id, skipped_updates)
             if not ops:
+                if self._dispatcher is not None:
+                    return await self._checkpoint(
+                        job, proposals, retry_only, start, len(actionable) > len(chunk)
+                    )
+                start += COMMIT_CHUNK_SIZE
                 continue
 
             outcomes = await adapter.apply_batch(
@@ -590,6 +640,8 @@ class ImportPipeline:
             change_records: list[RecordChange] = []
             for outcome in outcomes:
                 if outcome.ok:
+                    if outcome.operation == "insert":
+                        inserted_by_job.add(outcome.record_id)
                     status_updates.append((outcome.import_row_id, "applied", ""))
                     change_records.append(
                         RecordChange(
@@ -612,7 +664,44 @@ class ImportPipeline:
             await self._repo.update_rows_apply_status(tenant_id, status_updates)
             if change_records:
                 await self._repo.add_changes(change_records)
+            if self._dispatcher is not None:
+                # A failed retry stays in the same state, so the next delivery must skip it.
+                repeated = sum(1 for _, status, _ in status_updates if status == target_status)
+                return await self._checkpoint(
+                    job,
+                    proposals,
+                    retry_only,
+                    start + repeated,
+                    start + len(chunk) < len(actionable),
+                )
+            start += COMMIT_CHUNK_SIZE
 
+        return await self._finish(job, proposals, retry_only)
+
+    async def _checkpoint(
+        self,
+        job: ImportJob,
+        proposals: Sequence[CustomFieldProposal],
+        retry_only: bool,
+        next_offset: int,
+        more: bool,
+    ) -> ImportJob:
+        """Commit this batch with its progress and either queue the next one or finish."""
+        if not more or self._dispatcher is None:
+            return await self._finish(job, proposals, retry_only)
+        rows = await self._repo.list_all_rows(job.tenant_id, job.id)
+        saved = await self._repo.save_job(
+            replace(job, summary_counts=summarize_rows(rows, proposals))
+        )
+        await self._dispatcher.dispatch_commit(
+            tenant_id=job.tenant_id, job_id=job.id, retry_only=retry_only, offset=next_offset
+        )
+        return saved
+
+    async def _finish(
+        self, job: ImportJob, proposals: Sequence[CustomFieldProposal], retry_only: bool
+    ) -> ImportJob:
+        tenant_id, job_id = job.tenant_id, job.id
         refreshed_rows = await self._repo.list_all_rows(tenant_id, job_id)
         summary = summarize_rows(refreshed_rows, proposals)
         final_status = "partial_success" if summary.get("failed", 0) > 0 else "completed"
@@ -644,58 +733,64 @@ class ImportPipeline:
         job: ImportJob,
         candidates: Sequence[Any],
         protected: frozenset[str],
+        inserted_by_job: set[str],
     ) -> ResolvedRowOp | None:
         merged_payload = {**row.normalized_payload, **row.user_resolution.field_overrides}
-        matched = build_target_match_candidates(row.identity_keys, merged_payload, candidates)
-
-        # User explicitly resolved an uncertain conflict.
-        if row.user_resolution.action == "create_new":
-            std_fields, custom_fields = _split_custom_fields(merged_payload)
-            return ResolvedRowOp(
-                import_row_id=row.id,
-                operation="insert",
-                target_record_id="",
-                payload=std_fields,
-                custom_fields=custom_fields,
-                raw_payload=row.raw_payload,
-                options=job.options,
-            )
-
-        target_id = row.user_resolution.target_record_id or (
-            matched.record.record_id if matched else ""
+        matched = build_target_match_candidates(
+            row.identity_keys, merged_payload, candidates, inserted_by_job=inserted_by_job
         )
+
+        action = row.user_resolution.action
         if matched is not None and matched.record.is_stopped:
             return None
 
-        if matched is not None and target_id:
+        # A reviewed update must not turn into an insert or follow a different match.
+        if action == "merge" or (not action and row.matched_record_id):
+            target_id = row.user_resolution.target_record_id or row.matched_record_id
+            if matched is None or matched.record.record_id != target_id:
+                return None
+
+        classification = row.classification
+        if not action:
+            if row.classification == "potential_conflict":
+                return None
+            # A new match can appear between preview and the locked read. Apply the
+            # same skip, manual-review and uncertainty rules as during preview.
+            decision = classify_row(
+                normalized_payload=merged_payload,
+                validation_errors=row.validation_errors,
+                uncertainties=row.extraction_uncertainties,
+                intra_batch_duplicate=False,
+                candidate=matched,
+                policy=job.conflict_policy,
+                allow_blank_overwrite=job.allow_blank_overwrite,
+                protected_fields=protected,
+            )
+            classification = decision.classification
+            if classification not in ("new", "enrich", "update"):
+                return None
+
+        if matched is not None and action != "create_new":
             patch, _ = compute_safe_patch(
                 merged_payload,
                 matched.record,
-                policy=(
-                    "update_existing"
-                    if row.user_resolution.action == "merge"
-                    else job.conflict_policy
-                ),
+                policy="update_existing" if action == "merge" else job.conflict_policy,
                 allow_blank_overwrite=job.allow_blank_overwrite,
                 protected_fields=protected,
             )
             if not patch:
                 return None
             std_patch, custom_patch = _split_custom_fields(patch)
-            op_kind = "update" if row.classification == "update" else "enrich"
+            op_kind = "update" if classification == "update" or action == "merge" else "enrich"
             return ResolvedRowOp(
                 import_row_id=row.id,
                 operation=op_kind,
-                target_record_id=target_id,
+                target_record_id=matched.record.record_id,
                 payload=std_patch,
                 custom_fields=custom_patch,
                 raw_payload=row.raw_payload,
                 options=job.options,
             )
-
-        # Unresolved uncertain matches are never silently inserted unless user confirmed.
-        if row.classification == "potential_conflict" and row.user_resolution.action == "":
-            return None
 
         std_fields, custom_fields = _split_custom_fields(merged_payload)
         return ResolvedRowOp(

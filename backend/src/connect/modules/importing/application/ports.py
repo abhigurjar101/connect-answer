@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from uuid import UUID
@@ -22,6 +22,7 @@ from connect.modules.importing.domain.models import (
     MappingProfile,
     RecordChange,
 )
+from connect.modules.importing.domain.summary import DocumentSummary
 from connect.modules.importing.domain.target import (
     CustomFieldSpec,
     EntityMatchQuery,
@@ -144,6 +145,18 @@ class DocumentExtractorPort(Protocol):
     ) -> ExtractedDocumentResult: ...
 
 
+class DocumentSummarizerPort(Protocol):
+    """Reads one uploaded file in any supported format and says what it contains."""
+
+    async def summarize(
+        self,
+        *,
+        filename: str,
+        data: bytes,
+        mime_type: str,
+    ) -> DocumentSummary: ...
+
+
 class SemanticMapperPort(Protocol):
     """Selective AI semantic column mapper on sanitized column profiles."""
 
@@ -162,7 +175,7 @@ class WorkDispatcherPort(Protocol):
     async def dispatch_analyze(self, *, tenant_id: UUID, job_id: UUID) -> None: ...
 
     async def dispatch_commit(
-        self, *, tenant_id: UUID, job_id: UUID, retry_only: bool = False
+        self, *, tenant_id: UUID, job_id: UUID, retry_only: bool = False, offset: int = 0
     ) -> None: ...
 
 
@@ -184,6 +197,10 @@ class ImportRepository(Protocol):
     async def save_job(
         self, job: ImportJob, *, expected_token: UUID | None = None
     ) -> ImportJob: ...
+
+    async def request_cancel(self, tenant_id: UUID, job_id: UUID) -> ImportJob | None:
+        """Lock the job, then record the cancellation against its latest committed state."""
+        ...
 
     async def add_files(self, files: Sequence[ImportFileRecord]) -> None: ...
 
@@ -229,6 +246,8 @@ class ImportRepository(Protocol):
 
     async def add_changes(self, changes: Sequence[RecordChange]) -> None: ...
 
+    async def inserted_record_ids(self, tenant_id: UUID, job_id: UUID) -> set[str]: ...
+
     async def list_changes(
         self, tenant_id: UUID, job_id: UUID, *, only_unreverted: bool = False
     ) -> list[RecordChange]: ...
@@ -248,7 +267,11 @@ class ImportRepository(Protocol):
     async def acquire_identity_locks(self, tenant_id: UUID, lock_keys: Sequence[str]) -> None: ...
 
     async def purge_expired_raw_data(self, tenant_id: UUID) -> list[str]:
-        """Clears raw payloads on expired jobs and returns object keys to delete."""
+        """Clear expired raw payloads and retain pending object keys until acknowledged."""
+        ...
+
+    async def mark_expired_blobs_deleted(self, tenant_id: UUID, keys: Sequence[str]) -> None:
+        """Clear only the expired file keys successfully deleted from storage."""
         ...
 
 
@@ -256,6 +279,8 @@ def build_target_match_candidates(
     incoming_keys: dict[str, str],
     incoming_payload: dict[str, str],
     candidates: Sequence[TargetRecord],
+    *,
+    inserted_by_job: Set[str] = frozenset(),
 ) -> MatchCandidate | None:
     """Resolve strongest deterministic match candidate for one row."""
     from connect.modules.importing.domain.matching import (
@@ -283,6 +308,10 @@ def build_target_match_candidates(
         if comp_np and rec_keys.get("composite_name_phone") == comp_np:
             return MatchCandidate(record=record, method="composite", confidence=0.94)
 
+        # Earlier chunks were part of the same preview. They must not introduce
+        # fuzzy conflicts solely because of batch size. Keep identity and stop checks.
+        if record.record_id in inserted_by_job and not record.is_stopped:
+            continue
         sim = fuzzy_record_similarity(incoming_payload, record.fields)
         if 0.72 <= sim < 0.92 and (best_fuzzy is None or sim > best_fuzzy.confidence):
             best_fuzzy = MatchCandidate(record=record, method="ai_fuzzy", confidence=round(sim, 3))
@@ -294,6 +323,7 @@ __all__ = [
     "ColumnMappingEntry",
     "CustomFieldProposal",
     "DocumentExtractorPort",
+    "DocumentSummarizerPort",
     "ExtractedDocumentResult",
     "FileParserPort",
     "ImportObjectStore",

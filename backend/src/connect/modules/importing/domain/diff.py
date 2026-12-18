@@ -212,4 +212,6 @@ def summarize_rows(
             counts["applied"] += 1
         elif row.apply_status == "failed":
             counts["failed"] += 1
+        elif row.apply_status == "skipped" and row.classification != "skipped":
+            counts["skipped"] += 1
     return counts

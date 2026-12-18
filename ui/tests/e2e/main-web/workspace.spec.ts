@@ -25,21 +25,21 @@ test("an unknown visitor is sent through the BFF sign-in with return_to", async 
   await expect(page).toHaveURL(/\/bff\/login\?return_to=%2Fapp%2Fusers$/);
 });
 
-test("the login page answers Hydra's challenge, with a workspace picker on 409", async ({ page }) => {
+test("the login page answers Hydra's challenge with the selected organization", async ({ page }) => {
   const posted: unknown[] = [];
   await stubApi(page, { "/bff/session": 401 });
   await page.route("**/bff/hydra/login", async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     posted.push(body);
-    if (!body.tenant_key) {
+    if (!body.organization) {
       await route.fulfill({
-        status: 409,
+        status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          error: { code: "choose_tenant", message: "choose" },
-          tenants: [
-            { key: "acme", name: "Acme DME" },
-            { key: "birch", name: "Birch Sleep" },
+          choose_organization: true,
+          organizations: [
+            { code: "CA-ACME0001", name: "Acme DME" },
+            { code: "CA-BIRCH001", name: "Birch Sleep" },
           ],
         }),
       });
@@ -53,16 +53,18 @@ test("the login page answers Hydra's challenge, with a workspace picker on 409",
   });
 
   await page.goto(`/login?login_challenge=${"c".repeat(2000)}`);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("Enter your business email.")).toBeVisible();
 
   await page.getByLabel("Business email").fill("owner@example.test");
   await page.getByLabel("Password", { exact: true }).fill("not the password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByLabel("Workspace").selectOption("birch");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Organization", { exact: true }).selectOption({ label: "Birch Sleep" });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("That email and password don't match. Try again.")).toBeVisible();
-  expect(posted[1]).toMatchObject({ tenant_key: "birch", email: "owner@example.test" });
+  expect(posted).toHaveLength(2);
+  expect(posted[0]).toMatchObject({ organization: "", email: "owner@example.test" });
+  expect(posted[1]).toMatchObject({ organization: "CA-BIRCH001", email: "owner@example.test" });
 });
 
 test("a failed sign-in shows a generic message instead of looping", async ({ page }) => {

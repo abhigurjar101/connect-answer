@@ -120780,6 +120780,74 @@
         }
       }
     },
+    "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/files/{file_id}/summary": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Summarize Import File",
+        "description": "Read one uploaded file, in any supported format, and say what the document contains.\n\nWorks before or without analysis, so a narrative document that holds no table can still be\nunderstood. The summary is computed for this request and not stored.",
+        "operationId": "summarize_import_file_api_v1_tenants__tenant_id__imports_jobs__job_id__files__file_id__summary_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "File Id"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSummaryModel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": {
+          "code": "importing.see",
+          "level": "read"
+        }
+      }
+    },
     "/api/v1/tenants/{tenant_id}/imports/jobs/{job_id}/analyze": {
       "post": {
         "tags": [
@@ -170201,6 +170269,109 @@
           "reason"
         ],
         "title": "DocumentSuggestionModel"
+      },
+      "DocumentSummaryModel": {
+        "properties": {
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "File Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "document_type": {
+            "type": "string",
+            "title": "Document Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "overview": {
+            "type": "string",
+            "title": "Overview"
+          },
+          "key_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Key Points"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SummarySectionModel"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "entities": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Entities"
+          },
+          "action_items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Action Items"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "text_source": {
+            "type": "string",
+            "title": "Text Source"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "characters_read": {
+            "type": "integer",
+            "title": "Characters Read"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "filename",
+          "document_type",
+          "title",
+          "overview",
+          "key_points",
+          "sections",
+          "entities",
+          "action_items",
+          "warnings",
+          "source",
+          "text_source",
+          "model",
+          "characters_read",
+          "truncated"
+        ],
+        "title": "DocumentSummaryModel",
+        "description": "What one uploaded file says. `source` is `ai` or `extractive` (a plain extract used when\nno AI answer was available)."
       },
       "DocumentUploadBody": {
         "properties": {
@@ -239149,6 +239320,24 @@
           "sent"
         ],
         "title": "SummaryResponse"
+      },
+      "SummarySectionModel": {
+        "properties": {
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heading",
+          "summary"
+        ],
+        "title": "SummarySectionModel"
       },
       "SupportAccessAsk": {
         "properties": {

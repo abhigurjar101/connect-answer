@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "backend" / "src"))
 from connect.composition.importing.wiring import build_document_reader  # noqa: E402
 from connect.hosts.api.errors import install_error_handlers  # noqa: E402
 from connect.integrations.llm.azure.client import AzureOpenAiLanguageModel  # noqa: E402
+from connect.integrations.llm.groq.client import GroqLanguageModel  # noqa: E402
 from connect.integrations.llm.vision import (  # noqa: E402
     AnthropicVisionLanguageModel,
     GeminiVisionLanguageModel,
@@ -41,6 +42,7 @@ from connect.modules.importing.application.coordinator import ImportCoordinator 
 from connect.modules.importing.application.pipeline import ImportPipeline  # noqa: E402
 from connect.modules.importing.application.ports import TargetRegistry  # noqa: E402
 from connect.modules.importing.application.rollback import RollbackService  # noqa: E402
+from connect.modules.importing.application.summaries import DocumentSummaryService  # noqa: E402
 from connect.modules.importing.domain.models import (  # noqa: E402
     ImportFileRecord,
     ImportJob,
@@ -48,6 +50,9 @@ from connect.modules.importing.domain.models import (  # noqa: E402
     MappingProfile,
     RecordChange,
     SheetInfo,
+)
+from connect.modules.importing.infrastructure.document_summarizer import (  # noqa: E402
+    LlmDocumentSummarizer,
 )
 from connect.modules.importing.infrastructure.llm_mapper import LlmSemanticMapper  # noqa: E402
 from connect.modules.importing.infrastructure.ocr_extractor import OcrDocumentExtractor  # noqa: E402
@@ -90,6 +95,13 @@ class _LocalDevSession:
 
 
 def _select_vision_model(settings: Settings) -> tuple[LanguageModel | None, str]:
+    if settings.groq_api_key:
+        groq = GroqLanguageModel(
+            api_key=settings.groq_api_key,
+            model=settings.groq_vision_model,
+            base_url=settings.groq_base_url,
+        )
+        return groq, f"GroqCloud ({settings.groq_vision_model})"
     azure = AzureOpenAiLanguageModel(
         endpoint=settings.azure_openai_endpoint,
         api_key=settings.azure_openai_api_key,
@@ -119,7 +131,7 @@ def _select_vision_model(settings: Settings) -> tuple[LanguageModel | None, str]
     )
     if ollama.configured:
         return ollama, f"Ollama ({ollama.resolve_model()})"
-    return None, "Local Apple Vision Spatial + Entity Extractor"
+    return None, "none"
 
 
 def _seed_demo_state(repo: MemoryImportRepository, adapter: MemoryTargetAdapter) -> None:
@@ -335,6 +347,21 @@ def create_app() -> FastAPI:
     vision_model, model_label = _select_vision_model(settings)
     ocr_extractor = OcrDocumentExtractor(reader=reader, model=vision_model)
     semantic_mapper = LlmSemanticMapper(vision_model)
+    text_model: LanguageModel | None = vision_model
+    if settings.groq_api_key:
+        text_model = GroqLanguageModel(
+            api_key=settings.groq_api_key,
+            model=settings.groq_model,
+            base_url=settings.groq_base_url,
+        )
+    summaries = DocumentSummaryService(
+        repo=repo,
+        store=store,
+        scanner=scanner,
+        summarizer=LlmDocumentSummarizer(
+            text_model=text_model, vision_model=vision_model, reader=reader
+        ),
+    )
     targets = TargetRegistry([adapter])
     dispatcher = NoopDispatcher()
     pipeline = ImportPipeline(
@@ -386,6 +413,7 @@ def create_app() -> FastAPI:
             coordinator=coordinator,
             targets=targets,
             max_file_bytes=settings.import_max_file_bytes,
+            summaries=summaries,
         )
 
     app.dependency_overrides[get_importing] = override_importing

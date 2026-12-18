@@ -15,11 +15,13 @@ import {
   listMappingProfilesApiV1TenantsTenantIdImportsProfilesGet,
   retryImportJobApiV1TenantsTenantIdImportsJobsJobIdRetryPost,
   rollbackImportJobApiV1TenantsTenantIdImportsJobsJobIdRollbackPost,
+  summarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPost,
   updateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatch,
   updateImportRowApiV1TenantsTenantIdImportsJobsJobIdRowsRowIdPatch,
   type AnalyzeImportBody,
   type ConfirmImportBody,
   type CreateImportJobBody,
+  type DocumentSummaryModel,
   type FieldDefinitionModel,
   type ImportChangeModel,
   type ImportChangesResponse,
@@ -41,6 +43,7 @@ import {
 import { api, saveBlob } from "../../lib/api";
 
 export type {
+  DocumentSummaryModel,
   FieldDefinitionModel,
   ImportChangeModel,
   ImportFileModel,
@@ -54,7 +57,7 @@ export type {
 };
 
 export const SUPPORTED_IMPORT_ACCEPT =
-  ".csv,.tsv,.tab,.txt,.xlsx,.xlsm,.xls,.ods,.json,.jsonl,.ndjson,.xml,.vcf,.docx,.pdf,.html,.htm,.png,.jpg,.jpeg,.webp,.tiff,.tif,.zip";
+  ".csv,.tsv,.tab,.txt,.xlsx,.xlsm,.xls,.ods,.json,.jsonl,.ndjson,.xml,.vcf,.docx,.pdf,.html,.htm,.rtf,.md,.png,.jpg,.jpeg,.webp,.tiff,.tif,.bmp,.gif,.zip";
 
 export interface MappingColumnShape {
   column_index: number;
@@ -134,6 +137,17 @@ export async function attachImportFile(
 
 export const listImportFiles = (tenantId: string, jobId: string): Promise<ImportFilesResponse> =>
   listImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGet(tenantId, jobId);
+
+export const summarizeImportFile = (
+  tenantId: string,
+  jobId: string,
+  fileId: string,
+): Promise<DocumentSummaryModel> =>
+  summarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPost(
+    tenantId,
+    jobId,
+    fileId,
+  );
 
 export const analyzeImportJob = (
   tenantId: string,

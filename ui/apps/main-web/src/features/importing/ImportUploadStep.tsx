@@ -1,4 +1,4 @@
-import { FileSpreadsheet, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { FileSpreadsheet, Trash2, Upload } from "lucide-react";
 import { useState, type DragEvent } from "react";
 
 import type { Group } from "../sam/api";
@@ -22,6 +22,7 @@ interface ImportUploadStepProps {
   onGroupIdChange: (value: string) => void;
   onNewGroupNameChange: (value: string) => void;
   onUploadAndAnalyze: () => void;
+  onSummarizeOnly: () => void;
 }
 
 const POLICY_HELP: Record<string, string> = {
@@ -30,19 +31,6 @@ const POLICY_HELP: Record<string, string> = {
   update_existing: "Overwrites matching fields (opt-out statuses always remain locked).",
   manual_review: "Holds duplicate matches for review before importing.",
 };
-
-function mergeFiles(existing: File[], incoming: File[]): File[] {
-  const seen = new Set(existing.map((f) => `${f.name}:${f.size}`));
-  const next = [...existing];
-  for (const file of incoming) {
-    const key = `${file.name}:${file.size}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      next.push(file);
-    }
-  }
-  return next;
-}
 
 export function ImportUploadStep({
   analyzing,
@@ -54,20 +42,21 @@ export function ImportUploadStep({
   selectedGroupId,
   newGroupName,
   groups,
-  profiles,
+  profiles: _profiles,
   onFilesChange,
   onSourceNameChange,
   onConflictPolicyChange,
   onGroupIdChange,
   onNewGroupNameChange,
   onUploadAndAnalyze,
+  onSummarizeOnly,
 }: ImportUploadStepProps) {
   const [dragging, setDragging] = useState(false);
 
   const handleDragOver = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!dragging) setDragging(true);
+    if (!busy && !dragging) setDragging(true);
   };
 
   const handleDragLeave = (e: DragEvent<HTMLLabelElement>) => {
@@ -80,9 +69,10 @@ export function ImportUploadStep({
     e.preventDefault();
     e.stopPropagation();
     setDragging(false);
+    if (busy) return;
     const dropped = Array.from(e.dataTransfer.files ?? []);
     if (dropped.length > 0) {
-      onFilesChange(mergeFiles(files, dropped));
+      onFilesChange([...files, ...dropped]);
     }
   };
 
@@ -107,17 +97,6 @@ export function ImportUploadStep({
 
   return (
     <section className="rp-imp-card" aria-label="Upload documents">
-      <div className="rp-imp-card-head">
-        <h3>1. Select Document</h3>
-        {profiles.length > 0 ? (
-          <span className="rp-imp-badge" data-tone="good">
-            {profiles.length} saved template{profiles.length === 1 ? "" : "s"}
-          </span>
-        ) : (
-          <span className="rp-imp-muted">Up to 50 MB per file</span>
-        )}
-      </div>
-
       <div className="rp-imp-card-body">
         <label
           className="rp-imp-dropzone"
@@ -129,18 +108,16 @@ export function ImportUploadStep({
           onDrop={handleDrop}
         >
           <Upload size={20} strokeWidth={1.75} color="#004891" />
-          <strong>{dragging ? "Drop files to add them" : "Select or drop files"}</strong>
-          <span className="rp-imp-muted">
-            CSV, Excel, ODS, JSON, XML, vCard, Word, PDF, Images, or ZIP
-          </span>
+          <strong>{dragging ? "Drop" : "Drop files"}</strong>
           <input
             type="file"
             multiple
+            disabled={busy}
             accept={SUPPORTED_IMPORT_ACCEPT}
             aria-label="Choose import files"
             onChange={(e) => {
               const chosen = Array.from(e.target.files ?? []);
-              if (chosen.length > 0) onFilesChange(mergeFiles(files, chosen));
+              if (chosen.length > 0) onFilesChange([...files, ...chosen]);
               e.target.value = "";
             }}
           />
@@ -177,6 +154,7 @@ export function ImportUploadStep({
                         type="button"
                         className="rp-imp-link"
                         aria-label={`Remove ${file.name}`}
+                        disabled={busy}
                         onClick={() => onFilesChange(files.filter((_, i) => i !== idx))}
                       >
                         <Trash2 size={14} />
@@ -189,6 +167,19 @@ export function ImportUploadStep({
           </div>
         ) : null}
 
+        <div className="rp-imp-actions" style={{ justifyContent: "flex-end" }}>
+          <button
+            type="button"
+            className="rp-imp-btn-secondary"
+            disabled={busy || files.length === 0}
+            onClick={onSummarizeOnly}
+          >
+            Summarize only
+          </button>
+        </div>
+
+        <details className="imp-options">
+          <summary>Options</summary>
         <div className="rp-imp-split">
           <div className="rp-imp-field">
             <label htmlFor="imp-source">Source / list name (optional)</label>
@@ -197,7 +188,7 @@ export function ImportUploadStep({
               className="rp-imp-input"
               value={sourceName}
               maxLength={120}
-              placeholder="e.g. Clinic Referral List Q4"
+              placeholder="e.g. Trade Show Q4"
               onChange={(e) => onSourceNameChange(e.target.value)}
             />
           </div>
@@ -252,18 +243,9 @@ export function ImportUploadStep({
             ) : null}
           </div>
         ) : null}
+        </details>
 
-        <div
-          className="rp-imp-actions"
-          style={{ justifyContent: "space-between", paddingTop: "4px" }}
-        >
-          <span
-            className="rp-imp-muted"
-            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-          >
-            <ShieldCheck size={14} color="#059669" />
-            Protected opt-out / stopped records stay locked.
-          </span>
+        <div className="rp-imp-actions" style={{ justifyContent: "flex-end", paddingTop: "4px" }}>
           <button
             type="button"
             className="rp-imp-btn-primary"

@@ -21,6 +21,7 @@ from connect.modules.importing.api.schemas import (
     AttachFileBase64Body,
     ConfirmImportBody,
     CreateImportJobBody,
+    DocumentSummaryModel,
     FieldDefinitionModel,
     ImportChangeModel,
     ImportChangesResponse,
@@ -41,7 +42,11 @@ from connect.modules.importing.api.schemas import (
 )
 from connect.modules.importing.application.pipeline import parse_proposals
 from connect.modules.importing.domain.models import CONFLICT_POLICIES, ConflictPolicy
-from connect.platform.common.errors import PermissionDeniedError, ValidationError
+from connect.platform.common.errors import (
+    PermissionDeniedError,
+    ServiceUnavailableError,
+    ValidationError,
+)
 
 router = APIRouter(prefix="/tenants/{tenant_id}/imports", tags=["imports"])
 
@@ -174,6 +179,29 @@ async def list_import_files(job_id: UUID, client: Client) -> ImportFilesResponse
     """List uploaded files attached to a staged import job."""
     files = await client.coordinator.list_files(client.tenant_id, job_id)
     return ImportFilesResponse(files=[ImportFileModel.of(f) for f in files])
+
+
+@router.post("/jobs/{job_id}/files/{file_id}/summary", **SEE)
+async def summarize_import_file(
+    job_id: UUID,
+    file_id: UUID,
+    client: Client,
+    response: Response,
+) -> DocumentSummaryModel:
+    """Read one uploaded file, in any supported format, and say what the document contains.
+
+    Works before or without analysis, so a narrative document that holds no table can still be
+    understood. The summary is computed for this request and not stored."""
+    if client.summaries is None:
+        raise ServiceUnavailableError("document summaries are not configured")
+    response.headers["Cache-Control"] = "private, no-store"
+    summary = await client.summaries.summarize_file(
+        tenant_id=client.tenant_id,
+        job_id=job_id,
+        file_id=file_id,
+        actor_id=client.user_id,
+    )
+    return DocumentSummaryModel.of(file_id, summary)
 
 
 @router.post("/jobs/{job_id}/analyze", **CHANGE)

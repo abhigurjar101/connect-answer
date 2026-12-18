@@ -26,7 +26,15 @@ def _cell(value: object) -> str:
 
 def decode_bytes(data: bytes) -> tuple[str, str]:
     """Detect BOM/encoding cleanly across UTF-8, UTF-16, and Windows-1252/Latin-1."""
-    for encoding in ("utf-8-sig", "utf-16", "utf-8"):
+    # Without a BOM, arbitrary even-length Windows text decodes as plausible UTF-16.
+    encodings = ["utf-8-sig"]
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encodings.insert(0, "utf-16")
+    elif b"\x00" in data[:128]:
+        encodings.append(
+            "utf-16-le" if data[1:128:2].count(0) > data[:128:2].count(0) else "utf-16-be"
+        )
+    for encoding in encodings:
         try:
             text = data.decode(encoding)
             if "\x00" not in text:
@@ -65,7 +73,7 @@ def parse_delimited(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable
     ]
 
 
-def parse_xlsx(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
+def parse_xlsx(data: bytes, *, max_rows: int = 100_000, preview: bool = False) -> list[ParsedTable]:
     import openpyxl
 
     check_zip_bounds(data)
@@ -81,7 +89,11 @@ def parse_xlsx(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
         for sheet in book.worksheets:
             raw_rows: list[list[str]] = [
                 [_cell(val) for val in row[:MAX_COLUMNS]]
-                for row in sheet.iter_rows(values_only=True, max_row=max_rows + 20)
+                for row in sheet.iter_rows(
+                    values_only=True,
+                    max_col=min(sheet.max_column, MAX_COLUMNS),
+                    max_row=min(sheet.max_row, max_rows + (1 if preview else 20)),
+                )
             ]
             if not any(any(c for c in r) for r in raw_rows):
                 continue
@@ -120,7 +132,7 @@ def parse_xlsx(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
     return tables
 
 
-def parse_xls(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
+def parse_xls(data: bytes, *, max_rows: int = 100_000, preview: bool = False) -> list[ParsedTable]:
     import xlrd
 
     try:
@@ -130,11 +142,11 @@ def parse_xls(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
 
     tables: list[ParsedTable] = []
     for sheet in book.sheets():
-        if sheet.nrows > max_rows + 20:
+        if not preview and sheet.nrows > max_rows + 20:
             raise ValidationError(f"a file can hold at most {max_rows} rows. Split it")
         rows = [
             [_cell(value) for value in sheet.row_values(index)[:MAX_COLUMNS]]
-            for index in range(sheet.nrows)
+            for index in range(min(sheet.nrows, max_rows + 1) if preview else sheet.nrows)
         ]
         if any(any(c for c in r) for r in rows):
             tables.append(
@@ -151,7 +163,7 @@ def parse_xls(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
     return tables
 
 
-def parse_ods(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
+def parse_ods(data: bytes, *, max_rows: int = 100_000, preview: bool = False) -> list[ParsedTable]:
     """Parse OpenDocument Spreadsheets (.ods) safely without external C dependencies."""
     check_zip_bounds(data)
     try:
@@ -191,7 +203,7 @@ def parse_ods(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
                         row_cells.append(cell_val)
             if any(row_cells):
                 rows.append(row_cells)
-            if len(rows) >= max_rows + 20:
+            if len(rows) >= max_rows + (1 if preview else 20):
                 break
         if rows:
             tables.append(

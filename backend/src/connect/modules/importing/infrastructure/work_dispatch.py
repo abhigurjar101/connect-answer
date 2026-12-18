@@ -33,7 +33,7 @@ class OutboxWorkDispatcher:
         await self._session.flush()
 
     async def dispatch_commit(
-        self, *, tenant_id: UUID, job_id: UUID, retry_only: bool = False
+        self, *, tenant_id: UUID, job_id: UUID, retry_only: bool = False, offset: int = 0
     ) -> None:
         self._session.add(
             OutboxRow(
@@ -44,6 +44,7 @@ class OutboxWorkDispatcher:
                     "tenant_id": str(tenant_id),
                     "job_id": str(job_id),
                     "retry_only": retry_only,
+                    "offset": offset,
                 },
                 occurred_at=utcnow(),
             )

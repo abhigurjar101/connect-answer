@@ -666,6 +666,7 @@ import type {
   DocumentLinkBody,
   DocumentLinkModel,
   DocumentLinksResponse,
+  DocumentSummaryModel,
   DocumentUploadBody,
   DocumentVersionsResponse,
   DocumentsBundleBody,
@@ -6365,6 +6366,10 @@ export const getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPos
 export const getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetResponseMock = (overrideResponse: Partial<Extract<ImportFilesResponse, object>> = {}): ImportFilesResponse => ({files: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), original_filename: faker.string.alpha({length: {min: 10, max: 20}}), mime_type: faker.string.alpha({length: {min: 10, max: 20}}), file_sha256: faker.string.alpha({length: {min: 10, max: 20}}), size_bytes: faker.number.int({min: 0, max: 40}), av_scan_status: faker.string.alpha({length: {min: 10, max: 20}}), detected_encoding: faker.string.alpha({length: {min: 10, max: 20}}), sheet_metadata: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), row_count: faker.number.int({min: 0, max: 40}), column_count: faker.number.int({min: 0, max: 40}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), selected: faker.datatype.boolean()})), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z'})), ...overrideResponse})
 
 export const getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostResponseMock = (overrideResponse: Partial<Extract<ImportFileModel, object>> = {}): ImportFileModel => ({id: faker.string.uuid(), original_filename: faker.string.alpha({length: {min: 10, max: 20}}), mime_type: faker.string.alpha({length: {min: 10, max: 20}}), file_sha256: faker.string.alpha({length: {min: 10, max: 20}}), size_bytes: faker.number.int({min: 0, max: 40}), av_scan_status: faker.string.alpha({length: {min: 10, max: 20}}), detected_encoding: faker.string.alpha({length: {min: 10, max: 20}}), sheet_metadata: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), row_count: faker.number.int({min: 0, max: 40}), column_count: faker.number.int({min: 0, max: 40}), headers: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), selected: faker.datatype.boolean()})), created_at: faker.date.past().toISOString().slice(0, 19) + 'Z', ...overrideResponse})
+
+export const getSummarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPostResponseMock = (overrideResponse: Partial<Extract<DocumentSummaryModel, object>> = {}): DocumentSummaryModel => ({file_id: faker.string.uuid(), filename: faker.string.alpha({length: {min: 10, max: 20}}), document_type: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), overview: faker.string.alpha({length: {min: 10, max: 20}}), key_points: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), sections: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({heading: faker.string.alpha({length: {min: 10, max: 20}}), summary: faker.string.alpha({length: {min: 10, max: 20}})})), entities: {
+        [faker.string.alphanumeric(5)]: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}})))
+      }, action_items: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), warnings: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), source: faker.string.alpha({length: {min: 10, max: 20}}), text_source: faker.string.alpha({length: {min: 10, max: 20}}), model: faker.string.alpha({length: {min: 10, max: 20}}), characters_read: faker.number.int({min: 0, max: 40}), truncated: faker.datatype.boolean(), ...overrideResponse})
 
 export const getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostResponseMock = (overrideResponse: Partial<Extract<ImportJobModel, object>> = {}): ImportJobModel => ({id: faker.string.uuid(), entity_type: faker.string.alpha({length: {min: 10, max: 20}}), target_scope_id: faker.string.alpha({length: {min: 10, max: 20}}), origin: faker.string.alpha({length: {min: 10, max: 20}}), source_name: faker.string.alpha({length: {min: 10, max: 20}}), status: faker.string.alpha({length: {min: 10, max: 20}}), conflict_policy: faker.string.alpha({length: {min: 10, max: 20}}), allow_blank_overwrite: faker.datatype.boolean(), options: {}, mapping_config: {}, summary_counts: {
         [faker.string.alphanumeric(5)]: faker.number.int({min: 0, max: 40})
@@ -29327,6 +29332,18 @@ export const getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawP
   }, options)
 }
 
+export const getSummarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPostMockHandler = (overrideResponse?: DocumentSummaryModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string; fileId: string }>>[0]) => Promise<DocumentSummaryModel> | DocumentSummaryModel), options?: RequestHandlerOptions) => {
+  return http.post<{ tenantId: string; jobId: string; fileId: string }>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/files/:fileId/summary', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string; fileId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSummarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPostResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostMockHandler = (overrideResponse?: ImportJobModel | ((info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>>[0]) => Promise<ImportJobModel> | ImportJobModel), options?: RequestHandlerOptions) => {
   return http.post<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>('*/api/v1/tenants/:tenantId/imports/jobs/:jobId/analyze', async (info: Parameters<HttpResponseResolver<{ tenantId: string; jobId: string }, AnalyzeImportBody | null>>[0]) => {
 
@@ -32918,6 +32935,7 @@ export const getConnectAnswerAIMock = () => [
   getAttachImportFileJsonApiV1TenantsTenantIdImportsJobsJobIdFilesPostMockHandler(),
   getListImportFilesApiV1TenantsTenantIdImportsJobsJobIdFilesGetMockHandler(),
   getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostMockHandler(),
+  getSummarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPostMockHandler(),
   getAnalyzeImportJobApiV1TenantsTenantIdImportsJobsJobIdAnalyzePostMockHandler(),
   getListImportRowsApiV1TenantsTenantIdImportsJobsJobIdRowsGetMockHandler(),
   getUpdateImportMappingApiV1TenantsTenantIdImportsJobsJobIdMappingPatchMockHandler(),

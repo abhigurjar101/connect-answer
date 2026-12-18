@@ -1,8 +1,8 @@
-"""Local high-accuracy OCR document reader using macOS Vision + PDFium/Pillow.
+"""Local OCR document reader using native platform engines and PDFium/Pillow.
 
 Provides an out-of-the-box `DocumentReader` implementation without requiring cloud
 Document Intelligence credentials, returning normalized bounding boxes and per-line
-confidences matching `AzureDocumentReader`.
+confidence when available.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from pathlib import Path
 import pypdfium2 as pdfium  # pyright: ignore[reportMissingTypeStubs]
 from PIL import Image, ImageOps, ImageSequence
 
+from connect.integrations.documents import windows_ocr
 from connect.integrations.ports import (
     DocumentReader,
     DocumentReadError,
@@ -125,6 +126,7 @@ def render_document_pages_png(
     content_type: str = "",
     filename: str = "",
     max_pages: int = _MAX_RENDER_PAGES,
+    max_page_pixels: int | None = None,
 ) -> list[bytes]:
     """Render an image or PDF into upright RGB PNG pages suitable for OCR and Vision models."""
     if not data:
@@ -143,6 +145,8 @@ def render_document_pages_png(
                     page = doc[idx]
                     pts_w = page.get_width() or 612.0
                     scale = max(1.5, min(3.0, _TARGET_WIDTH / pts_w))
+                    if max_page_pixels and pts_w * page.get_height() * scale**2 > max_page_pixels:
+                        raise DocumentReadError("PDF page is too large for OCR.")
                     pil = page.render(scale=scale).to_pil().convert("RGB")  # pyright: ignore[reportArgumentType]
                     out = io.BytesIO()
                     pil.save(out, format="PNG", optimize=True)
@@ -156,12 +160,19 @@ def render_document_pages_png(
             for idx, frame in enumerate(ImageSequence.Iterator(img)):
                 if idx >= max_pages:
                     break
+                if max_page_pixels and frame.width * frame.height > max_page_pixels:
+                    raise DocumentReadError("Image is too large for OCR.")
                 upright = ImageOps.exif_transpose(frame.copy())
                 if upright.mode not in ("RGB", "L") or upright.mode == "L":
                     upright = upright.convert("RGB")
                 # Upscale small screenshots/cards gently so Vision OCR reads tiny text cleanly.
                 if upright.width < 900:
                     ratio = min(2.0, 1200.0 / max(1, upright.width))
+                    if (
+                        max_page_pixels
+                        and upright.width * upright.height * ratio**2 > max_page_pixels
+                    ):
+                        ratio = 1.0
                     upright = upright.resize(
                         (round(upright.width * ratio), round(upright.height * ratio)),
                         Image.Resampling.LANCZOS,
@@ -175,6 +186,8 @@ def render_document_pages_png(
                 out = io.BytesIO()
                 upright.save(out, format="PNG", optimize=True)
                 pages.append(out.getvalue())
+    except DocumentReadError:
+        raise
     except Exception as exc:
         raise DocumentReadError("Could not open image for OCR rendering.") from exc
     return pages
@@ -299,7 +312,7 @@ def _ocr_with_pytesseract(png_pages: list[bytes]) -> DocumentText | None:
 
 
 class LocalVisionDocumentReader:
-    """Offline/local OCR DocumentReader backed by Apple Vision (macOS) or Tesseract."""
+    """Offline OCR backed by Apple Vision, Windows.Media.Ocr or Tesseract."""
 
     def __init__(
         self, *, cache_dir: Path | None = None, max_pages: int = _MAX_RENDER_PAGES
@@ -310,15 +323,29 @@ class LocalVisionDocumentReader:
     @property
     def available(self) -> bool:
         return bool(
-            (sys.platform == "darwin" and shutil.which("swiftc")) or shutil.which("tesseract")
+            (sys.platform == "darwin" and shutil.which("swiftc"))
+            or (sys.platform == "win32" and windows_ocr.available())
+            or shutil.which("tesseract")
         )
 
     def read(self, *, data: bytes, content_type: str) -> DocumentText:
+        windows = sys.platform == "win32" and windows_ocr.available()
+        if windows and len(data) > windows_ocr.MAX_INPUT_BYTES:
+            raise DocumentReadError("Windows OCR document is too large.")
         png_pages = render_document_pages_png(
-            data, content_type=content_type, max_pages=self._max_pages
+            data,
+            content_type=content_type,
+            max_pages=min(self._max_pages, _MAX_RENDER_PAGES) if windows else self._max_pages,
+            max_page_pixels=windows_ocr.MAX_PIXELS if windows else None,
         )
         if not png_pages:
             return DocumentText(pages=())
+        if windows:
+            # Reject oversized rendered pages before the PowerShell OCR process starts.
+            rendered = 4 + sum(4 + len(page) for page in png_pages)
+            if rendered > windows_ocr.MAX_PNG_BYTES:
+                raise DocumentReadError("Windows OCR rendered document is too large.")
+            return windows_ocr.recognize(png_pages)
 
         result = _ocr_with_apple_vision(png_pages, self._cache_dir)
         if result is not None:

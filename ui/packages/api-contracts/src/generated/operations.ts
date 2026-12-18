@@ -671,6 +671,7 @@ import type {
   DocumentLinkBody,
   DocumentLinkModel,
   DocumentLinksResponse,
+  DocumentSummaryModel,
   DocumentUploadBody,
   DocumentVersionsResponse,
   DocumentsBundleBody,
@@ -54844,6 +54845,38 @@ export const attachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPost
     params: AttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostParams, options?: RequestInit): Promise<ImportFileModel> => {
 
   return contractFetch<ImportFileModel>(getAttachImportFileRawApiV1TenantsTenantIdImportsJobsJobIdFilesRawPostUrl(tenantId,jobId,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getSummarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPostUrl = (tenantId: string,
+    jobId: string,
+    fileId: string,) => {
+
+
+
+
+  return `/api/v1/tenants/${tenantId}/imports/jobs/${jobId}/files/${fileId}/summary`
+}
+
+/**
+ * Read one uploaded file, in any supported format, and say what the document contains.
+ *
+ * Works before or without analysis, so a narrative document that holds no table can still be
+ * understood. The summary is computed for this request and not stored.
+ * @summary Summarize Import File
+ */
+export const summarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPost = async (tenantId: string,
+    jobId: string,
+    fileId: string, options?: RequestInit): Promise<DocumentSummaryModel> => {
+
+  return contractFetch<DocumentSummaryModel>(getSummarizeImportFileApiV1TenantsTenantIdImportsJobsJobIdFilesFileIdSummaryPostUrl(tenantId,jobId,fileId),
   {
     ...options,
     method: 'POST'

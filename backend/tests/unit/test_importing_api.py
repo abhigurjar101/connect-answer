@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from typing import Any
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 from fastapi import FastAPI
@@ -224,6 +225,55 @@ def test_full_import_wizard_flow_over_http_and_rbac() -> None:
         rig.cleanup()
 
 
+def test_upload_preserves_display_name_without_putting_it_in_the_storage_key() -> None:
+    from connect.integrations.storage.errors import validate_key
+
+    rig = ImportApiRig()
+    try:
+        job_id = rig.call("POST", "/jobs", body={"origin": "summary_only"}).json()["id"]
+        name = "Résumé - sample (1).txt"
+        response = rig.call(
+            "POST",
+            f"/jobs/{job_id}/files",
+            body={"filename": name, "content_base64": base64.b64encode(b"Synthetic").decode()},
+        )
+        assert response.status_code == 200
+        assert response.json()["original_filename"] == name
+        (key,) = rig.store.blobs
+        assert validate_key(key) == key
+        assert key == f"tenants/{TENANT}/imports/{job_id}/{response.json()['id']}"
+    finally:
+        rig.cleanup()
+
+
+def test_summary_route_denies_cross_tenant_and_missing_read_permission() -> None:
+    rig = ImportApiRig()
+    try:
+        # Use the real route permission and tenant checks, with no grant database.
+        del rig.app.dependency_overrides[SEE["dependencies"][0].dependency]
+        path = f"/jobs/{USER}/files/{TENANT}/summary"
+        snapshot = AsyncMock(return_value={})
+        with patch("connect.platform.auth.permissions.request_snapshot", snapshot):
+            denied = rig.call("POST", path, tenant_id=OTHER_TENANT)
+            assert denied.status_code == 403
+            snapshot.assert_not_awaited()
+            assert rig.call("POST", path).status_code == 403
+            snapshot.assert_awaited_once()
+        assert not rig.repo.audits
+    finally:
+        rig.cleanup()
+
+
+def test_summary_route_without_a_summarizer_returns_service_unavailable() -> None:
+    rig = ImportApiRig()
+    try:
+        response = rig.call("POST", f"/jobs/{USER}/files/{TENANT}/summary")
+        assert response.status_code == 503
+        assert "document summaries are not configured" in response.text
+    finally:
+        rig.cleanup()
+
+
 async def test_malware_scanners_noop_and_clamav_instream() -> None:
     import asyncio
 
@@ -246,3 +296,95 @@ async def test_malware_scanners_noop_and_clamav_instream() -> None:
         res = await scanner.scan(data=b"payload", filename="sample.csv")
         assert not res.clean
         assert "Eicar" in res.signature
+
+
+def test_production_importing_wiring_uses_azure_blob_and_azure_openai_only() -> None:
+    from connect.ai.metering.application import MeteredLanguageModel
+    from connect.composition.importing.wiring import (
+        AzureBlobImportStore,
+        build_importing_model,
+        build_object_store,
+    )
+    from connect.integrations.llm.azure.client import AzureOpenAiLanguageModel
+    from connect.modules.importing.domain.security import validate_upload_metadata
+    from connect.platform.config.settings import Settings
+
+    # Prod uses CONNECT_AZURE_BLOB_ACCOUNT_URL when CONNECT_IMPORTS_STORAGE_ACCOUNT_URL is unset.
+    prod_settings = Settings.model_validate(
+        {
+            "env": "prod",
+            "secret_store": "azure_key_vault",
+            "key_vault_url": "https://kv-connect-prod.vault.azure.net/",
+            "field_kek": "keyvault:https://kv-connect-prod.vault.azure.net/keys/field-kek",
+            "azure_blob_account_url": "https://stconnectprod.blob.core.windows.net/",
+            "azure_openai_endpoint": "https://prod-openai.openai.azure.com/",
+            "azure_openai_api_key": "prod-test-key",
+            "azure_openai_deployment": "gpt-5",
+            "azure_openai_api_version": "2025-04-01-preview",
+            "gemini_api_key": "non-prod-gemini-key",
+            "openai_api_key": "non-prod-openai-key",
+            "anthropic_api_key": "non-prod-anthropic-key",
+        }
+    )
+    store = build_object_store(prod_settings)
+    assert isinstance(store, AzureBlobImportStore)
+
+    model = build_importing_model(
+        prod_settings, feature="ocr_extraction", prompt_version="import-extract-v2"
+    )
+    assert isinstance(model, MeteredLanguageModel)
+    assert isinstance(model.inner, AzureOpenAiLanguageModel)
+
+    # Without Azure OpenAI, prod MUST NOT fall back to non-BAA Gemini/OpenAI/Anthropic.
+    prod_no_azure = Settings.model_validate(
+        {
+            "env": "prod",
+            "secret_store": "azure_key_vault",
+            "key_vault_url": "https://kv-connect-prod.vault.azure.net/",
+            "field_kek": "keyvault:https://kv-connect-prod.vault.azure.net/keys/field-kek",
+            "gemini_api_key": "non-prod-gemini-key",
+            "openai_api_key": "non-prod-openai-key",
+            "anthropic_api_key": "non-prod-anthropic-key",
+        }
+    )
+    assert build_importing_model(prod_no_azure, feature="ocr_extraction") is None
+
+    # Image allowlist aligns with router for .bmp and .gif
+    assert validate_upload_metadata("scan.bmp", b"BM1234", max_bytes=1024) == "scan.bmp"
+    assert validate_upload_metadata("scan.gif", b"GIF89a", max_bytes=1024) == "scan.gif"
+
+
+def test_deploy_stage_and_prod_common_env_boot_settings_cleanly() -> None:
+    from pathlib import Path
+
+    from connect.platform.config.settings import Settings
+
+    root = Path(__file__).resolve().parents[3]
+
+    def _load_env(path: Path) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                continue
+            key, value = stripped.split("=", 1)
+            if key.startswith("CONNECT_"):
+                out[key.removeprefix("CONNECT_").lower()] = value
+        return out
+
+    base = _load_env(root / "deploy" / "config" / "base" / "common.env")
+    for env_name in ("stage", "prod"):
+        overlay_path = root / "deploy" / "config" / env_name / "common.env"
+        overlay_text = overlay_path.read_text(encoding="utf-8")
+        # Import release: Groq stays off in stage/prod; patient hosts must not inherit it.
+        assert "CONNECT_GROQ_" not in overlay_text, env_name
+        merged = {**base, **_load_env(overlay_path)}
+        assert "groq_api_key" not in merged
+        assert not any(key.startswith("groq_") for key in merged)
+        # Ignore process-env Groq keys so this asserts deploy overlays only.
+        cfg = Settings(_env_file=None, groq_api_key="", **merged)  # type: ignore[call-arg]
+        assert cfg.env == env_name
+        assert cfg.field_kek.startswith("keyvault:")
+        assert cfg.azure_blob_account_url.startswith("https://")
+        assert cfg.azure_openai_deployment == "gpt-5"
+        assert cfg.clamav_host == ""  # fail-closed until ops sets CONNECT_CLAMAV_HOST

@@ -17,6 +17,7 @@ from connect.modules.importing.domain.models import (
     MappingProfile,
     RecordChange,
 )
+from connect.modules.importing.domain.summary import DocumentSummary
 
 
 class CreateImportJobBody(BaseModel):
@@ -377,3 +378,51 @@ class MappingProfilesResponse(BaseModel):
 
 class TargetEntityTypesResponse(BaseModel):
     entity_types: list[str]
+
+
+class SummarySectionModel(BaseModel):
+    heading: str
+    summary: str
+
+
+class DocumentSummaryModel(BaseModel):
+    """What one uploaded file says. `source` is `ai` or `extractive` (a plain extract used when
+    no AI answer was available)."""
+
+    file_id: UUID
+    filename: str
+    document_type: str
+    title: str
+    overview: str
+    key_points: list[str]
+    sections: list[SummarySectionModel]
+    entities: dict[str, list[str]]
+    action_items: list[str]
+    warnings: list[str]
+    source: str
+    text_source: str
+    model: str
+    characters_read: int
+    truncated: bool
+
+    @classmethod
+    def of(cls, file_id: UUID, s: DocumentSummary) -> DocumentSummaryModel:
+        return cls(
+            file_id=file_id,
+            filename=s.filename,
+            document_type=s.document_type,
+            title=s.title,
+            overview=s.overview,
+            key_points=list(s.key_points),
+            sections=[
+                SummarySectionModel(heading=x.heading, summary=x.summary) for x in s.sections
+            ],
+            entities={key: list(values) for key, values in s.entities.items()},
+            action_items=list(s.action_items),
+            warnings=list(s.warnings),
+            source=s.source,
+            text_source=s.text_source,
+            model=s.model,
+            characters_read=s.characters_read,
+            truncated=s.truncated,
+        )

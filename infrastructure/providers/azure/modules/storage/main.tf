@@ -23,7 +23,9 @@ variable "replication_type" {
 
 variable "containers" {
   type    = list(string)
-  default = ["tenant-files"]
+  # tenant-files: general ObjectStore. universal-imports: importing module default
+  # (CONNECT_IMPORTS_STORAGE_CONTAINER). Both stay private-endpoint only.
+  default = ["tenant-files", "universal-imports"]
 }
 
 variable "soft_delete_days" {

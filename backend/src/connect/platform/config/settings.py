@@ -478,6 +478,17 @@ class Settings(BaseSettings):
             "CONNECT_AZURE_OPENAI_API_VERSION", "AZURE_OPENAI_API_VERSION"
         ),
     )
+    # GroqCloud (OpenAI-compatible). Local synthetic import testing only; stage and
+    # production import inference stay on the configured Azure model.
+    groq_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("CONNECT_GROQ_API_KEY", "GROQ_API_KEY"),
+    )
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_vision_model: str = "qwen/qwen3.8-27b"
+    groq_audio_model: str = "whisper-large-v3-turbo"
+    groq_tts_model: str = "canopylabs/orpheus-v1-english"
     # Azure AI Speech, for Scribe's recordings. Both empty: Scribe says speech to text is
     # not set up and the clinician types or pastes the conversation. Only https is used.
     azure_speech_endpoint: str = ""
@@ -572,6 +583,7 @@ class Settings(BaseSettings):
     # container, upload limits, and raw-file retention days.
     clamav_host: str = ""
     clamav_port: int = Field(default=3310, ge=1, le=65535)
+    azure_blob_account_url: str = ""
     imports_storage_account_url: str = ""
     imports_storage_container: str = "universal-imports"
     import_max_file_bytes: int = Field(default=50_000_000, ge=100_000, le=200_000_000)

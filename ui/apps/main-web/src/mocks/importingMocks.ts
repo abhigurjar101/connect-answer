@@ -129,7 +129,7 @@ const jobStore = new Map<string, JobState>([
           stopped: 1,
           invalid: 0,
           skipped: 0,
-          uncertain: 1,
+          uncertain_ocr: 1,
           applied: 4,
           failed: 0,
         },
@@ -164,9 +164,9 @@ const jobStore = new Map<string, JobState>([
           file_id: "file-seed-1",
           sheet_name: "Referrals",
           row_index: 1,
-          raw_payload: { Email: "elena.ross@northclinic.org", "First Name": "Elena", Clinic: "North Valley Pulmonary", "EHR System": "Epic" },
-          normalized_payload: { email: "elena.ross@northclinic.org", first_name: "Elena", company: "North Valley Pulmonary", "custom.ehr_system": "Epic" },
-          identity_keys: { email: "elena.ross@northclinic.org" },
+          raw_payload: { Email: "elena.ross@northclinic.example", "First Name": "Elena", Clinic: "North Valley Pulmonary", "EHR System": "Epic" },
+          normalized_payload: { email: "elena.ross@northclinic.example", first_name: "Elena", company: "North Valley Pulmonary", "custom.ehr_system": "Epic" },
+          identity_keys: { email: "elena.ross@northclinic.example" },
           classification: "new",
           matched_record_id: "",
           match_method: "",
@@ -182,9 +182,9 @@ const jobStore = new Map<string, JobState>([
           file_id: "file-seed-1",
           sheet_name: "Referrals",
           row_index: 2,
-          raw_payload: { Email: "marcus.chen@sleepcare.io", "First Name": "Marcus", Clinic: "SleepCare Partners", "EHR System": "Athenahealth" },
-          normalized_payload: { email: "marcus.chen@sleepcare.io", first_name: "Marcus", company: "SleepCare Partners", "custom.ehr_system": "Athenahealth" },
-          identity_keys: { email: "marcus.chen@sleepcare.io" },
+          raw_payload: { Email: "marcus.chen@sleepcare.example", "First Name": "Marcus", Clinic: "SleepCare Partners", "EHR System": "Athenahealth" },
+          normalized_payload: { email: "marcus.chen@sleepcare.example", first_name: "Marcus", company: "SleepCare Partners", "custom.ehr_system": "Athenahealth" },
+          identity_keys: { email: "marcus.chen@sleepcare.example" },
           classification: "enrich",
           matched_record_id: "lead-existing-1",
           match_method: "email",
@@ -200,9 +200,9 @@ const jobStore = new Map<string, JobState>([
           file_id: "file-seed-1",
           sheet_name: "Referrals",
           row_index: 3,
-          raw_payload: { Email: "optout@medcenter.org", "First Name": "Jordan", Clinic: "MedCenter DME", "EHR System": "Cerner" },
-          normalized_payload: { email: "optout@medcenter.org", first_name: "Jordan", company: "MedCenter DME", "custom.ehr_system": "Cerner" },
-          identity_keys: { email: "optout@medcenter.org" },
+          raw_payload: { Email: "optout@medcenter.example", "First Name": "Jordan", Clinic: "MedCenter DME", "EHR System": "Cerner" },
+          normalized_payload: { email: "optout@medcenter.example", first_name: "Jordan", company: "MedCenter DME", "custom.ehr_system": "Cerner" },
+          identity_keys: { email: "optout@medcenter.example" },
           classification: "stopped",
           matched_record_id: "lead-stopped-9",
           match_method: "email",
@@ -223,7 +223,7 @@ const jobStore = new Map<string, JobState>([
           operation: "create",
           before_snapshot: {},
           after_snapshot: {
-            email: "elena.ross@northclinic.org",
+            email: "elena.ross@northclinic.example",
             first_name: "Elena",
             company: "North Valley Pulmonary",
             "custom.ehr_system": "Epic",
@@ -241,13 +241,13 @@ const jobStore = new Map<string, JobState>([
           record_id: "lead-existing-1",
           operation: "enrich",
           before_snapshot: {
-            email: "marcus.chen@sleepcare.io",
+            email: "marcus.chen@sleepcare.example",
             first_name: "Marcus",
             company: "SleepCare Partners",
             "custom.ehr_system": "",
           },
           after_snapshot: {
-            email: "marcus.chen@sleepcare.io",
+            email: "marcus.chen@sleepcare.example",
             first_name: "Marcus",
             company: "SleepCare Partners",
             "custom.ehr_system": "Athenahealth",
@@ -371,7 +371,7 @@ function defaultSampleRowsForDocument(filename: string): { headers: string[]; ro
   const headers = ["Email", "First Name", "Last Name", "Clinic", "Phone", "Referral Source"];
   const rows = [
     {
-      Email: "priya.nair@cardiacsleep.org",
+      Email: "priya.nair@cardiacsleep.example",
       "First Name": "Priya",
       "Last Name": "Nair",
       Clinic: "Cardiac & Sleep Diagnostics",
@@ -379,7 +379,7 @@ function defaultSampleRowsForDocument(filename: string): { headers: string[]; ro
       "Referral Source": filename,
     },
     {
-      Email: "daniel.kim@pacificdme.com",
+      Email: "daniel.kim@pacificdme.example",
       "First Name": "Daniel",
       "Last Name": "Kim",
       Clinic: "Pacific Respiratory Care",
@@ -387,7 +387,7 @@ function defaultSampleRowsForDocument(filename: string): { headers: string[]; ro
       "Referral Source": filename,
     },
     {
-      Email: "marcus.chen@sleepcare.io",
+      Email: "marcus.chen@sleepcare.example",
       "First Name": "Marcus",
       "Last Name": "Chen",
       Clinic: "SleepCare Partners",
@@ -395,7 +395,7 @@ function defaultSampleRowsForDocument(filename: string): { headers: string[]; ro
       "Referral Source": filename,
     },
     {
-      Email: "optout@medcenter.org",
+      Email: "optout@medcenter.example",
       "First Name": "Jordan",
       "Last Name": "Lee",
       Clinic: "MedCenter DME",
@@ -416,13 +416,13 @@ function summarizeRows(rows: ImportRowModel[]): Record<string, number> {
     stopped: 0,
     invalid: 0,
     skipped: 0,
-    uncertain: 0,
+    uncertain_ocr: 0,
     applied: 0,
     failed: 0,
   };
   for (const r of rows) {
     counts[r.classification] = (counts[r.classification] ?? 0) + 1;
-    if (r.extraction_uncertainties.length > 0) counts.uncertain = (counts.uncertain ?? 0) + 1;
+    if (r.extraction_uncertainties.length > 0) counts.uncertain_ocr = (counts.uncertain_ocr ?? 0) + 1;
     if (r.apply_status === "applied") counts.applied = (counts.applied ?? 0) + 1;
     if (r.apply_status === "failed") counts.failed = (counts.failed ?? 0) + 1;
   }
@@ -565,7 +565,7 @@ export const importingMockHandlers = [
       items: [
         {
           id: "lead-existing-1",
-          email: "marcus.chen@sleepcare.io",
+          email: "marcus.chen@sleepcare.example",
           first_name: "Marcus",
           last_name: "Chen",
           company: "SleepCare Partners",
@@ -839,7 +839,9 @@ export const importingMockHandlers = [
     if (uncertainOnly) {
       filtered = filtered.filter((r) => r.extraction_uncertainties.length > 0);
     }
-    return HttpResponse.json({ rows: filtered, total: state.rows.length });
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 100);
+    return HttpResponse.json({ rows: filtered.slice(offset, offset + limit), total: filtered.length });
   }),
 
   http.patch("*/api/v1/tenants/:tenantId/imports/jobs/:jobId/mapping", async ({ params, request }) => {

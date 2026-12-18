@@ -41,8 +41,8 @@ class RollbackService:
         job = await self._repo.get_job(tenant_id, job_id)
         if job is None:
             raise NotFoundError("import job not found")
-        if job.status not in ("completed", "partial_success", "rolled_back"):
-            raise ConflictError("only completed or partially completed imports can be rolled back")
+        if job.status not in ("completed", "partial_success", "cancelled", "rolled_back"):
+            raise ConflictError("only imports that applied changes can be rolled back")
 
         changes = await self._repo.list_changes(tenant_id, job_id, only_unreverted=True)
         if not changes:

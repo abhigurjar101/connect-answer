@@ -8,7 +8,7 @@ Reusable, hexagonal multi-format data ingestion module implementing **Task 16981
 - **Application (`connect/modules/importing/application/`)**:
   - `TargetEntityPort` & `TargetRegistry` (`ports.py`): plugin contract implemented by domain modules via `connect/composition/importing/`.
   - `resolve_3_tier_mapping` (`mapping.py`): deterministic multilingual alias dictionary -> saved structure profile -> selective AI semantic mapping -> automatic custom field proposals.
-  - `ImportPipeline` (`pipeline.py`): AV malware scan -> format parsing / OCR extraction -> staged `import_rows` -> chunked advisory-locked idempotent commits (`250` rows/tx) with `import_record_changes` snapshots.
+  - `ImportPipeline` (`pipeline.py`): AV malware scan -> format parsing / OCR extraction -> staged `import_rows` -> advisory-locked batches of 250 rows with `import_record_changes` snapshots. With the worker dispatcher each delivery commits one batch with progress and queues the next, so cancellation stops later batches and applied rows can be rolled back (FR 17).
   - `RollbackService` (`rollback.py`): per-field conflict-checked undo that never overwrites post-import user edits or reverts opt-out status changes.
   - `ImportCoordinator` (`coordinator.py`): interactive wizard facade (create, attach, analyze, filter/page rows, edit mappings, resolve rows, confirm, cancel, retry failed, export formula-safe rejected CSV, rollback).
 - **Infrastructure (`connect/modules/importing/infrastructure/`)**:

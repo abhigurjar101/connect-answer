@@ -43,12 +43,16 @@ ALLOWED_EXTENSIONS: frozenset[str] = frozenset(
         ".pdf",
         ".html",
         ".htm",
+        ".rtf",
+        ".md",
         ".png",
         ".jpg",
         ".jpeg",
         ".webp",
         ".tiff",
         ".tif",
+        ".bmp",
+        ".gif",
         ".zip",
     }
 )

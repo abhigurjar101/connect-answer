@@ -1,10 +1,24 @@
-import { ToastProvider } from "@connect/ui-web";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { ThemeProvider, ToastProvider } from "@connect/ui-web";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+function withProviders(node: ReactNode) {
+  return (
+    <ThemeProvider>
+      <ToastProvider>{node}</ToastProvider>
+    </ThemeProvider>
+  );
+}
 
 const mocks = vi.hoisted(() => ({
+  getImportJob: vi.fn(),
+  listImportJobs: vi.fn(),
+  summarizeImportFile: vi.fn(),
   getTargetFields: vi.fn(),
   createImportJob: vi.fn(),
+  cancelImportJob: vi.fn(),
   attachImportFile: vi.fn(),
   analyzeImportJob: vi.fn(),
   listImportRows: vi.fn(),
@@ -22,15 +36,303 @@ vi.mock("./api", async (original) => {
   return { ...actual, ...mocks };
 });
 
+const tenant = vi.hoisted(() => ({ id: "t1" }));
+const fetchGroups = vi.hoisted(() => vi.fn());
+vi.mock("../sam/api", () => ({ fetchGroups }));
 vi.mock("../../app/WorkspaceContext", () => ({
-  useWorkspace: () => ({ tenant: { id: "t1" }, canManage: true }),
+  useWorkspace: () => ({ tenant: { ...tenant }, canManage: true }),
 }));
 
+import { ImportHistoryPanel } from "./ImportHistoryPanel";
+import { ImportsWorkbenchPage } from "./ImportsWorkbenchPage";
 import { UniversalImportWizard } from "./UniversalImportWizard";
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  tenant.id = "t1";
+});
+
+describe("Staged record navigation", () => {
+  const review = {
+    id: "review",
+    origin: "wizard",
+    status: "ready_for_review",
+    summary_counts: { total: 102, new: 101, stopped: 1 },
+    mapping_config: {},
+  };
+  const row = (index: number) => ({
+    id: `r${index}`,
+    row_index: index,
+    normalized_payload: { email: `item${index}@example.test` },
+    classification: "new",
+    apply_status: "pending",
+    validation_errors: [],
+    extraction_uncertainties: [],
+    user_resolution: { action: "" },
+  });
+  const open = () => render(withProviders(<UniversalImportWizard initialJobId="review" />));
+
+  beforeEach(() => {
+    mocks.getTargetFields.mockResolvedValue({ standard_fields: [], custom_fields: [] });
+    mocks.listMappingProfiles.mockResolvedValue({ profiles: [] });
+    mocks.getImportJob.mockResolvedValue(review);
+    mocks.listImportRows.mockImplementation(async (_tenant, _job, { offset, classification }) => ({
+      rows: [row((offset ?? 0) + 1)],
+      total: classification === "new" ? 101 : 102,
+    }));
+  });
+
+  it("reaches row 101, resets paging on filter and returns after the last match is resolved", async () => {
+    open();
+    const next = await screen.findByRole("button", { name: "Next page" });
+    fireEvent.click(next);
+    expect(await screen.findByText("item101@example.test")).toBeTruthy();
+    expect(next.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "New (101)" }));
+    expect(await screen.findByText("item1@example.test")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "All rows (102)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    const resolution = await screen.findByRole("combobox", { name: "Resolution for row 101" });
+    expect(mocks.listImportRows).toHaveBeenLastCalledWith(
+      "t1", "review", expect.objectContaining({ classification: "new", offset: 100, limit: 100 }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(resolution.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Previous page" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(resolution.hasAttribute("disabled")).toBe(false);
+    mocks.getImportJob.mockResolvedValue({ ...review, summary_counts: { total: 102, new: 100 } });
+    mocks.listImportRows.mockResolvedValueOnce({ rows: [], total: 100 })
+      .mockResolvedValueOnce({ rows: [row(1)], total: 100 });
+    fireEvent.change(resolution, { target: { value: "skip" } });
+    expect(await screen.findByText("item1@example.test")).toBeTruthy();
+    expect(mocks.updateImportRow).toHaveBeenCalledWith("t1", "review", "r101", { resolution_action: "skip" });
+    expect(mocks.listImportRows.mock.calls.slice(-2).map((call) => call[2].offset)).toEqual([100, 0]);
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "All rows (102)" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("retains the current page after a request fails and allows retry", async () => {
+    open();
+    const next = await screen.findByRole("button", { name: "Next page" });
+    mocks.listImportRows.mockRejectedValueOnce(new Error("Temporary failure"));
+    fireEvent.click(next);
+    expect(await screen.findByText(/Could not load staged rows/)).toBeTruthy();
+    expect(screen.getByText("item1@example.test")).toBeTruthy();
+    fireEvent.click(next);
+    expect(await screen.findByText("item101@example.test")).toBeTruthy();
+    expect(screen.queryByText(/Could not load staged rows/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(await screen.findByText("item1@example.test")).toBeTruthy();
+  });
+});
+
+describe("Document summaries", () => {
+  const job = {
+    id: "j1",
+    status: "uploading",
+    origin: "summary_only",
+    conflict_policy: "enrich_missing",
+    allow_blank_overwrite: false,
+  };
+  const files = [
+    { id: "f1", original_filename: "sample.md" },
+    { id: "f2", original_filename: "sample.md" },
+  ];
+  const summary = (id: string) => ({
+    file_id: id,
+    overview: `Summary for ${id}`,
+    entities: {},
+    sections: [],
+    key_points: [],
+    action_items: [],
+    warnings: [],
+    text_source: "text",
+    characters_read: 3,
+    source: "extractive",
+  });
+  const wizard = (initialJobId?: string) =>
+    withProviders(<UniversalImportWizard initialJobId={initialJobId} />);
+  const choose = (...selected: File[]) =>
+    fireEvent.change(screen.getByLabelText("Choose import files"), { target: { files: selected } });
+
+  beforeEach(() => {
+    mocks.getTargetFields.mockResolvedValue({ standard_fields: [], custom_fields: [] });
+    mocks.listMappingProfiles.mockResolvedValue({ profiles: [] });
+    mocks.createImportJob.mockResolvedValue(job);
+    mocks.cancelImportJob.mockResolvedValue({ ...job, status: "cancelled" });
+    mocks.attachImportFile.mockResolvedValueOnce(files[0]).mockResolvedValueOnce(files[1]);
+    mocks.listImportFiles.mockResolvedValue({ files });
+    mocks.listImportRows.mockResolvedValue({ rows: [], total: 0 });
+    mocks.summarizeImportFile.mockImplementation(async (_t, _j, id: string) => summary(id));
+  });
+
+  it("accepts the backend's document and image formats and shows the business-contact note", () => {
+    render(wizard());
+    const input = screen.getByLabelText("Choose import files");
+    expect(input.getAttribute("accept")?.split(",").sort()).toEqual(
+      ".csv,.tsv,.tab,.txt,.xlsx,.xlsm,.xls,.ods,.json,.jsonl,.ndjson,.xml,.vcf,.docx,.pdf,.html,.htm,.rtf,.md,.png,.jpg,.jpeg,.webp,.tiff,.tif,.bmp,.gif,.zip".split(",").sort(),
+    );
+    expect(screen.getByText(/business contacts only/i)).toBeTruthy();
+    expect(screen.getByText(/do not upload patient information/i)).toBeTruthy();
+  });
+
+  it("summarizes both same-name, same-size files without staging leads or keeping the selection", async () => {
+    render(wizard());
+    const a = new File(["one"], "sample.md", { lastModified: 1 });
+    const b = new File(["two"], "sample.md", { lastModified: 1 });
+    choose(a);
+    choose(b);
+    expect(screen.getAllByText("sample.md")).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText(/Source \/ list name/), { target: { value: "List" } });
+    fireEvent.change(screen.getByLabelText("Or new group name"), { target: { value: "Group" } });
+    fireEvent.click(screen.getByRole("button", { name: "Summarize only" }));
+    expect(await screen.findByText("Summary for f1")).toBeTruthy();
+    expect(await screen.findByText("Summary for f2")).toBeTruthy();
+    expect(mocks.createImportJob).toHaveBeenCalledWith("t1", {
+      origin: "summary_only",
+      source_name: "Document summary",
+      entity_type: "outreach.lead",
+    });
+    expect(mocks.attachImportFile.mock.calls[0]?.[2]).toBe(a);
+    expect(mocks.attachImportFile.mock.calls[1]?.[2]).toBe(b);
+    expect(mocks.summarizeImportFile.mock.calls).toEqual([["t1", "j1", "f1"], ["t1", "j1", "f2"]]);
+    expect(mocks.analyzeImportJob).not.toHaveBeenCalled();
+    expect(mocks.cancelImportJob).not.toHaveBeenCalled();
+    expect(mocks.listImportRows).not.toHaveBeenCalled();
+    expect(mocks.confirmImportJob).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Confirm & Import/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Upload & Analyze" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByDisplayValue("Group")).toBeNull();
+    expect(screen.queryByDisplayValue("List")).toBeNull();
+    choose(new File(["new"], "next.rtf"));
+    expect(screen.queryByRole("region", { name: "Document summary" })).toBeNull();
+  });
+
+  it.each([
+    ["uploading", "summary_only"],
+    ["uploading", "wizard"],
+    ["completed", "wizard"],
+    ["ready_for_review", "summary_only"],
+  ])("requires an explicit summary for %s history (%s)", async (status, origin) => {
+    mocks.getImportJob.mockResolvedValue({ ...job, status, origin });
+    render(wizard("j1"));
+    const button = await screen.findByRole("button", { name: "Summarize uploaded files" });
+    expect(mocks.summarizeImportFile).not.toHaveBeenCalled();
+    expect(mocks.listImportFiles).not.toHaveBeenCalled();
+    if (origin === "summary_only") {
+      expect(mocks.listImportRows).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: /Confirm & Import/ })).toBeNull();
+    }
+    fireEvent.click(button);
+    expect(await screen.findByText("Summary for f2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear summaries" }));
+    expect(screen.queryByText("Summary for f2")).toBeNull();
+    expect(mocks.analyzeImportJob).not.toHaveBeenCalled();
+  });
+
+  it("discards late summaries on selection change and clears the queue on tenant change", async () => {
+    let finish!: (value: ReturnType<typeof summary>) => void;
+    mocks.summarizeImportFile.mockReturnValueOnce(new Promise((resolve) => {
+      finish = resolve;
+    }));
+    mocks.getImportJob.mockResolvedValue(job);
+    const view = render(wizard("j1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Summarize uploaded files" }));
+    await waitFor(() => expect(mocks.summarizeImportFile).toHaveBeenCalledTimes(1));
+    choose(new File(["new"], "next.rtf"));
+    await act(async () => finish(summary("f1")));
+    expect(screen.queryByText("Summary for f1")).toBeNull();
+    expect(mocks.summarizeImportFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("next.rtf")).toBeTruthy();
+    tenant.id = "t2";
+    view.rerender(wizard("j1"));
+    expect(screen.queryByText("next.rtf")).toBeNull();
+    await waitFor(() => expect(mocks.getImportJob).toHaveBeenCalledWith("t2", "j1"));
+  });
+
+  it("drops displayed summaries on job and organization changes without requesting new ones", async () => {
+    mocks.getImportJob.mockImplementation(async (_t, id: string) => ({ ...job, id }));
+    const view = render(wizard("j1"));
+    for (const id of ["j1", "j2"]) {
+      fireEvent.click(await screen.findByRole("button", { name: "Summarize uploaded files" }));
+      expect(await screen.findByText("Summary for f2")).toBeTruthy();
+      if (id === "j2") tenant.id = "t2";
+      view.rerender(wizard("j2"));
+      expect(screen.queryByText("Summary for f2")).toBeNull();
+    }
+    await screen.findByRole("button", { name: "Summarize uploaded files" });
+    expect(mocks.summarizeImportFile).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not continue uploading after an organization switch", async () => {
+    let finish!: (value: typeof job) => void;
+    mocks.createImportJob.mockReturnValueOnce(new Promise((resolve) => {
+      finish = resolve;
+    }));
+    const view = render(wizard());
+    choose(new File(["one"], "sample.md"));
+    fireEvent.click(screen.getByRole("button", { name: "Summarize only" }));
+    tenant.id = "t2";
+    view.rerender(wizard());
+    await act(async () => finish(job));
+    expect(mocks.attachImportFile).not.toHaveBeenCalled();
+    expect(mocks.summarizeImportFile).not.toHaveBeenCalled();
+    expect(mocks.cancelImportJob).toHaveBeenCalledWith("t1", "j1");
+  });
+
+  it("cancels a partial summary upload when the wizard closes during attachment", async () => {
+    let finish!: () => void;
+    mocks.attachImportFile.mockReset().mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finish = resolve;
+    }));
+    const view = render(wizard());
+    choose(new File(["one"], "a.txt"), new File(["two"], "b.txt"));
+    fireEvent.click(screen.getByRole("button", { name: "Summarize only" }));
+    await waitFor(() => expect(mocks.attachImportFile).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => finish());
+    expect(mocks.attachImportFile).toHaveBeenCalledTimes(1);
+    expect(mocks.cancelImportJob.mock.calls).toEqual([["t1", "j1"]]);
+    expect(mocks.summarizeImportFile).not.toHaveBeenCalled();
+  });
+
+  it("does not replace the current history with a late response from another organization", async () => {
+    let finish!: (value: { jobs: unknown[] }) => void;
+    mocks.listImportJobs
+      .mockReturnValueOnce(new Promise((resolve) => {
+        finish = resolve;
+      }))
+      .mockResolvedValueOnce({ jobs: [{ ...job, id: "current", source_name: "Current batch" }] });
+    mocks.listImportFiles.mockResolvedValue({ files: [] });
+    const history = () => withProviders(<ImportHistoryPanel onOpenJob={() => undefined} />);
+    const view = render(history());
+    tenant.id = "t2";
+    view.rerender(history());
+    expect(await screen.findByText("Current batch")).toBeTruthy();
+    await act(async () => finish({ jobs: [{ ...job, id: "old", source_name: "Old batch" }] }));
+    expect(screen.queryByText("Old batch")).toBeNull();
+    expect(screen.getByText("Current batch")).toBeTruthy();
+  });
+
+  it("resets the active history job and group options when the workbench tenant changes", async () => {
+    mocks.listImportJobs.mockResolvedValueOnce({ jobs: [job] }).mockResolvedValue({ jobs: [] });
+    mocks.getImportJob.mockResolvedValue(job);
+    fetchGroups.mockResolvedValueOnce([{ id: "g1", name: "Old group" }]).mockResolvedValue([]);
+    const workbench = () => (
+      <MemoryRouter>{withProviders(<ImportsWorkbenchPage />)}</MemoryRouter>
+    );
+    const view = render(workbench());
+    fireEvent.click((await screen.findAllByRole("button", { name: "sample.md" }))[0]!);
+    await screen.findByRole("button", { name: "Summarize uploaded files" });
+    expect(screen.getByRole("option", { name: "Old group" })).toBeTruthy();
+    tenant.id = "t2";
+    view.rerender(workbench());
+    expect(screen.queryByRole("option", { name: "Old group" })).toBeNull();
+    await waitFor(() => expect(fetchGroups).toHaveBeenCalledWith("t2"));
+    expect(mocks.getImportJob).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("UniversalImportWizard", () => {
@@ -86,7 +388,7 @@ describe("UniversalImportWizard", () => {
           { field_key: "ehr_system", display_label: "EHR System", data_type: "text", source_header: "EHR System", sample_values: ["Epic"], approved: true },
         ],
       },
-      summary_counts: { new: 1, stopped: 1, uncertain: 1 },
+      summary_counts: { new: 1, potential_conflict: 1, stopped: 1, uncertain_ocr: 1 },
       mapping_profile_id: null,
       cancel_requested: false,
       error_message: "",
@@ -132,7 +434,7 @@ describe("UniversalImportWizard", () => {
       allow_blank_overwrite: false,
       options: {},
       mapping_config: {},
-      summary_counts: { applied: 1, stopped: 1 },
+      summary_counts: { applied: 1, stopped: 1, skipped: 1 },
       mapping_profile_id: null,
       cancel_requested: false,
       error_message: "",
@@ -152,11 +454,7 @@ describe("UniversalImportWizard", () => {
       outcomes: [],
     });
 
-    render(
-      <ToastProvider>
-        <UniversalImportWizard onClose={() => undefined} />
-      </ToastProvider>,
-    );
+    render(withProviders(<UniversalImportWizard onClose={() => undefined} />));
 
     const fileInput = screen.getByLabelText("Choose import files") as HTMLInputElement;
     const csvFile = new File(["Email,EHR System\nalice@clinic.example,Epic\n"], "leads.csv", {
@@ -167,16 +465,37 @@ describe("UniversalImportWizard", () => {
 
     expect(await screen.findByText("Proposed New Custom Fields")).toBeTruthy();
     expect(await screen.findByText(/OCR check \(72%, p.1\)/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: /Confirm & Import/ }));
+    const decisions = screen.getByRole("tab", { name: "Needs decision (1)" });
+    const uncertain = screen.getByRole("tab", { name: "Low-confidence OCR (1)" });
+    const confirm = screen.getByRole("button", { name: /Confirm & Import/ });
+    const selectTab = async (tab: HTMLElement) => {
+      fireEvent.click(tab);
+      await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+    };
+    await selectTab(decisions);
+    await selectTab(uncertain);
+    expect(mocks.listImportRows).toHaveBeenLastCalledWith(
+      "t1",
+      "job-1",
+      expect.objectContaining({ classification: "", uncertain_only: true }),
+    );
+    await selectTab(uncertain);
+    expect(mocks.listImportRows).toHaveBeenLastCalledWith(
+      "t1",
+      "job-1",
+      expect.objectContaining({ classification: "potential_conflict", uncertain_only: false }),
+    );
+    expect(decisions.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(confirm);
 
     expect(await screen.findByText(/Import Summary \(completed\)/)).toBeTruthy();
+    expect(screen.getByText(/Other rows skipped: 1/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Rollback Import (Preview)" }));
     await waitFor(() => expect(mocks.rollbackImportJob).toHaveBeenCalledWith("t1", "job-1", { dry_run: true }));
     expect(await screen.findByText(/Rollback Dry-Run Preview:/)).toBeTruthy();
   });
 
-  it("loads Saved Templates, Uploaded Files, and Change Audit diff in Summary", async () => {
+  it("loads Uploaded Files and Change Audit diff in Summary", async () => {
     mocks.getTargetFields.mockResolvedValue({
       entity_type: "outreach.lead",
       standard_fields: [],
@@ -293,16 +612,8 @@ describe("UniversalImportWizard", () => {
       ],
     });
 
-    render(
-      <ToastProvider>
-        <UniversalImportWizard onClose={() => undefined} />
-      </ToastProvider>,
-    );
+    render(withProviders(<UniversalImportWizard onClose={() => undefined} />));
 
-    fireEvent.click(await screen.findByRole("button", { name: /Templates \(1\)/ }));
-    expect(await screen.findByText("Clinic Roster")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     const fileInput = screen.getByLabelText("Choose import files") as HTMLInputElement;
     fireEvent.change(fileInput, {
       target: { files: [new File(["Email\nbob@clinic.example\n"], "roster.csv", { type: "text/csv" })] },
@@ -316,6 +627,8 @@ describe("UniversalImportWizard", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Uploaded Files/ }));
     expect(await screen.findByText("roster.csv")).toBeTruthy();
     expect(screen.getByText("clean")).toBeTruthy();
+    expect(mocks.summarizeImportFile).not.toHaveBeenCalled();
+    expect(mocks.listImportFiles).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("tab", { name: /Change Audit/ }));
     expect(await screen.findByText("rec-99")).toBeTruthy();

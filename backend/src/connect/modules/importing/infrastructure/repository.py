@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
+from itertools import batched
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from sqlalchemy import delete, desc, func, insert, select, text, update
+from sqlalchemy import Select, delete, desc, func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from connect.modules.importing.domain.models import (
@@ -39,6 +40,13 @@ from connect.modules.importing.infrastructure.models import (
 )
 from connect.platform.common.time import utcnow
 from connect.platform.persistence.concurrency import expect_token
+
+
+def _expired_jobs(tenant_id: UUID) -> Select[UUID]:
+    return select(ImportJobRow.id).where(
+        ImportJobRow.tenant_id == tenant_id,
+        ImportJobRow.retention_expires_at <= utcnow(),
+    )
 
 
 def _job_of(row: ImportJobRow) -> ImportJob:
@@ -318,6 +326,22 @@ class SqlImportRepository:
         await self._session.flush()
         return _job_of(row)
 
+    async def request_cancel(self, tenant_id: UUID, job_id: UUID) -> ImportJob | None:
+        row = await self._session.scalar(
+            select(ImportJobRow)
+            .where(ImportJobRow.tenant_id == tenant_id, ImportJobRow.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if row is None:
+            return None
+        if row.status not in ("completed", "failed", "cancelled", "rolled_back"):
+            row.cancel_requested = True
+            if row.status in ("uploading", "ready_for_review", "queued", "processing"):
+                row.status = "cancelled"
+            await self._session.flush()
+        return _job_of(row)
+
     async def add_files(self, files: Sequence[ImportFileRecord]) -> None:
         if not files:
             return
@@ -421,7 +445,8 @@ class SqlImportRepository:
         rows = await self._session.scalars(
             select(ImportRowRow)
             .where(*filters)
-            .order_by(ImportRowRow.row_index)
+            # Each worksheet starts at row one. Ties must not move between pages.
+            .order_by(ImportRowRow.row_index, ImportRowRow.id)
             .limit(limit)
             .offset(offset)
         )
@@ -431,7 +456,7 @@ class SqlImportRepository:
         rows = await self._session.scalars(
             select(ImportRowRow)
             .where(ImportRowRow.tenant_id == tenant_id, ImportRowRow.job_id == job_id)
-            .order_by(ImportRowRow.row_index)
+            .order_by(ImportRowRow.row_index, ImportRowRow.id)
         )
         return [_row_of(r) for r in rows]
 
@@ -501,6 +526,17 @@ class SqlImportRepository:
                 ]
             )
         )
+
+    async def inserted_record_ids(self, tenant_id: UUID, job_id: UUID) -> set[str]:
+        # A partial retry needs only IDs, not every before/after snapshot.
+        change = ImportRecordChangeRow
+        stmt = select(change.record_id).where(
+            change.tenant_id == tenant_id,
+            change.job_id == job_id,
+            change.operation == "insert",
+            change.rolled_back_at.is_(None),
+        )
+        return set(await self._session.scalars(stmt))
 
     async def list_changes(
         self, tenant_id: UUID, job_id: UUID, *, only_unreverted: bool = False
@@ -603,35 +639,39 @@ class SqlImportRepository:
             )
 
     async def purge_expired_raw_data(self, tenant_id: UUID) -> list[str]:
-        now = utcnow()
-        expired_jobs = list(
-            await self._session.scalars(
-                select(ImportJobRow.id).where(
-                    ImportJobRow.tenant_id == tenant_id,
-                    ImportJobRow.retention_expires_at.is_not(None),
-                    ImportJobRow.retention_expires_at <= now,
-                )
+        expired_jobs = _expired_jobs(tenant_id)
+        await self._session.execute(
+            update(ImportRowRow)
+            .where(
+                ImportRowRow.tenant_id == tenant_id,
+                ImportRowRow.job_id.in_(expired_jobs),
+                ImportRowRow.raw_payload != {},
             )
+            .values(raw_payload={})
         )
-        if not expired_jobs:
-            return []
-        keys = list(
+        # Keep the key until the store acknowledges deletion. Concurrent passes
+        # skip files already claimed by this transaction.
+        return list(
             await self._session.scalars(
-                select(ImportFileRow.object_key).where(
+                select(ImportFileRow.object_key)
+                .where(
                     ImportFileRow.tenant_id == tenant_id,
                     ImportFileRow.job_id.in_(expired_jobs),
                     ImportFileRow.object_key != "",
                 )
+                .with_for_update(skip_locked=True)
             )
         )
-        await self._session.execute(
-            update(ImportRowRow)
-            .where(ImportRowRow.tenant_id == tenant_id, ImportRowRow.job_id.in_(expired_jobs))
-            .values(raw_payload={})
-        )
-        await self._session.execute(
-            update(ImportFileRow)
-            .where(ImportFileRow.tenant_id == tenant_id, ImportFileRow.job_id.in_(expired_jobs))
-            .values(object_key="")
-        )
-        return keys
+
+    async def mark_expired_blobs_deleted(self, tenant_id: UUID, keys: Sequence[str]) -> None:
+        expired_jobs = _expired_jobs(tenant_id)
+        for batch in batched(keys, 500, strict=False):
+            await self._session.execute(
+                update(ImportFileRow)
+                .where(
+                    ImportFileRow.tenant_id == tenant_id,
+                    ImportFileRow.job_id.in_(expired_jobs),
+                    ImportFileRow.object_key.in_(batch),
+                )
+                .values(object_key="")
+            )

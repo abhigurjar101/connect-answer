@@ -190,6 +190,14 @@ def test_patient_data_models_never_fall_back_to_anthropic() -> None:
     assert build_writer(settings) is not None
 
 
+def test_patient_data_models_never_fall_back_to_groq() -> None:
+    settings = _settings(groq_api_key="gsk_test_key_0000000000")
+    for employee in ("intake", "knowledge", "copilot", "compliance", "orders"):
+        assert azure_model(settings, employee=employee, feature="x") is None
+    opted_in = azure_model(settings, employee="intake", feature="documents", allow_groq=True)
+    assert opted_in is not None
+
+
 def test_the_listed_hosts_exist() -> None:
     for relative in (*PATIENT_DATA_HOSTS, MODEL_FACTORY):
         assert Path(SRC / relative).is_file(), relative

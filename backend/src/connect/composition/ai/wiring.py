@@ -22,6 +22,7 @@ from connect.ai.metering.infrastructure import UsageMeter
 from connect.ai.prompts.concierge import CONCIERGE_PROMPT_VERSION
 from connect.integrations.llm.anthropic.client import AnthropicLanguageModel
 from connect.integrations.llm.azure.client import AzureOpenAiLanguageModel
+from connect.integrations.llm.groq.client import GroqLanguageModel
 from connect.integrations.ports import LanguageModel
 from connect.modules.outreach.infrastructure.writer import LlmWriter
 from connect.platform.config.settings import Settings
@@ -86,23 +87,76 @@ def _azure(settings: Settings) -> AzureOpenAiLanguageModel | None:
     return model if model.configured else None
 
 
-def azure_model(settings: Settings, *, employee: str, feature: str) -> LanguageModel | None:
-    """The model in our own Azure subscription, for work that may hold patient data."""
-    model = _azure(settings)
+def _groq(settings: Settings, *, model_name: str = "") -> GroqLanguageModel | None:
+    chosen = model_name.strip() or settings.groq_model
+    model = GroqLanguageModel(
+        api_key=settings.groq_api_key,
+        model=chosen,
+        base_url=settings.groq_base_url,
+    )
+    return model if model.configured else None
+
+
+def groq_model(
+    settings: Settings,
+    *,
+    employee: str,
+    feature: str,
+    model_name: str = "",
+    prompt_version: str = "",
+) -> LanguageModel | None:
+    """A metered GroqCloud model (text, JSON, tools, or Vision OCR)."""
+    model = _groq(settings, model_name=model_name)
     if model is None:
         return None
     return metered(
         model,
         settings,
-        provider="azure",
+        provider="groq",
         employee=employee,
         feature=feature,
-        model_name=settings.azure_openai_deployment,
+        model_name=model.model,
+        prompt_version=prompt_version,
+    )
+
+
+def azure_model(
+    settings: Settings,
+    *,
+    employee: str,
+    feature: str,
+    prompt_version: str = "",
+    allow_groq: bool = False,
+) -> LanguageModel | None:
+    """Azure for work that may hold patient data. Groq only when a caller opts in."""
+    model = _azure(settings)
+    if model is not None:
+        return metered(
+            model,
+            settings,
+            provider="azure",
+            employee=employee,
+            feature=feature,
+            model_name=settings.azure_openai_deployment,
+            prompt_version=prompt_version,
+        )
+    if not allow_groq:
+        return None
+    return groq_model(
+        settings,
+        employee=employee,
+        feature=feature,
+        prompt_version=prompt_version,
     )
 
 
 def outreach_model(settings: Settings) -> LanguageModel | None:
-    chosen = azure_model(settings, employee="sam", feature="writing")
+    chosen = azure_model(
+        settings,
+        employee="sam",
+        feature="writing",
+        allow_groq=settings.env == "local",
+    )
     if chosen is not None:
         return chosen
     if settings.anthropic_api_key:
@@ -121,6 +175,28 @@ def outreach_model(settings: Settings) -> LanguageModel | None:
 
 def concierge_model(settings: Settings) -> LanguageModel:
     """The public website's concierge. Its calls belong to no organization."""
+    if settings.anthropic_api_key:
+        return metered(
+            AnthropicLanguageModel(
+                api_key=settings.anthropic_api_key, model=settings.concierge_model
+            ),
+            settings,
+            provider="anthropic",
+            employee="concierge",
+            feature="website_chat",
+            model_name=settings.concierge_model,
+            prompt_version=CONCIERGE_PROMPT_VERSION,
+        )
+    # Groq for the website chat is a separate provider decision, not part of import release.
+    if settings.env == "local":
+        groq = groq_model(
+            settings,
+            employee="concierge",
+            feature="website_chat",
+            prompt_version=CONCIERGE_PROMPT_VERSION,
+        )
+        if groq is not None:
+            return groq
     return metered(
         AnthropicLanguageModel(api_key=settings.anthropic_api_key, model=settings.concierge_model),
         settings,
@@ -133,9 +209,11 @@ def concierge_model(settings: Settings) -> LanguageModel:
 
 
 def outreach_provider(settings: Settings) -> str:
-    """ "azure", "anthropic" or "none", for logs and the status line."""
+    """ "azure", "groq", "anthropic" or "none", for logs and the status line."""
     if _azure(settings) is not None:
         return "azure"
+    if settings.env == "local" and _groq(settings) is not None:
+        return "groq"
     return "anthropic" if settings.anthropic_api_key else "none"
 
 

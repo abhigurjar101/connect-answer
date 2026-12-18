@@ -5,22 +5,23 @@ from __future__ import annotations
 import io
 
 from connect.modules.importing.domain.analyzer import ParsedTable, detect_header_and_clean
+from connect.modules.importing.infrastructure.document_text import (
+    MAX_PDF_PAGES,
+    open_word_document,
+    word_content,
+)
 from connect.modules.importing.infrastructure.parsers.structured import parse_html_or_text
-from connect.modules.importing.infrastructure.parsers.tabular import MAX_COLUMNS, check_zip_bounds
+from connect.modules.importing.infrastructure.parsers.tabular import MAX_COLUMNS
 from connect.platform.common.errors import ValidationError
 
-MAX_PDF_PAGES = 100
+type DocumentEntry = tuple[str, bytes, list[ParsedTable]]
 
 
-def parse_docx(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
-    import docx
-
-    check_zip_bounds(data)
-    try:
-        document = docx.Document(io.BytesIO(data))
-    except Exception as exc:
-        raise ValidationError("this Word file could not be opened") from exc
-
+def parse_docx(filename: str, data: bytes, *, max_rows: int) -> list[DocumentEntry]:
+    document = open_word_document(data)
+    content = word_content(document)
+    if content.warnings:
+        raise ValidationError(content.warnings[0])
     tables: list[ParsedTable] = []
     for idx, table in enumerate(document.tables, start=1):
         rows = [
@@ -36,41 +37,51 @@ def parse_docx(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
                     max_columns=MAX_COLUMNS,
                 )
             )
-    if tables:
-        return tables
-
     paragraph_text = "\n".join(p.text for p in document.paragraphs if p.text.strip())
-    if not paragraph_text:
-        raise ValidationError("this Word document is empty")
-    return parse_html_or_text(paragraph_text.encode("utf-8"), is_html=False, max_rows=max_rows)
+    if paragraph_text:
+        tables.extend(parse_html_or_text(paragraph_text.encode(), is_html=False, max_rows=max_rows))
+    entries: list[DocumentEntry] = [(filename, data, tables)] if tables else []
+    for index, scan in enumerate(content.scans, 1):
+        entries.append((f"{index}-{scan.filename}", scan.data, []))
+    if not entries:
+        raise ValidationError("This Word document contains no readable contacts or inline scans.")
+    return entries
 
 
-def parse_pdf_text_layer(data: bytes, *, max_rows: int = 100_000) -> list[ParsedTable]:
-    """Read native PDF text layer; returns empty list for scanned/image PDFs so OCR runs."""
-    from pypdf import PdfReader
+def parse_pdf(filename: str, data: bytes, *, max_rows: int) -> list[DocumentEntry]:
+    """Send only pages containing images to OCR, even when native rows were found."""
+    from pypdf import PdfReader, PdfWriter
 
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise ValidationError("this PDF is locked with a password")
-        sample_pages = reader.pages[:MAX_PDF_PAGES]
-        pages = [page.extract_text() or "" for page in sample_pages]
-        has_images = any(bool(getattr(page, "images", ())) for page in sample_pages[:10])
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise ValidationError(f"Split this PDF into files of at most {MAX_PDF_PAGES} pages.")
+        pages: list[str] = []
+        scans: list[int] = []
+        for index, page in enumerate(reader.pages):
+            pages.append(page.extract_text() or "")
+            if page.images:
+                scans.append(index)
+        scan_data = data
+        if scans and len(scans) != len(pages):
+            writer = PdfWriter()
+            for index in scans:
+                writer.add_page(reader.pages[index])
+            out = io.BytesIO()
+            writer.write(out)
+            scan_data = out.getvalue()
     except ValidationError:
         raise
     except Exception as exc:
         raise ValidationError("this PDF could not be read") from exc
 
-    combined = "\n".join(pages).strip()
-    if len(combined) < 40:
-        # Scanned PDF or image-only PDF: return empty so pipeline invokes OCR extractor.
-        return []
-    try:
-        tables = parse_html_or_text(combined.encode("utf-8"), is_html=False, max_rows=max_rows)
-    except ValidationError:
-        if has_images:
-            return []
-        raise
-    if has_images and not any(len(t.headers) >= 2 and len(t.rows) >= 1 for t in tables):
-        return []
-    return tables
+    combined = "\n\n".join(pages).strip()
+    tables = (
+        parse_html_or_text(combined.encode(), is_html=False, max_rows=max_rows) if combined else []
+    )
+    entries: list[DocumentEntry] = [(filename, data, tables)] if tables else []
+    if scans or not tables:
+        entries.append((filename, scan_data, []))
+    return entries

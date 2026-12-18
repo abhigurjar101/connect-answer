@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -10,7 +11,7 @@ from connect.modules.importing.application.coordinator import ImportCoordinator
 from connect.modules.importing.application.pipeline import ImportPipeline
 from connect.modules.importing.application.ports import TargetRegistry
 from connect.modules.importing.application.rollback import RollbackService
-from connect.modules.importing.domain.models import ConflictPolicy
+from connect.modules.importing.domain.models import ConflictPolicy, ExtractionUncertainty
 from connect.modules.importing.infrastructure.parsers.router import CompositeFileParser
 from connect.modules.importing.tests.fakes import (
     FakeScanner,
@@ -148,6 +149,203 @@ async def test_dedup_protected_statuses_no_blank_overwrite_and_zero_deletes() ->
     bad_csv = (await coord.export_rejected_csv(tenant_id, job.id)).decode("utf-8-sig")
     assert "bad-email" in bad_csv
     assert "invalid email" in bad_csv
+
+
+@pytest.mark.parametrize("late_match", [False, True])
+@pytest.mark.parametrize(
+    ("policy", "company", "city"),
+    [
+        ("skip", "Original", ""),
+        ("manual_review", "Original", ""),
+        ("enrich_missing", "Original", "Austin"),
+        ("update_existing", "Changed", "Austin"),
+    ],
+)
+async def test_commit_respects_policy_even_when_match_appears_after_preview(
+    policy: ConflictPolicy, company: str, city: str, late_match: bool
+) -> None:
+    tenant, actor = uuid4(), uuid4()
+    repo, _, adapter, coord = _harness()
+    existing = {
+        "tenant_id": tenant,
+        "status": "active",
+        "fields": {"email": "match@clinic.example", "company": "Original", "city": ""},
+        "custom_fields": {},
+    }
+    if not late_match:
+        adapter.records["match"] = existing
+    job = await coord.create_job(
+        tenant_id=tenant, actor_id=actor, entity_type="outreach.lead", conflict_policy=policy
+    )
+    await coord.attach_file(
+        tenant_id=tenant,
+        actor_id=actor,
+        job_id=job.id,
+        filename="changes.csv",
+        data=b"Email,Company,City\nmatch@clinic.example,Changed,Austin\n",
+    )
+    await coord.analyze(tenant_id=tenant, job_id=job.id, run_inline=True)
+    if late_match:
+        adapter.records["match"] = existing
+    await coord.confirm(tenant_id=tenant, job_id=job.id, actor_id=actor, run_inline=True)
+    assert list(adapter.records) == ["match"]
+    fields = adapter.records["match"]["fields"]
+    assert isinstance(fields, dict)
+    assert (fields["company"], fields["city"]) == (company, city)
+    changes = await repo.list_changes(tenant, job.id)
+    assert [change.operation for change in changes] == {
+        "skip": [],
+        "manual_review": [],
+        "enrich_missing": ["enrich"],
+        "update_existing": ["update"],
+    }[policy]
+    assert adapter.sent_emails_count == 0
+
+
+async def test_unreviewed_ocr_match_is_skipped_and_counted_at_confirmation() -> None:
+    tenant, actor = uuid4(), uuid4()
+    repo, _, adapter, coord = _harness()
+    adapter.records["match"] = {
+        "tenant_id": tenant,
+        "status": "active",
+        "fields": {"email": "scan@clinic.example", "city": ""},
+        "custom_fields": {},
+    }
+    job = await coord.create_job(tenant_id=tenant, actor_id=actor, entity_type="outreach.lead")
+    await coord.attach_file(
+        tenant_id=tenant,
+        actor_id=actor,
+        job_id=job.id,
+        filename="review.csv",
+        data=b"Email,City\nscan@clinic.example,Austin\n",
+    )
+    await coord.analyze(tenant_id=tenant, job_id=job.id, run_inline=True)
+    (row,) = await repo.list_all_rows(tenant, job.id)
+    await repo.save_row(
+        replace(row, extraction_uncertainties=(ExtractionUncertainty("city", 0.62),))
+    )
+    review = await coord.update_mapping(
+        tenant_id=tenant, job_id=job.id, actor_id=actor, column_targets={"City": "city"}
+    )
+    assert review.summary_counts["potential_conflict"] == 1
+    assert review.summary_counts["uncertain_ocr"] == 1
+    result = await coord.confirm(tenant_id=tenant, job_id=job.id, actor_id=actor, run_inline=True)
+    assert adapter.records["match"]["fields"]["city"] == ""
+    assert result.summary_counts["applied"] == 0
+    assert result.summary_counts["skipped"] == 1
+
+
+@pytest.mark.parametrize("target_still_present", [True, False])
+async def test_reviewed_merge_only_updates_the_selected_match(target_still_present: bool) -> None:
+    tenant, actor = uuid4(), uuid4()
+    repo, _, adapter, coord = _harness()
+    adapter.records["original"] = {
+        "tenant_id": tenant,
+        "status": "active",
+        "fields": {"email": "contact@clinic.example", "city": "Boston"},
+        "custom_fields": {},
+    }
+    job = await coord.create_job(
+        tenant_id=tenant,
+        actor_id=actor,
+        entity_type="outreach.lead",
+        conflict_policy="manual_review",
+    )
+    await coord.attach_file(
+        tenant_id=tenant,
+        actor_id=actor,
+        job_id=job.id,
+        filename="manual.csv",
+        data=b"Email,City\ncontact@clinic.example,Austin\n",
+    )
+    await coord.analyze(tenant_id=tenant, job_id=job.id, run_inline=True)
+    (row,) = await repo.list_all_rows(tenant, job.id)
+    assert row.classification == "potential_conflict"
+    await coord.update_row(
+        tenant_id=tenant, job_id=job.id, row_id=row.id, actor_id=actor, resolution_action="merge"
+    )
+    if not target_still_present:
+        del adapter.records["original"]
+    await coord.confirm(tenant_id=tenant, job_id=job.id, actor_id=actor, run_inline=True)
+    if target_still_present:
+        assert adapter.records["original"]["fields"]["city"] == "Austin"
+    else:
+        assert not adapter.records
+        assert not await repo.list_changes(tenant, job.id)
+
+
+@pytest.mark.parametrize(
+    "scenario", ["chunk", "retry", "late_fuzzy", "exact_on_retry", "stopped_on_retry"]
+)
+async def test_similar_names_across_commit_boundaries(
+    monkeypatch: pytest.MonkeyPatch, scenario: str
+) -> None:
+    from connect.modules.importing.application import pipeline
+
+    tenant, actor = uuid4(), uuid4()
+    _, _, adapter, coord = _harness()
+    job = await coord.create_job(tenant_id=tenant, entity_type="outreach.lead", actor_id=actor)
+    first, second = "demo1@alpine.example", "demo251@alpine.example"
+    await coord.attach_file(
+        tenant_id=tenant,
+        job_id=job.id,
+        actor_id=actor,
+        filename="similar.csv",
+        data=f"Email,First Name\n{first},Demo1\n{second},Demo251\n".encode(),
+    )
+    preview = await coord.analyze(tenant_id=tenant, job_id=job.id, run_inline=True)
+    assert preview.summary_counts["new"] == 2
+    if scenario == "chunk":
+        monkeypatch.setattr(pipeline, "COMMIT_CHUNK_SIZE", 1)
+    else:
+        adapter.fail_on_emails.add(second)
+    done = await coord.confirm(tenant_id=tenant, job_id=job.id, actor_id=actor, run_inline=True)
+    if scenario != "chunk":
+        assert done.status == "partial_success"
+        adapter.fail_on_emails.clear()
+        if scenario == "late_fuzzy":
+            adapter.records["later"] = {
+                "tenant_id": tenant,
+                "status": "active",
+                "fields": {"email": "demo250@alpine.example", "first_name": "Demo250"},
+                "custom_fields": {},
+            }
+        if scenario == "exact_on_retry":
+            next(iter(adapter.records.values()))["fields"]["email"] = second
+        if scenario == "stopped_on_retry":
+            next(iter(adapter.records.values()))["status"] = "do_not_contact"
+        done = await coord.retry_failed(
+            tenant_id=tenant, job_id=job.id, actor_id=actor, run_inline=True
+        )
+    assert done.status == "completed"
+    if scenario in {"late_fuzzy", "exact_on_retry", "stopped_on_retry"}:
+        assert done.summary_counts["applied"] == 1 and done.summary_counts["skipped"] == 1
+    else:
+        assert done.summary_counts["applied"] == 2
+        assert {r["fields"]["email"] for r in adapter.records.values()} == {first, second}
+
+
+async def test_renamed_source_reuses_profile_and_refreshes_metadata() -> None:
+    tenant = uuid4()
+    _, _, _, coord = _harness()
+    for name, data in (
+        ("First", b"Email,First Name\ndemo@alpine.example,Demo\n"),
+        ("Renamed", b"First Name,Email\nDemo,demo@alpine.example\n"),
+    ):
+        actor = uuid4()
+        job = await coord.create_job(
+            tenant_id=tenant, entity_type="outreach.lead", actor_id=actor, source_name=name
+        )
+        await coord.attach_file(
+            tenant_id=tenant, job_id=job.id, actor_id=actor, filename="contacts.csv", data=data
+        )
+        preview = await coord.analyze(tenant_id=tenant, job_id=job.id, run_inline=True)
+        await coord.confirm(tenant_id=tenant, job_id=job.id, actor_id=actor, run_inline=True)
+        (profile,) = await coord.list_profiles(tenant)
+        assert profile.name == name and profile.approved_by == actor
+        if name == "Renamed":
+            assert preview.mapping_profile_id == profile.id and profile.usage_count == 2
+            assert profile.headers == ("First Name", "Email")
 
 
 async def test_row_order_column_order_and_filename_invariance() -> None:

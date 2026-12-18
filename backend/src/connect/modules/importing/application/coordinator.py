@@ -141,12 +141,15 @@ class ImportCoordinator:
         mime_type: str = "",
     ) -> ImportFileRecord:
         job = await self._require_job(tenant_id, job_id)
+        if job.retention_expires_at and job.retention_expires_at <= utcnow():
+            raise ConflictError("this upload has expired")
         if job.status not in ("uploading", "ready_for_review"):
             raise ConflictError("files can only be uploaded before processing starts")
         clean_name = validate_upload_metadata(filename, data, max_bytes=self._max_file_bytes)
         file_id = new_id()
         sha256 = hashlib.sha256(data).hexdigest()
-        object_key = f"tenants/{tenant_id}/imports/{job_id}/{file_id}/{clean_name}"
+        # Display names may contain spaces and Unicode unsupported by the storage adapters.
+        object_key = f"tenants/{tenant_id}/imports/{job_id}/{file_id}"
         await self._store.put(
             key=object_key,
             data=data,
@@ -180,6 +183,16 @@ class ImportCoordinator:
         )
         return rec
 
+    async def _require_importable(self, tenant_id: UUID, job_id: UUID) -> ImportJob:
+        job = await self._require_job(tenant_id, job_id)
+        if job.origin == "summary_only":
+            raise ConflictError("summary-only uploads cannot be imported")
+        if job.cancel_requested or job.status == "cancelled":
+            raise ConflictError("this import was cancelled")
+        if job.retention_expires_at and job.retention_expires_at <= utcnow():
+            raise ConflictError("this upload has expired")
+        return job
+
     async def analyze(
         self,
         *,
@@ -187,7 +200,7 @@ class ImportCoordinator:
         job_id: UUID,
         run_inline: bool = False,
     ) -> ImportJob:
-        job = await self._require_job(tenant_id, job_id)
+        job = await self._require_importable(tenant_id, job_id)
         files = await self._repo.list_files(tenant_id, job_id)
         if not files:
             raise ValidationError("upload at least one file before analyzing")
@@ -470,7 +483,7 @@ class ImportCoordinator:
                     raise ConflictError("idempotency key was already used for another import")
                 return existing
 
-        job = await self._require_job(tenant_id, job_id)
+        job = await self._require_importable(tenant_id, job_id)
         if job.status in ("queued", "processing", "completed"):
             return job
         if job.status != "ready_for_review":
@@ -497,13 +510,11 @@ class ImportCoordinator:
         return updated
 
     async def cancel(self, *, tenant_id: UUID, job_id: UUID, actor_id: UUID | None) -> ImportJob:
-        job = await self._require_job(tenant_id, job_id)
-        if job.status in ("completed", "failed", "cancelled", "rolled_back"):
-            return job
-        next_status = (
-            "cancelled" if job.status in ("uploading", "ready_for_review", "queued") else job.status
-        )
-        updated = await self._repo.save_job(replace(job, status=next_status, cancel_requested=True))
+        await self._require_job(tenant_id, job_id)
+        # The row lock makes this wait for a batch that is committing, then stop later ones.
+        updated = await self._repo.request_cancel(tenant_id, job_id)
+        if updated is None or updated.status in ("completed", "failed", "rolled_back"):
+            return await self._require_job(tenant_id, job_id)
         await self._repo.add_audit(
             AuditEvent(
                 id=new_id(),
@@ -525,7 +536,7 @@ class ImportCoordinator:
         actor_id: UUID | None,
         run_inline: bool = False,
     ) -> ImportJob:
-        job = await self._require_job(tenant_id, job_id)
+        job = await self._require_importable(tenant_id, job_id)
         if job.status not in ("partial_success", "failed"):
             raise ConflictError("only failed or partial imports can be retried")
         updated = await self._repo.save_job(replace(job, status="queued", cancel_requested=False))
